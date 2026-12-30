@@ -1,4 +1,4 @@
-//! What the cache tests share.
+//! What the tests share.
 
 // Each test file uses its own part of this.
 #![allow(dead_code)]

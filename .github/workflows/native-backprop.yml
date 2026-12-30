@@ -3,11 +3,13 @@ name: Native backprop deadline
 # Runs the real libneat_ai_backpropagation engines against the native deadline
 # contract (Issue #4119). trainDir has no CLI or TypeScript backend (Issue
 # #4241); this job proves the FFI adapter keeps the deadline on both a current
-# and a legacy engine. Both engines are NEAT-AI-Backpropagation builds,
+# and a legacy engine. Training also calls this repository's own `libneat_ai`
+# (Issue #4489), so the job builds it from neat-ai/ before any test, in a step
+# that sets NEAT_AI_LIB_PATH. Both engines are NEAT-AI-Backpropagation builds,
 # restored from the Actions cache, or built on a miss, by
 # .github/actions/native-engine, which owns their pins (Issue #4407):
 #
-#   NEW    - advertises the `deadline`, `cost` and `targetError` capabilities (v0.1.59)
+#   NEW    - advertises the `deadline`, `cost` and `targetError` capabilities (v0.1.74)
 #   LEGACY - predates it (v0.1.49), proving older engines keep working
 #
 # The export step sets NEAT_AI_BACKPROP_DEADLINE_NEW and
@@ -59,6 +61,7 @@ jobs:
         if: steps.changes.outputs.docs_only != 'true'
         uses: ./.github/actions/setup-neat
 
+      # Training calls libneat_ai as well as the engine (Issue #4489).
       - name: Build libneat_ai
         if: steps.changes.outputs.docs_only != 'true'
         uses: ./.github/actions/neat-ai-library
@@ -112,4 +115,6 @@ jobs:
             test/architecture/training/RustTrainDirFrozen.ts \
             test/architecture/training/RustTrainDirOrdinary.ts \
             test/propagate/NormaliseGradients.ts \
+            test/architecture/training/TrainingLifecycleParity.ts \
+            test/architecture/training/DeadlineFinalisationStages.ts \
             < /dev/null

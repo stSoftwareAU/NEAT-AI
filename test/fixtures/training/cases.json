@@ -1,0 +1,5291 @@
+{
+  "capabilities": "{\"abiVersion\":1,\"capabilities\":{\"cost\":{\"cliFlag\":\"--cost\",\"requestField\":\"cost\",\"values\":[\"MSE\",\"MAE\",\"RMSE\"],\"version\":1},\"deadline\":{\"cliFlag\":\"--deadline-epoch-ms\",\"requestField\":\"deadlineEpochMs\",\"resultFile\":\"result.json\",\"unit\":\"epochMilliseconds\",\"version\":1},\"outputWeights\":{\"cliFlag\":\"--output-weights\",\"costs\":[\"MSE\",\"RMSE\"],\"requestField\":\"outputWeights\",\"version\":1},\"targetError\":{\"cliFlag\":\"--target-error\",\"requestField\":\"targetError\",\"version\":1},\"variational\":{\"cliFlag\":\"--variational-mode\",\"modes\":[\"ordinary\",\"variational\",\"jitter\",\"pointEstimate\"],\"requestField\":\"variational\",\"resultFile\":\"variational-run.json\",\"version\":1}},\"version\":\"0.1.74\"}",
+  "cases": [
+    {
+      "name": "mse_learning_rate_decay",
+      "seed": 101,
+      "cost": "MSE",
+      "options": {
+        "trainer": "ordinary",
+        "iterations": 4,
+        "disableRandomSamples": true,
+        "learningRate": 0.1,
+        "learningRateStrategy": "decay",
+        "targetError": 0
+      },
+      "creature": {
+        "input": 2,
+        "output": 1,
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "hidden-a",
+            "squash": "TANH",
+            "bias": 0.1
+          },
+          {
+            "type": "hidden",
+            "uuid": "hidden-b",
+            "squash": "LOGISTIC",
+            "bias": -0.2
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "squash": "IDENTITY",
+            "bias": 0.05
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "hidden-a",
+            "weight": 0.4
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "hidden-a",
+            "weight": -0.3
+          },
+          {
+            "fromUUID": "input-0",
+            "toUUID": "hidden-b",
+            "weight": 0.2
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "hidden-b",
+            "weight": 0.6
+          },
+          {
+            "fromUUID": "hidden-a",
+            "toUUID": "output-0",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "hidden-b",
+            "toUUID": "output-0",
+            "weight": -0.4
+          }
+        ]
+      },
+      "dataset": [
+        {
+          "input": [
+            0,
+            0
+          ],
+          "output": [
+            0.1
+          ]
+        },
+        {
+          "input": [
+            0,
+            1
+          ],
+          "output": [
+            0.8
+          ]
+        },
+        {
+          "input": [
+            1,
+            0
+          ],
+          "output": [
+            0.7
+          ]
+        },
+        {
+          "input": [
+            1,
+            1
+          ],
+          "output": [
+            0.2
+          ]
+        },
+        {
+          "input": [
+            0.5,
+            0.25
+          ],
+          "output": [
+            0.6
+          ]
+        },
+        {
+          "input": [
+            0.25,
+            0.75
+          ],
+          "output": [
+            0.65
+          ]
+        },
+        {
+          "input": [
+            0.75,
+            0.5
+          ],
+          "output": [
+            0.4
+          ]
+        },
+        {
+          "input": [
+            -0.5,
+            0.5
+          ],
+          "output": [
+            0.3
+          ]
+        }
+      ],
+      "request": {
+        "epochs": 4,
+        "maxRecords": null,
+        "seed": 1,
+        "disableRandomSamples": true,
+        "learningRate": 0.1,
+        "learningRateStrategy": "decay",
+        "learningRateDecay": 0.95,
+        "normaliseGradients": false,
+        "maximumBiasAdjustmentScale": 1,
+        "maximumWeightAdjustmentScale": 1,
+        "stepScale": 0.01,
+        "variational": {
+          "mode": "ordinary"
+        },
+        "targetError": 1e-07,
+        "creature": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0.1,
+              "squash": "TANH"
+            },
+            {
+              "type": "hidden",
+              "uuid": "hidden-b",
+              "bias": -0.2,
+              "squash": "LOGISTIC"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0.05,
+              "squash": "IDENTITY"
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.4,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.2,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": -0.3,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.6,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": 0.5,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            },
+            {
+              "weight": -0.4,
+              "fromUUID": "hidden-b",
+              "toUUID": "output-0"
+            }
+          ],
+          "input": 2,
+          "output": 1
+        }
+      },
+      "response": {
+        "abiVersion": 1,
+        "version": "0.1.74",
+        "bestCreatureJson": "{\n  \"forwardOnly\": true,\n  \"input\": 2,\n  \"neurons\": [\n    {\n      \"bias\": 0.10037668657491024,\n      \"squash\": \"TANH\",\n      \"type\": \"hidden\",\n      \"uuid\": \"hidden-a\"\n    },\n    {\n      \"bias\": -0.24000000000000005,\n      \"squash\": \"LOGISTIC\",\n      \"type\": \"hidden\",\n      \"uuid\": \"hidden-b\"\n    },\n    {\n      \"bias\": 0.051930751464505674,\n      \"squash\": \"IDENTITY\",\n      \"type\": \"output\",\n      \"uuid\": \"output-0\"\n    }\n  ],\n  \"output\": 1,\n  \"semanticVersion\": \"4.0.0\",\n  \"synapses\": [\n    {\n      \"fromUUID\": \"input-0\",\n      \"toUUID\": \"hidden-a\",\n      \"weight\": 0.4006246273581452\n    },\n    {\n      \"fromUUID\": \"input-0\",\n      \"toUUID\": \"hidden-b\",\n      \"weight\": 0.19589910781319705\n    },\n    {\n      \"fromUUID\": \"input-1\",\n      \"toUUID\": \"hidden-a\",\n      \"weight\": -0.2996317577886648\n    },\n    {\n      \"fromUUID\": \"input-1\",\n      \"toUUID\": \"hidden-b\",\n      \"weight\": 0.593598306176704\n    },\n    {\n      \"fromUUID\": \"hidden-a\",\n      \"toUUID\": \"output-0\",\n      \"weight\": 0.5002496249190422\n    },\n    {\n      \"fromUUID\": \"hidden-b\",\n      \"toUUID\": \"output-0\",\n      \"weight\": -0.39696621772017804\n    }\n  ]\n}\n",
+        "cost": "MSE",
+        "baselineMse": 0.4190647602765686,
+        "bestMse": 0.40928799329489174,
+        "baselineMeasure": {
+          "kind": "full",
+          "mse": 0.4190647602765686,
+          "records": 8
+        },
+        "bestMeasure": {
+          "kind": "full",
+          "mse": 0.40928799329489174,
+          "records": 8
+        },
+        "acceptedEpochs": 4,
+        "epochs": 4,
+        "bestPath": "<workDir>/out/best.json",
+        "journalPath": "<workDir>/out/journal.jsonl",
+        "bestTracePath": null,
+        "failedTraceDir": null,
+        "baselineScore": null,
+        "bestScore": null,
+        "timedOut": false,
+        "timeout": null,
+        "completedEpochs": 4
+      },
+      "journal": [
+        {
+          "epoch": 1,
+          "beforeMse": 0.41906479039983235,
+          "afterMse": 0.41649615877528623,
+          "accepted": true
+        },
+        {
+          "epoch": 2,
+          "beforeMse": 0.41649618885032125,
+          "afterMse": 0.4140138221904759,
+          "accepted": true
+        },
+        {
+          "epoch": 3,
+          "beforeMse": 0.41401381764832923,
+          "afterMse": 0.41161269134756495,
+          "accepted": true
+        },
+        {
+          "epoch": 4,
+          "beforeMse": 0.4116126811889306,
+          "afterMse": 0.40928799329489174,
+          "accepted": true
+        }
+      ],
+      "outcome": {
+        "error": 0.40928799329489174,
+        "iteration": 4,
+        "timedOut": false,
+        "bestMeasure": "full",
+        "creature": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0.10037668657491024,
+              "squash": "TANH"
+            },
+            {
+              "type": "hidden",
+              "uuid": "hidden-b",
+              "bias": -0.24000000000000005,
+              "squash": "LOGISTIC"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0.051930751464505674,
+              "squash": "IDENTITY"
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.4006246273581452,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.19589910781319705,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": -0.2996317577886648,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.593598306176704,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": 0.5002496249190422,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            },
+            {
+              "weight": -0.39696621772017804,
+              "fromUUID": "hidden-b",
+              "toUUID": "output-0"
+            }
+          ],
+          "input": 2,
+          "output": 1
+        },
+        "trace": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0.10037668657491024,
+              "squash": "TANH"
+            },
+            {
+              "type": "hidden",
+              "uuid": "hidden-b",
+              "bias": -0.24000000000000005,
+              "squash": "LOGISTIC"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0.051930751464505674,
+              "squash": "IDENTITY",
+              "id": -1
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.4006246273581452,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.19589910781319705,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": -0.2996317577886648,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.593598306176704,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": 0.5002496249190422,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            },
+            {
+              "weight": -0.39696621772017804,
+              "fromUUID": "hidden-b",
+              "toUUID": "output-0"
+            }
+          ],
+          "input": 2,
+          "output": 1
+        },
+        "compact": null
+      }
+    },
+    {
+      "name": "best_epoch_is_not_last",
+      "seed": 102,
+      "cost": "MSE",
+      "options": {
+        "iterations": 10,
+        "disableRandomSamples": true,
+        "learningRate": 0.1,
+        "learningRateStrategy": "fixed",
+        "targetError": 0
+      },
+      "creature": {
+        "input": 1,
+        "output": 1,
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "hidden-a",
+            "squash": "IDENTITY",
+            "bias": 0
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "squash": "IDENTITY",
+            "bias": 0
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "hidden-a",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "hidden-a",
+            "toUUID": "output-0",
+            "weight": 1
+          }
+        ]
+      },
+      "dataset": [
+        {
+          "input": [
+            64
+          ],
+          "output": [
+            32.128
+          ]
+        },
+        {
+          "input": [
+            -64
+          ],
+          "output": [
+            -32.128
+          ]
+        },
+        {
+          "input": [
+            32
+          ],
+          "output": [
+            16.064
+          ]
+        },
+        {
+          "input": [
+            -32
+          ],
+          "output": [
+            -16.064
+          ]
+        }
+      ],
+      "request": {
+        "epochs": 10,
+        "maxRecords": null,
+        "seed": 1,
+        "disableRandomSamples": true,
+        "learningRate": 0.1,
+        "learningRateStrategy": "fixed",
+        "learningRateDecay": 0.95,
+        "normaliseGradients": false,
+        "maximumBiasAdjustmentScale": 1,
+        "maximumWeightAdjustmentScale": 1,
+        "stepScale": 0.01,
+        "targetError": 1e-07,
+        "creature": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0,
+              "squash": "IDENTITY"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0,
+              "squash": "IDENTITY"
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.5,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 1,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            }
+          ],
+          "input": 1,
+          "output": 1
+        }
+      },
+      "response": {
+        "abiVersion": 1,
+        "version": "0.1.74",
+        "bestCreatureJson": "{\n  \"forwardOnly\": true,\n  \"input\": 1,\n  \"neurons\": [\n    {\n      \"bias\": 0.0,\n      \"squash\": \"IDENTITY\",\n      \"type\": \"hidden\",\n      \"uuid\": \"hidden-a\"\n    },\n    {\n      \"bias\": 0.0,\n      \"squash\": \"IDENTITY\",\n      \"type\": \"output\",\n      \"uuid\": \"output-0\"\n    }\n  ],\n  \"output\": 1,\n  \"semanticVersion\": \"4.0.0\",\n  \"synapses\": [\n    {\n      \"fromUUID\": \"input-0\",\n      \"toUUID\": \"hidden-a\",\n      \"weight\": 0.5\n    },\n    {\n      \"fromUUID\": \"hidden-a\",\n      \"toUUID\": \"output-0\",\n      \"weight\": 1.0042052320222943\n    }\n  ],\n  \"tags\": [\n    {\n      \"name\": \"variationalBackpropagation\",\n      \"value\": \"vb1-bdeba4fbeb45e0b6 mode=variational fraction=0.25 weights=1/2 prior=0.2 posterior=0.005 kl=1 samples=1 accepted=5/10 verified=no\"\n    }\n  ]\n}\n",
+        "cost": "MSE",
+        "baselineMse": 0.010239736329822335,
+        "bestMse": 2.6969100872520357e-05,
+        "baselineMeasure": {
+          "kind": "full",
+          "mse": 0.010239736329822335,
+          "records": 4
+        },
+        "bestMeasure": {
+          "kind": "full",
+          "mse": 2.6969100872520357e-05,
+          "records": 4
+        },
+        "acceptedEpochs": 5,
+        "epochs": 10,
+        "bestPath": "<workDir>/out/best.json",
+        "journalPath": "<workDir>/out/journal.jsonl",
+        "bestTracePath": null,
+        "failedTraceDir": null,
+        "baselineScore": null,
+        "bestScore": null,
+        "timedOut": false,
+        "timeout": null,
+        "completedEpochs": 10
+      },
+      "journal": [
+        {
+          "epoch": 1,
+          "beforeMse": 0.010239736329822335,
+          "afterMse": 0.0048397180216852576,
+          "accepted": true
+        },
+        {
+          "epoch": 2,
+          "beforeMse": 0.0048397180216852576,
+          "afterMse": 0.0015645987878087908,
+          "accepted": true
+        },
+        {
+          "epoch": 3,
+          "beforeMse": 0.0015645987878087908,
+          "afterMse": 0.00035663691960508004,
+          "accepted": true
+        },
+        {
+          "epoch": 4,
+          "beforeMse": 0.00035663691960508004,
+          "afterMse": 3.799810656346381e-05,
+          "accepted": true
+        },
+        {
+          "epoch": 5,
+          "beforeMse": 3.799810656346381e-05,
+          "afterMse": 2.6969100872520357e-05,
+          "accepted": true
+        },
+        {
+          "epoch": 6,
+          "beforeMse": 2.6969100872520357e-05,
+          "afterMse": 3.583613761293236e-05,
+          "accepted": false
+        },
+        {
+          "epoch": 7,
+          "beforeMse": 2.6969100872520357e-05,
+          "afterMse": 6.430383109545801e-05,
+          "accepted": false
+        },
+        {
+          "epoch": 8,
+          "beforeMse": 2.6969100872520357e-05,
+          "afterMse": 5.112852704769466e-05,
+          "accepted": false
+        },
+        {
+          "epoch": 9,
+          "beforeMse": 2.6969100872520357e-05,
+          "afterMse": 3.5800039768218994e-05,
+          "accepted": false
+        },
+        {
+          "epoch": 10,
+          "beforeMse": 2.6969100872520357e-05,
+          "afterMse": 3.451263182796538e-05,
+          "accepted": false
+        }
+      ],
+      "outcome": {
+        "error": 2.6969100872520357e-05,
+        "iteration": 10,
+        "timedOut": false,
+        "bestMeasure": "full",
+        "creature": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0,
+              "squash": "IDENTITY"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0,
+              "squash": "IDENTITY"
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.5,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 1.0042052320222943,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            }
+          ],
+          "input": 1,
+          "output": 1,
+          "tags": [
+            {
+              "name": "variationalBackpropagation",
+              "value": "vb1-bdeba4fbeb45e0b6 mode=variational fraction=0.25 weights=1/2 prior=0.2 posterior=0.005 kl=1 samples=1 accepted=5/10 verified=no"
+            }
+          ]
+        },
+        "trace": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0,
+              "squash": "IDENTITY"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0,
+              "squash": "IDENTITY",
+              "id": -1
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.5,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 1.0042052320222943,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            }
+          ],
+          "input": 1,
+          "output": 1,
+          "tags": [
+            {
+              "name": "variationalBackpropagation",
+              "value": "vb1-bdeba4fbeb45e0b6 mode=variational fraction=0.25 weights=1/2 prior=0.2 posterior=0.005 kl=1 samples=1 accepted=5/10 verified=no"
+            }
+          ]
+        },
+        "compact": null
+      }
+    },
+    {
+      "name": "frozen_parts_and_metadata",
+      "seed": 103,
+      "cost": "MSE",
+      "options": {
+        "trainer": "ordinary",
+        "iterations": 4,
+        "disableRandomSamples": true,
+        "learningRate": 0.1,
+        "learningRateStrategy": "fixed",
+        "targetError": 0
+      },
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "input": 1,
+        "output": 1,
+        "forwardOnly": true,
+        "tags": [
+          {
+            "name": "lineage",
+            "value": "fixture"
+          }
+        ],
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "h1",
+            "squash": "IDENTITY",
+            "bias": 0.25,
+            "frozen": true,
+            "tags": [
+              {
+                "name": "role",
+                "value": "anchor"
+              }
+            ]
+          },
+          {
+            "type": "hidden",
+            "uuid": "h2",
+            "squash": "IDENTITY",
+            "bias": 0.1,
+            "tags": [
+              {
+                "name": "role",
+                "value": "free"
+              }
+            ]
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "squash": "IDENTITY",
+            "bias": 0
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "h1",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "input-0",
+            "toUUID": "h2",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "h1",
+            "toUUID": "output-0",
+            "weight": 0.3,
+            "frozen": true,
+            "tags": [
+              {
+                "name": "edge",
+                "value": "kept"
+              }
+            ]
+          },
+          {
+            "fromUUID": "h2",
+            "toUUID": "output-0",
+            "weight": 0.3,
+            "tags": [
+              {
+                "name": "edge",
+                "value": "free"
+              }
+            ]
+          }
+        ]
+      },
+      "dataset": [
+        {
+          "input": [
+            1
+          ],
+          "output": [
+            1.5
+          ]
+        },
+        {
+          "input": [
+            0.5
+          ],
+          "output": [
+            0.9
+          ]
+        },
+        {
+          "input": [
+            -0.5
+          ],
+          "output": [
+            -0.3
+          ]
+        },
+        {
+          "input": [
+            0.25
+          ],
+          "output": [
+            0.55
+          ]
+        }
+      ],
+      "request": {
+        "epochs": 4,
+        "maxRecords": null,
+        "seed": 1,
+        "disableRandomSamples": true,
+        "learningRate": 0.1,
+        "learningRateStrategy": "fixed",
+        "learningRateDecay": 0.95,
+        "normaliseGradients": false,
+        "maximumBiasAdjustmentScale": 1,
+        "maximumWeightAdjustmentScale": 1,
+        "stepScale": 0.01,
+        "variational": {
+          "mode": "ordinary"
+        },
+        "targetError": 1e-07,
+        "creature": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "h1",
+              "bias": 0.25,
+              "squash": "IDENTITY",
+              "frozen": true,
+              "tags": [
+                {
+                  "name": "role",
+                  "value": "anchor"
+                }
+              ]
+            },
+            {
+              "type": "hidden",
+              "uuid": "h2",
+              "bias": 0.1,
+              "squash": "IDENTITY",
+              "tags": [
+                {
+                  "name": "role",
+                  "value": "free"
+                }
+              ]
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0,
+              "squash": "IDENTITY"
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.5,
+              "fromUUID": "input-0",
+              "toUUID": "h1"
+            },
+            {
+              "weight": 0.5,
+              "fromUUID": "input-0",
+              "toUUID": "h2"
+            },
+            {
+              "weight": 0.3,
+              "fromUUID": "h1",
+              "toUUID": "output-0",
+              "frozen": true,
+              "tags": [
+                {
+                  "name": "edge",
+                  "value": "kept"
+                }
+              ]
+            },
+            {
+              "weight": 0.3,
+              "fromUUID": "h2",
+              "toUUID": "output-0",
+              "tags": [
+                {
+                  "name": "edge",
+                  "value": "free"
+                }
+              ]
+            }
+          ],
+          "input": 1,
+          "output": 1,
+          "tags": [
+            {
+              "name": "lineage",
+              "value": "fixture"
+            }
+          ]
+        }
+      },
+      "response": {
+        "abiVersion": 1,
+        "version": "0.1.74",
+        "bestCreatureJson": "{\n  \"forwardOnly\": true,\n  \"input\": 1,\n  \"neurons\": [\n    {\n      \"bias\": 0.25,\n      \"frozen\": true,\n      \"squash\": \"IDENTITY\",\n      \"tags\": [\n        {\n          \"name\": \"role\",\n          \"value\": \"anchor\"\n        }\n      ],\n      \"type\": \"hidden\",\n      \"uuid\": \"h1\"\n    },\n    {\n      \"bias\": 0.10127912133461456,\n      \"squash\": \"IDENTITY\",\n      \"tags\": [\n        {\n          \"name\": \"role\",\n          \"value\": \"free\"\n        }\n      ],\n      \"type\": \"hidden\",\n      \"uuid\": \"h2\"\n    },\n    {\n      \"bias\": 0.001479550478842271,\n      \"squash\": \"IDENTITY\",\n      \"type\": \"output\",\n      \"uuid\": \"output-0\"\n    }\n  ],\n  \"output\": 1,\n  \"semanticVersion\": \"4.0.0\",\n  \"synapses\": [\n    {\n      \"fromUUID\": \"input-0\",\n      \"toUUID\": \"h1\",\n      \"weight\": 0.506646449477914\n    },\n    {\n      \"fromUUID\": \"input-0\",\n      \"toUUID\": \"h2\",\n      \"weight\": 0.5047080047002039\n    },\n    {\n      \"fromUUID\": \"h1\",\n      \"frozen\": true,\n      \"toUUID\": \"output-0\",\n      \"weight\": 0.3\n    },\n    {\n      \"fromUUID\": \"h2\",\n      \"toUUID\": \"output-0\",\n      \"weight\": 0.30285355010837295\n    }\n  ],\n  \"tags\": [\n    {\n      \"name\": \"lineage\",\n      \"value\": \"fixture\"\n    }\n  ]\n}\n",
+        "cost": "MSE",
+        "baselineMse": 0.454243759787083,
+        "bestMse": 0.44829968646877294,
+        "baselineMeasure": {
+          "kind": "full",
+          "mse": 0.454243759787083,
+          "records": 4
+        },
+        "bestMeasure": {
+          "kind": "full",
+          "mse": 0.44829968646877294,
+          "records": 4
+        },
+        "acceptedEpochs": 4,
+        "epochs": 4,
+        "bestPath": "<workDir>/out/best.json",
+        "journalPath": "<workDir>/out/journal.jsonl",
+        "bestTracePath": null,
+        "failedTraceDir": null,
+        "baselineScore": null,
+        "bestScore": null,
+        "timedOut": false,
+        "timeout": null,
+        "completedEpochs": 4
+      },
+      "journal": [
+        {
+          "epoch": 1,
+          "beforeMse": 0.454243759787083,
+          "afterMse": 0.4526787381489872,
+          "accepted": true
+        },
+        {
+          "epoch": 2,
+          "beforeMse": 0.45267874364952876,
+          "afterMse": 0.45121468959823763,
+          "accepted": true
+        },
+        {
+          "epoch": 3,
+          "beforeMse": 0.45121468959823763,
+          "afterMse": 0.4497550500505494,
+          "accepted": true
+        },
+        {
+          "epoch": 4,
+          "beforeMse": 0.4497550500505494,
+          "afterMse": 0.44829968646877294,
+          "accepted": true
+        }
+      ],
+      "outcome": {
+        "error": 0.44829968646877294,
+        "iteration": 4,
+        "timedOut": false,
+        "bestMeasure": "full",
+        "creature": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "h1",
+              "bias": 0.25,
+              "squash": "IDENTITY",
+              "frozen": true,
+              "tags": [
+                {
+                  "name": "role",
+                  "value": "anchor"
+                }
+              ]
+            },
+            {
+              "type": "hidden",
+              "uuid": "h2",
+              "bias": 0.10127912133461456,
+              "squash": "IDENTITY",
+              "tags": [
+                {
+                  "name": "role",
+                  "value": "free"
+                }
+              ]
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0.001479550478842271,
+              "squash": "IDENTITY"
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.506646449477914,
+              "fromUUID": "input-0",
+              "toUUID": "h1"
+            },
+            {
+              "weight": 0.5047080047002039,
+              "fromUUID": "input-0",
+              "toUUID": "h2"
+            },
+            {
+              "weight": 0.3,
+              "fromUUID": "h1",
+              "toUUID": "output-0",
+              "frozen": true,
+              "tags": [
+                {
+                  "name": "edge",
+                  "value": "kept"
+                }
+              ]
+            },
+            {
+              "weight": 0.30285355010837295,
+              "fromUUID": "h2",
+              "toUUID": "output-0",
+              "tags": [
+                {
+                  "name": "edge",
+                  "value": "free"
+                }
+              ]
+            }
+          ],
+          "input": 1,
+          "output": 1,
+          "tags": [
+            {
+              "name": "lineage",
+              "value": "fixture"
+            }
+          ]
+        },
+        "trace": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "h1",
+              "bias": 0.25,
+              "squash": "IDENTITY",
+              "frozen": true,
+              "tags": [
+                {
+                  "name": "role",
+                  "value": "anchor"
+                }
+              ]
+            },
+            {
+              "type": "hidden",
+              "uuid": "h2",
+              "bias": 0.10127912133461456,
+              "squash": "IDENTITY",
+              "tags": [
+                {
+                  "name": "role",
+                  "value": "free"
+                }
+              ]
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0.001479550478842271,
+              "squash": "IDENTITY",
+              "id": -1
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.506646449477914,
+              "fromUUID": "input-0",
+              "toUUID": "h1"
+            },
+            {
+              "weight": 0.5047080047002039,
+              "fromUUID": "input-0",
+              "toUUID": "h2"
+            },
+            {
+              "weight": 0.3,
+              "fromUUID": "h1",
+              "toUUID": "output-0",
+              "frozen": true,
+              "tags": [
+                {
+                  "name": "edge",
+                  "value": "kept"
+                }
+              ]
+            },
+            {
+              "weight": 0.30285355010837295,
+              "fromUUID": "h2",
+              "toUUID": "output-0",
+              "tags": [
+                {
+                  "name": "edge",
+                  "value": "free"
+                }
+              ]
+            }
+          ],
+          "input": 1,
+          "output": 1,
+          "tags": [
+            {
+              "name": "lineage",
+              "value": "fixture"
+            }
+          ]
+        },
+        "compact": null
+      }
+    },
+    {
+      "name": "output_weights_two_outputs",
+      "seed": 104,
+      "cost": "MSE",
+      "options": {
+        "trainer": "ordinary",
+        "iterations": 4,
+        "disableRandomSamples": true,
+        "learningRate": 0.1,
+        "learningRateStrategy": "fixed",
+        "targetError": 0,
+        "outputWeights": [
+          3,
+          0.5
+        ]
+      },
+      "creature": {
+        "input": 2,
+        "output": 2,
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "hidden-a",
+            "squash": "TANH",
+            "bias": 0.1
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "squash": "IDENTITY",
+            "bias": 0.05
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "squash": "IDENTITY",
+            "bias": -0.05
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "hidden-a",
+            "weight": 0.4
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "hidden-a",
+            "weight": -0.3
+          },
+          {
+            "fromUUID": "hidden-a",
+            "toUUID": "output-0",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "hidden-a",
+            "toUUID": "output-1",
+            "weight": -0.4
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "output-1",
+            "weight": 0.2
+          }
+        ]
+      },
+      "dataset": [
+        {
+          "input": [
+            0,
+            0
+          ],
+          "output": [
+            0.1,
+            0.9
+          ]
+        },
+        {
+          "input": [
+            0,
+            1
+          ],
+          "output": [
+            0.8,
+            0.19999999999999996
+          ]
+        },
+        {
+          "input": [
+            1,
+            0
+          ],
+          "output": [
+            0.7,
+            0.30000000000000004
+          ]
+        },
+        {
+          "input": [
+            1,
+            1
+          ],
+          "output": [
+            0.2,
+            0.8
+          ]
+        },
+        {
+          "input": [
+            0.5,
+            0.25
+          ],
+          "output": [
+            0.6,
+            0.4
+          ]
+        },
+        {
+          "input": [
+            0.25,
+            0.75
+          ],
+          "output": [
+            0.65,
+            0.35
+          ]
+        },
+        {
+          "input": [
+            0.75,
+            0.5
+          ],
+          "output": [
+            0.4,
+            0.6
+          ]
+        },
+        {
+          "input": [
+            -0.5,
+            0.5
+          ],
+          "output": [
+            0.3,
+            0.7
+          ]
+        }
+      ],
+      "request": {
+        "epochs": 4,
+        "maxRecords": null,
+        "seed": 1,
+        "disableRandomSamples": true,
+        "learningRate": 0.1,
+        "learningRateStrategy": "fixed",
+        "learningRateDecay": 0.95,
+        "normaliseGradients": false,
+        "maximumBiasAdjustmentScale": 1,
+        "maximumWeightAdjustmentScale": 1,
+        "stepScale": 0.01,
+        "variational": {
+          "mode": "ordinary"
+        },
+        "outputWeights": [
+          3,
+          0.5
+        ],
+        "targetError": 1e-07,
+        "creature": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0.1,
+              "squash": "TANH"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0.05,
+              "squash": "IDENTITY"
+            },
+            {
+              "type": "output",
+              "uuid": "output-1",
+              "bias": -0.05,
+              "squash": "IDENTITY"
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.4,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": -0.3,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.2,
+              "fromUUID": "input-1",
+              "toUUID": "output-1"
+            },
+            {
+              "weight": 0.5,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            },
+            {
+              "weight": -0.4,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-1"
+            }
+          ],
+          "input": 2,
+          "output": 2
+        }
+      },
+      "response": {
+        "abiVersion": 1,
+        "version": "0.1.74",
+        "bestCreatureJson": "{\n  \"forwardOnly\": true,\n  \"input\": 2,\n  \"neurons\": [\n    {\n      \"bias\": 0.10305037115988705,\n      \"squash\": \"TANH\",\n      \"type\": \"hidden\",\n      \"uuid\": \"hidden-a\"\n    },\n    {\n      \"bias\": 0.05394158736590696,\n      \"squash\": \"IDENTITY\",\n      \"type\": \"output\",\n      \"uuid\": \"output-0\"\n    },\n    {\n      \"bias\": -0.0490770706659513,\n      \"squash\": \"IDENTITY\",\n      \"type\": \"output\",\n      \"uuid\": \"output-1\"\n    }\n  ],\n  \"output\": 2,\n  \"semanticVersion\": \"4.0.0\",\n  \"synapses\": [\n    {\n      \"fromUUID\": \"input-0\",\n      \"toUUID\": \"hidden-a\",\n      \"weight\": 0.40009064174334336\n    },\n    {\n      \"fromUUID\": \"input-1\",\n      \"toUUID\": \"hidden-a\",\n      \"weight\": -0.297262169545306\n    },\n    {\n      \"fromUUID\": \"input-1\",\n      \"toUUID\": \"output-1\",\n      \"weight\": 0.20092291927630754\n    },\n    {\n      \"fromUUID\": \"hidden-a\",\n      \"toUUID\": \"output-0\",\n      \"weight\": 0.49032859533766576\n    },\n    {\n      \"fromUUID\": \"hidden-a\",\n      \"toUUID\": \"output-1\",\n      \"weight\": -0.3984423455281885\n    }\n  ]\n}\n",
+        "cost": "MSE",
+        "outputWeights": [
+          3,
+          0.5
+        ],
+        "baselineMse": 0.39879982895869115,
+        "bestMse": 0.392330833464549,
+        "baselineMeasure": {
+          "kind": "full",
+          "mse": 0.39879982895869115,
+          "records": 8
+        },
+        "bestMeasure": {
+          "kind": "full",
+          "mse": 0.392330833464549,
+          "records": 8
+        },
+        "acceptedEpochs": 4,
+        "epochs": 4,
+        "bestPath": "<workDir>/out/best.json",
+        "journalPath": "<workDir>/out/journal.jsonl",
+        "bestTracePath": null,
+        "failedTraceDir": null,
+        "baselineScore": null,
+        "bestScore": null,
+        "timedOut": false,
+        "timeout": null,
+        "completedEpochs": 4
+      },
+      "journal": [
+        {
+          "epoch": 1,
+          "beforeMse": 0.3987998537699804,
+          "afterMse": 0.397296498366804,
+          "accepted": true
+        },
+        {
+          "epoch": 2,
+          "beforeMse": 0.39729649682114987,
+          "afterMse": 0.3956247449525231,
+          "accepted": true
+        },
+        {
+          "epoch": 3,
+          "beforeMse": 0.3956247490696962,
+          "afterMse": 0.3939695674653301,
+          "accepted": true
+        },
+        {
+          "epoch": 4,
+          "beforeMse": 0.39396958972102486,
+          "afterMse": 0.392330833464549,
+          "accepted": true
+        }
+      ],
+      "outcome": {
+        "error": 0.392330833464549,
+        "iteration": 4,
+        "timedOut": false,
+        "bestMeasure": "full",
+        "creature": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0.10305037115988705,
+              "squash": "TANH"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0.05394158736590696,
+              "squash": "IDENTITY"
+            },
+            {
+              "type": "output",
+              "uuid": "output-1",
+              "bias": -0.0490770706659513,
+              "squash": "IDENTITY"
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.40009064174334336,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": -0.297262169545306,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.20092291927630754,
+              "fromUUID": "input-1",
+              "toUUID": "output-1"
+            },
+            {
+              "weight": 0.49032859533766576,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            },
+            {
+              "weight": -0.3984423455281885,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-1"
+            }
+          ],
+          "input": 2,
+          "output": 2
+        },
+        "trace": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0.10305037115988705,
+              "squash": "TANH"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0.05394158736590696,
+              "squash": "IDENTITY",
+              "id": -1
+            },
+            {
+              "type": "output",
+              "uuid": "output-1",
+              "bias": -0.0490770706659513,
+              "squash": "IDENTITY",
+              "id": -2
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.40009064174334336,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": -0.297262169545306,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.20092291927630754,
+              "fromUUID": "input-1",
+              "toUUID": "output-1"
+            },
+            {
+              "weight": 0.49032859533766576,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            },
+            {
+              "weight": -0.3984423455281885,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-1"
+            }
+          ],
+          "input": 2,
+          "output": 2
+        },
+        "compact": null
+      }
+    },
+    {
+      "name": "target_error_stops_early",
+      "seed": 105,
+      "cost": "MSE",
+      "options": {
+        "trainer": "ordinary",
+        "iterations": 20,
+        "disableRandomSamples": true,
+        "learningRate": 0.1,
+        "learningRateStrategy": "fixed",
+        "targetError": 0.412
+      },
+      "creature": {
+        "input": 2,
+        "output": 1,
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "hidden-a",
+            "squash": "TANH",
+            "bias": 0.1
+          },
+          {
+            "type": "hidden",
+            "uuid": "hidden-b",
+            "squash": "LOGISTIC",
+            "bias": -0.2
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "squash": "IDENTITY",
+            "bias": 0.05
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "hidden-a",
+            "weight": 0.4
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "hidden-a",
+            "weight": -0.3
+          },
+          {
+            "fromUUID": "input-0",
+            "toUUID": "hidden-b",
+            "weight": 0.2
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "hidden-b",
+            "weight": 0.6
+          },
+          {
+            "fromUUID": "hidden-a",
+            "toUUID": "output-0",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "hidden-b",
+            "toUUID": "output-0",
+            "weight": -0.4
+          }
+        ]
+      },
+      "dataset": [
+        {
+          "input": [
+            0,
+            0
+          ],
+          "output": [
+            0.1
+          ]
+        },
+        {
+          "input": [
+            0,
+            1
+          ],
+          "output": [
+            0.8
+          ]
+        },
+        {
+          "input": [
+            1,
+            0
+          ],
+          "output": [
+            0.7
+          ]
+        },
+        {
+          "input": [
+            1,
+            1
+          ],
+          "output": [
+            0.2
+          ]
+        },
+        {
+          "input": [
+            0.5,
+            0.25
+          ],
+          "output": [
+            0.6
+          ]
+        },
+        {
+          "input": [
+            0.25,
+            0.75
+          ],
+          "output": [
+            0.65
+          ]
+        },
+        {
+          "input": [
+            0.75,
+            0.5
+          ],
+          "output": [
+            0.4
+          ]
+        },
+        {
+          "input": [
+            -0.5,
+            0.5
+          ],
+          "output": [
+            0.3
+          ]
+        }
+      ],
+      "request": {
+        "epochs": 20,
+        "maxRecords": null,
+        "seed": 1,
+        "disableRandomSamples": true,
+        "learningRate": 0.1,
+        "learningRateStrategy": "fixed",
+        "learningRateDecay": 0.95,
+        "normaliseGradients": false,
+        "maximumBiasAdjustmentScale": 1,
+        "maximumWeightAdjustmentScale": 1,
+        "stepScale": 0.01,
+        "variational": {
+          "mode": "ordinary"
+        },
+        "targetError": 0.412,
+        "creature": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0.1,
+              "squash": "TANH"
+            },
+            {
+              "type": "hidden",
+              "uuid": "hidden-b",
+              "bias": -0.2,
+              "squash": "LOGISTIC"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0.05,
+              "squash": "IDENTITY"
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.4,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.2,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": -0.3,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.6,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": 0.5,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            },
+            {
+              "weight": -0.4,
+              "fromUUID": "hidden-b",
+              "toUUID": "output-0"
+            }
+          ],
+          "input": 2,
+          "output": 1
+        }
+      },
+      "response": {
+        "abiVersion": 1,
+        "version": "0.1.74",
+        "bestCreatureJson": "{\n  \"forwardOnly\": true,\n  \"input\": 2,\n  \"neurons\": [\n    {\n      \"bias\": 0.10030388047233114,\n      \"squash\": \"TANH\",\n      \"type\": \"hidden\",\n      \"uuid\": \"hidden-a\"\n    },\n    {\n      \"bias\": -0.23000000000000004,\n      \"squash\": \"LOGISTIC\",\n      \"type\": \"hidden\",\n      \"uuid\": \"hidden-b\"\n    },\n    {\n      \"bias\": 0.05156367906910369,\n      \"squash\": \"IDENTITY\",\n      \"type\": \"output\",\n      \"uuid\": \"output-0\"\n    }\n  ],\n  \"output\": 1,\n  \"semanticVersion\": \"4.0.0\",\n  \"synapses\": [\n    {\n      \"fromUUID\": \"input-0\",\n      \"toUUID\": \"hidden-a\",\n      \"weight\": 0.40050482060950643\n    },\n    {\n      \"fromUUID\": \"input-0\",\n      \"toUUID\": \"hidden-b\",\n      \"weight\": 0.1966743715242586\n    },\n    {\n      \"fromUUID\": \"input-1\",\n      \"toUUID\": \"hidden-a\",\n      \"weight\": -0.29970285132509716\n    },\n    {\n      \"fromUUID\": \"input-1\",\n      \"toUUID\": \"hidden-b\",\n      \"weight\": 0.5948083210966493\n    },\n    {\n      \"fromUUID\": \"hidden-a\",\n      \"toUUID\": \"output-0\",\n      \"weight\": 0.5002020113335844\n    },\n    {\n      \"fromUUID\": \"hidden-b\",\n      \"toUUID\": \"output-0\",\n      \"weight\": -0.39754688201163463\n    }\n  ]\n}\n",
+        "cost": "MSE",
+        "baselineMse": 0.4190647602765686,
+        "bestMse": 0.4114071532853757,
+        "baselineMeasure": {
+          "kind": "full",
+          "mse": 0.4190647602765686,
+          "records": 8
+        },
+        "bestMeasure": {
+          "kind": "full",
+          "mse": 0.4114071532853757,
+          "records": 8
+        },
+        "acceptedEpochs": 3,
+        "epochs": 20,
+        "bestPath": "<workDir>/out/best.json",
+        "journalPath": "<workDir>/out/journal.jsonl",
+        "bestTracePath": null,
+        "failedTraceDir": null,
+        "baselineScore": null,
+        "bestScore": null,
+        "timedOut": false,
+        "timeout": null,
+        "completedEpochs": 3
+      },
+      "journal": [
+        {
+          "epoch": 1,
+          "beforeMse": 0.41906479039983235,
+          "afterMse": 0.41649615877528623,
+          "accepted": true
+        },
+        {
+          "epoch": 2,
+          "beforeMse": 0.41649618885032125,
+          "afterMse": 0.41394364341449985,
+          "accepted": true
+        },
+        {
+          "epoch": 3,
+          "beforeMse": 0.4139436400777098,
+          "afterMse": 0.4114071532853757,
+          "accepted": true
+        }
+      ],
+      "outcome": {
+        "error": 0.4114071532853757,
+        "iteration": 3,
+        "timedOut": false,
+        "bestMeasure": "full",
+        "creature": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0.10030388047233114,
+              "squash": "TANH"
+            },
+            {
+              "type": "hidden",
+              "uuid": "hidden-b",
+              "bias": -0.23000000000000004,
+              "squash": "LOGISTIC"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0.05156367906910369,
+              "squash": "IDENTITY"
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.40050482060950643,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.1966743715242586,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": -0.29970285132509716,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.5948083210966493,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": 0.5002020113335844,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            },
+            {
+              "weight": -0.39754688201163463,
+              "fromUUID": "hidden-b",
+              "toUUID": "output-0"
+            }
+          ],
+          "input": 2,
+          "output": 1
+        },
+        "trace": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0.10030388047233114,
+              "squash": "TANH"
+            },
+            {
+              "type": "hidden",
+              "uuid": "hidden-b",
+              "bias": -0.23000000000000004,
+              "squash": "LOGISTIC"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0.05156367906910369,
+              "squash": "IDENTITY",
+              "id": -1
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.40050482060950643,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.1966743715242586,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": -0.29970285132509716,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.5948083210966493,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": 0.5002020113335844,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            },
+            {
+              "weight": -0.39754688201163463,
+              "fromUUID": "hidden-b",
+              "toUUID": "output-0"
+            }
+          ],
+          "input": 2,
+          "output": 1
+        },
+        "compact": null
+      }
+    },
+    {
+      "name": "training_sample_rate_half",
+      "seed": 106,
+      "cost": "MSE",
+      "options": {
+        "trainer": "ordinary",
+        "iterations": 4,
+        "disableRandomSamples": true,
+        "learningRate": 0.1,
+        "learningRateStrategy": "fixed",
+        "targetError": 0,
+        "trainingSampleRate": 0.5
+      },
+      "creature": {
+        "input": 2,
+        "output": 1,
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "hidden-a",
+            "squash": "TANH",
+            "bias": 0.1
+          },
+          {
+            "type": "hidden",
+            "uuid": "hidden-b",
+            "squash": "LOGISTIC",
+            "bias": -0.2
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "squash": "IDENTITY",
+            "bias": 0.05
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "hidden-a",
+            "weight": 0.4
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "hidden-a",
+            "weight": -0.3
+          },
+          {
+            "fromUUID": "input-0",
+            "toUUID": "hidden-b",
+            "weight": 0.2
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "hidden-b",
+            "weight": 0.6
+          },
+          {
+            "fromUUID": "hidden-a",
+            "toUUID": "output-0",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "hidden-b",
+            "toUUID": "output-0",
+            "weight": -0.4
+          }
+        ]
+      },
+      "dataset": [
+        {
+          "input": [
+            0,
+            0
+          ],
+          "output": [
+            0.1
+          ]
+        },
+        {
+          "input": [
+            0,
+            1
+          ],
+          "output": [
+            0.8
+          ]
+        },
+        {
+          "input": [
+            1,
+            0
+          ],
+          "output": [
+            0.7
+          ]
+        },
+        {
+          "input": [
+            1,
+            1
+          ],
+          "output": [
+            0.2
+          ]
+        },
+        {
+          "input": [
+            0.5,
+            0.25
+          ],
+          "output": [
+            0.6
+          ]
+        },
+        {
+          "input": [
+            0.25,
+            0.75
+          ],
+          "output": [
+            0.65
+          ]
+        },
+        {
+          "input": [
+            0.75,
+            0.5
+          ],
+          "output": [
+            0.4
+          ]
+        },
+        {
+          "input": [
+            -0.5,
+            0.5
+          ],
+          "output": [
+            0.3
+          ]
+        }
+      ],
+      "request": {
+        "epochs": 4,
+        "maxRecords": 4,
+        "seed": 1,
+        "disableRandomSamples": true,
+        "learningRate": 0.1,
+        "learningRateStrategy": "fixed",
+        "learningRateDecay": 0.95,
+        "normaliseGradients": false,
+        "maximumBiasAdjustmentScale": 1,
+        "maximumWeightAdjustmentScale": 1,
+        "stepScale": 0.01,
+        "variational": {
+          "mode": "ordinary"
+        },
+        "targetError": 1e-07,
+        "creature": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0.1,
+              "squash": "TANH"
+            },
+            {
+              "type": "hidden",
+              "uuid": "hidden-b",
+              "bias": -0.2,
+              "squash": "LOGISTIC"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0.05,
+              "squash": "IDENTITY"
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.4,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.2,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": -0.3,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.6,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": 0.5,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            },
+            {
+              "weight": -0.4,
+              "fromUUID": "hidden-b",
+              "toUUID": "output-0"
+            }
+          ],
+          "input": 2,
+          "output": 1
+        }
+      },
+      "response": {
+        "abiVersion": 1,
+        "version": "0.1.74",
+        "bestCreatureJson": "{\n  \"forwardOnly\": true,\n  \"input\": 2,\n  \"neurons\": [\n    {\n      \"bias\": 0.10023256950190812,\n      \"squash\": \"TANH\",\n      \"type\": \"hidden\",\n      \"uuid\": \"hidden-a\"\n    },\n    {\n      \"bias\": -0.24000000000000005,\n      \"squash\": \"LOGISTIC\",\n      \"type\": \"hidden\",\n      \"uuid\": \"hidden-b\"\n    },\n    {\n      \"bias\": 0.05174797597022034,\n      \"squash\": \"IDENTITY\",\n      \"type\": \"output\",\n      \"uuid\": \"output-0\"\n    }\n  ],\n  \"output\": 1,\n  \"semanticVersion\": \"4.0.0\",\n  \"synapses\": [\n    {\n      \"fromUUID\": \"input-0\",\n      \"toUUID\": \"hidden-a\",\n      \"weight\": 0.4009486396528282\n    },\n    {\n      \"fromUUID\": \"input-0\",\n      \"toUUID\": \"hidden-b\",\n      \"weight\": 0.19549621714268828\n    },\n    {\n      \"fromUUID\": \"input-1\",\n      \"toUUID\": \"hidden-a\",\n      \"weight\": -0.2996648935976946\n    },\n    {\n      \"fromUUID\": \"input-1\",\n      \"toUUID\": \"hidden-b\",\n      \"weight\": 0.5948517329186014\n    },\n    {\n      \"fromUUID\": \"hidden-a\",\n      \"toUUID\": \"output-0\",\n      \"weight\": 0.5005791318927882\n    },\n    {\n      \"fromUUID\": \"hidden-b\",\n      \"toUUID\": \"output-0\",\n      \"weight\": -0.39742053499617785\n    }\n  ]\n}\n",
+        "cost": "MSE",
+        "baselineMse": 0.42387669666654326,
+        "bestMse": 0.41517784648338224,
+        "baselineMeasure": {
+          "kind": "full",
+          "mse": 0.42387669666654326,
+          "records": 4
+        },
+        "bestMeasure": {
+          "kind": "full",
+          "mse": 0.41517784648338224,
+          "records": 4
+        },
+        "acceptedEpochs": 4,
+        "epochs": 4,
+        "bestPath": "<workDir>/out/best.json",
+        "journalPath": "<workDir>/out/journal.jsonl",
+        "bestTracePath": null,
+        "failedTraceDir": null,
+        "baselineScore": null,
+        "bestScore": null,
+        "timedOut": false,
+        "timeout": null,
+        "completedEpochs": 4
+      },
+      "journal": [
+        {
+          "epoch": 1,
+          "beforeMse": 0.4238767569130708,
+          "afterMse": 0.42168308240424146,
+          "accepted": true
+        },
+        {
+          "epoch": 2,
+          "beforeMse": 0.42168308373395785,
+          "afterMse": 0.41950201289459366,
+          "accepted": true
+        },
+        {
+          "epoch": 3,
+          "beforeMse": 0.4195019900237651,
+          "afterMse": 0.41733365855944027,
+          "accepted": true
+        },
+        {
+          "epoch": 4,
+          "beforeMse": 0.41733363578232563,
+          "afterMse": 0.41517784648338224,
+          "accepted": true
+        }
+      ],
+      "outcome": {
+        "error": 0.41517784648338224,
+        "iteration": 4,
+        "timedOut": false,
+        "bestMeasure": "full",
+        "creature": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0.10023256950190812,
+              "squash": "TANH"
+            },
+            {
+              "type": "hidden",
+              "uuid": "hidden-b",
+              "bias": -0.24000000000000005,
+              "squash": "LOGISTIC"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0.05174797597022034,
+              "squash": "IDENTITY"
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.4009486396528282,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.19549621714268828,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": -0.2996648935976946,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.5948517329186014,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": 0.5005791318927882,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            },
+            {
+              "weight": -0.39742053499617785,
+              "fromUUID": "hidden-b",
+              "toUUID": "output-0"
+            }
+          ],
+          "input": 2,
+          "output": 1
+        },
+        "trace": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0.10023256950190812,
+              "squash": "TANH"
+            },
+            {
+              "type": "hidden",
+              "uuid": "hidden-b",
+              "bias": -0.24000000000000005,
+              "squash": "LOGISTIC"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0.05174797597022034,
+              "squash": "IDENTITY",
+              "id": -1
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.4009486396528282,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.19549621714268828,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": -0.2996648935976946,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.5948517329186014,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": 0.5005791318927882,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            },
+            {
+              "weight": -0.39742053499617785,
+              "fromUUID": "hidden-b",
+              "toUUID": "output-0"
+            }
+          ],
+          "input": 2,
+          "output": 1
+        },
+        "compact": null
+      }
+    },
+    {
+      "name": "synthetic_synapses",
+      "seed": 107,
+      "cost": "MSE",
+      "options": {
+        "trainer": "ordinary",
+        "iterations": 4,
+        "disableRandomSamples": true,
+        "learningRate": 0.1,
+        "learningRateStrategy": "fixed",
+        "targetError": 0,
+        "syntheticSynapses": true
+      },
+      "creature": {
+        "input": 2,
+        "output": 1,
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "hidden-a",
+            "squash": "TANH",
+            "bias": 0.1
+          },
+          {
+            "type": "hidden",
+            "uuid": "hidden-b",
+            "squash": "LOGISTIC",
+            "bias": -0.2
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "squash": "IDENTITY",
+            "bias": 0.05
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "hidden-a",
+            "weight": 0.4
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "hidden-b",
+            "weight": 0.6
+          },
+          {
+            "fromUUID": "hidden-a",
+            "toUUID": "output-0",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "hidden-b",
+            "toUUID": "output-0",
+            "weight": -0.4
+          }
+        ]
+      },
+      "dataset": [
+        {
+          "input": [
+            0,
+            0
+          ],
+          "output": [
+            0.1
+          ]
+        },
+        {
+          "input": [
+            0,
+            1
+          ],
+          "output": [
+            0.8
+          ]
+        },
+        {
+          "input": [
+            1,
+            0
+          ],
+          "output": [
+            0.7
+          ]
+        },
+        {
+          "input": [
+            1,
+            1
+          ],
+          "output": [
+            0.2
+          ]
+        },
+        {
+          "input": [
+            0.5,
+            0.25
+          ],
+          "output": [
+            0.6
+          ]
+        },
+        {
+          "input": [
+            0.25,
+            0.75
+          ],
+          "output": [
+            0.65
+          ]
+        },
+        {
+          "input": [
+            0.75,
+            0.5
+          ],
+          "output": [
+            0.4
+          ]
+        },
+        {
+          "input": [
+            -0.5,
+            0.5
+          ],
+          "output": [
+            0.3
+          ]
+        }
+      ],
+      "request": {
+        "epochs": 4,
+        "maxRecords": null,
+        "seed": 1,
+        "disableRandomSamples": true,
+        "learningRate": 0.1,
+        "learningRateStrategy": "fixed",
+        "learningRateDecay": 0.95,
+        "normaliseGradients": false,
+        "maximumBiasAdjustmentScale": 1,
+        "maximumWeightAdjustmentScale": 1,
+        "stepScale": 0.01,
+        "variational": {
+          "mode": "ordinary"
+        },
+        "targetError": 1e-07,
+        "creature": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0.1,
+              "squash": "TANH"
+            },
+            {
+              "type": "hidden",
+              "uuid": "hidden-b",
+              "bias": -0.2,
+              "squash": "LOGISTIC"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0.05,
+              "squash": "IDENTITY"
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.4,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": 0,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.6,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": 0.5,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            },
+            {
+              "weight": -0.4,
+              "fromUUID": "hidden-b",
+              "toUUID": "output-0"
+            }
+          ],
+          "input": 2,
+          "output": 1
+        }
+      },
+      "response": {
+        "abiVersion": 1,
+        "version": "0.1.74",
+        "bestCreatureJson": "{\n  \"forwardOnly\": true,\n  \"input\": 2,\n  \"neurons\": [\n    {\n      \"bias\": 0.10053315310437906,\n      \"squash\": \"TANH\",\n      \"type\": \"hidden\",\n      \"uuid\": \"hidden-a\"\n    },\n    {\n      \"bias\": -0.24000000000000005,\n      \"squash\": \"LOGISTIC\",\n      \"type\": \"hidden\",\n      \"uuid\": \"hidden-b\"\n    },\n    {\n      \"bias\": 0.05180335932032545,\n      \"squash\": \"IDENTITY\",\n      \"type\": \"output\",\n      \"uuid\": \"output-0\"\n    }\n  ],\n  \"output\": 1,\n  \"semanticVersion\": \"4.0.0\",\n  \"synapses\": [\n    {\n      \"fromUUID\": \"input-0\",\n      \"toUUID\": \"hidden-a\",\n      \"weight\": 0.40100737161259126\n    },\n    {\n      \"fromUUID\": \"input-0\",\n      \"toUUID\": \"hidden-b\",\n      \"weight\": -0.0033180117343367963\n    },\n    {\n      \"fromUUID\": \"input-1\",\n      \"toUUID\": \"hidden-a\",\n      \"weight\": 0.0003913925541847716\n    },\n    {\n      \"fromUUID\": \"input-1\",\n      \"toUUID\": \"hidden-b\",\n      \"weight\": 0.5939339542797578\n    },\n    {\n      \"fromUUID\": \"hidden-a\",\n      \"toUUID\": \"output-0\",\n      \"weight\": 0.5011191186740614\n    },\n    {\n      \"fromUUID\": \"hidden-b\",\n      \"toUUID\": \"output-0\",\n      \"weight\": -0.3972074511958025\n    }\n  ]\n}\n",
+        "cost": "MSE",
+        "baselineMse": 0.32283825150693624,
+        "bestMse": 0.31439596086797256,
+        "baselineMeasure": {
+          "kind": "full",
+          "mse": 0.32283825150693624,
+          "records": 8
+        },
+        "bestMeasure": {
+          "kind": "full",
+          "mse": 0.31439596086797256,
+          "records": 8
+        },
+        "acceptedEpochs": 4,
+        "epochs": 4,
+        "bestPath": "<workDir>/out/best.json",
+        "journalPath": "<workDir>/out/journal.jsonl",
+        "bestTracePath": null,
+        "failedTraceDir": null,
+        "baselineScore": null,
+        "bestScore": null,
+        "timedOut": false,
+        "timeout": null,
+        "completedEpochs": 4
+      },
+      "journal": [
+        {
+          "epoch": 1,
+          "beforeMse": 0.3228382453328462,
+          "afterMse": 0.3207063285410291,
+          "accepted": true
+        },
+        {
+          "epoch": 2,
+          "beforeMse": 0.32070632031121726,
+          "afterMse": 0.3185886778595908,
+          "accepted": true
+        },
+        {
+          "epoch": 3,
+          "beforeMse": 0.3185886708904815,
+          "afterMse": 0.31648521507434146,
+          "accepted": true
+        },
+        {
+          "epoch": 4,
+          "beforeMse": 0.31648520164181115,
+          "afterMse": 0.31439596086797256,
+          "accepted": true
+        }
+      ],
+      "outcome": {
+        "error": 0.31439596086797256,
+        "iteration": 4,
+        "timedOut": false,
+        "bestMeasure": "full",
+        "creature": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0.10053315310437906,
+              "squash": "TANH"
+            },
+            {
+              "type": "hidden",
+              "uuid": "hidden-b",
+              "bias": -0.24000000000000005,
+              "squash": "LOGISTIC"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0.05180335932032545,
+              "squash": "IDENTITY"
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.40100737161259126,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": -0.0033180117343367963,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": 0.0003913925541847716,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.5939339542797578,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": 0.5011191186740614,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            },
+            {
+              "weight": -0.3972074511958025,
+              "fromUUID": "hidden-b",
+              "toUUID": "output-0"
+            }
+          ],
+          "input": 2,
+          "output": 1
+        },
+        "trace": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0.10053315310437906,
+              "squash": "TANH"
+            },
+            {
+              "type": "hidden",
+              "uuid": "hidden-b",
+              "bias": -0.24000000000000005,
+              "squash": "LOGISTIC"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0.05180335932032545,
+              "squash": "IDENTITY",
+              "id": -1
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.40100737161259126,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": -0.0033180117343367963,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": 0.0003913925541847716,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.5939339542797578,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": 0.5011191186740614,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            },
+            {
+              "weight": -0.3972074511958025,
+              "fromUUID": "hidden-b",
+              "toUUID": "output-0"
+            }
+          ],
+          "input": 2,
+          "output": 1
+        },
+        "compact": null
+      }
+    },
+    {
+      "name": "trace_store",
+      "seed": 108,
+      "cost": "MSE",
+      "traceStore": true,
+      "options": {
+        "trainer": "ordinary",
+        "iterations": 4,
+        "disableRandomSamples": true,
+        "learningRate": 0.1,
+        "learningRateStrategy": "fixed",
+        "targetError": 0
+      },
+      "creature": {
+        "input": 2,
+        "output": 1,
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "hidden-a",
+            "squash": "TANH",
+            "bias": 0.1
+          },
+          {
+            "type": "hidden",
+            "uuid": "hidden-b",
+            "squash": "LOGISTIC",
+            "bias": -0.2
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "squash": "IDENTITY",
+            "bias": 0.05
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "hidden-a",
+            "weight": 0.4
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "hidden-a",
+            "weight": -0.3
+          },
+          {
+            "fromUUID": "input-0",
+            "toUUID": "hidden-b",
+            "weight": 0.2
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "hidden-b",
+            "weight": 0.6
+          },
+          {
+            "fromUUID": "hidden-a",
+            "toUUID": "output-0",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "hidden-b",
+            "toUUID": "output-0",
+            "weight": -0.4
+          }
+        ]
+      },
+      "dataset": [
+        {
+          "input": [
+            0,
+            0
+          ],
+          "output": [
+            0.1
+          ]
+        },
+        {
+          "input": [
+            0,
+            1
+          ],
+          "output": [
+            0.8
+          ]
+        },
+        {
+          "input": [
+            1,
+            0
+          ],
+          "output": [
+            0.7
+          ]
+        },
+        {
+          "input": [
+            1,
+            1
+          ],
+          "output": [
+            0.2
+          ]
+        },
+        {
+          "input": [
+            0.5,
+            0.25
+          ],
+          "output": [
+            0.6
+          ]
+        },
+        {
+          "input": [
+            0.25,
+            0.75
+          ],
+          "output": [
+            0.65
+          ]
+        },
+        {
+          "input": [
+            0.75,
+            0.5
+          ],
+          "output": [
+            0.4
+          ]
+        },
+        {
+          "input": [
+            -0.5,
+            0.5
+          ],
+          "output": [
+            0.3
+          ]
+        }
+      ],
+      "request": {
+        "epochs": 4,
+        "maxRecords": null,
+        "seed": 1,
+        "disableRandomSamples": true,
+        "learningRate": 0.1,
+        "learningRateStrategy": "fixed",
+        "learningRateDecay": 0.95,
+        "normaliseGradients": false,
+        "maximumBiasAdjustmentScale": 1,
+        "maximumWeightAdjustmentScale": 1,
+        "stepScale": 0.01,
+        "variational": {
+          "mode": "ordinary"
+        },
+        "targetError": 1e-07,
+        "creature": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0.1,
+              "squash": "TANH"
+            },
+            {
+              "type": "hidden",
+              "uuid": "hidden-b",
+              "bias": -0.2,
+              "squash": "LOGISTIC"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0.05,
+              "squash": "IDENTITY"
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.4,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.2,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": -0.3,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.6,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": 0.5,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            },
+            {
+              "weight": -0.4,
+              "fromUUID": "hidden-b",
+              "toUUID": "output-0"
+            }
+          ],
+          "input": 2,
+          "output": 1
+        }
+      },
+      "response": {
+        "abiVersion": 1,
+        "version": "0.1.74",
+        "bestCreatureJson": "{\n  \"forwardOnly\": true,\n  \"input\": 2,\n  \"neurons\": [\n    {\n      \"bias\": 0.10040626845479511,\n      \"squash\": \"TANH\",\n      \"type\": \"hidden\",\n      \"uuid\": \"hidden-a\"\n    },\n    {\n      \"bias\": -0.24000000000000005,\n      \"squash\": \"LOGISTIC\",\n      \"type\": \"hidden\",\n      \"uuid\": \"hidden-b\"\n    },\n    {\n      \"bias\": 0.05208105362204252,\n      \"squash\": \"IDENTITY\",\n      \"type\": \"output\",\n      \"uuid\": \"output-0\"\n    }\n  ],\n  \"output\": 1,\n  \"semanticVersion\": \"4.0.0\",\n  \"synapses\": [\n    {\n      \"fromUUID\": \"input-0\",\n      \"toUUID\": \"hidden-a\",\n      \"weight\": 0.4006735460308681\n    },\n    {\n      \"fromUUID\": \"input-0\",\n      \"toUUID\": \"hidden-b\",\n      \"weight\": 0.19558051366255663\n    },\n    {\n      \"fromUUID\": \"input-1\",\n      \"toUUID\": \"hidden-a\",\n      \"weight\": -0.2996028675550376\n    },\n    {\n      \"fromUUID\": \"input-1\",\n      \"toUUID\": \"hidden-b\",\n      \"weight\": 0.5931009687109596\n    },\n    {\n      \"fromUUID\": \"hidden-a\",\n      \"toUUID\": \"output-0\",\n      \"weight\": 0.5002690837416589\n    },\n    {\n      \"fromUUID\": \"hidden-b\",\n      \"toUUID\": \"output-0\",\n      \"weight\": -0.39672922636257335\n    }\n  ]\n}\n",
+        "cost": "MSE",
+        "baselineMse": 0.4190647602765686,
+        "bestMse": 0.4088866920460946,
+        "baselineMeasure": {
+          "kind": "full",
+          "mse": 0.4190647602765686,
+          "records": 8
+        },
+        "bestMeasure": {
+          "kind": "full",
+          "mse": 0.4088866920460946,
+          "records": 8
+        },
+        "acceptedEpochs": 4,
+        "epochs": 4,
+        "bestPath": "<workDir>/out/best.json",
+        "journalPath": "<workDir>/out/journal.jsonl",
+        "bestTracePath": "<bestTrace>",
+        "failedTraceDir": null,
+        "baselineScore": null,
+        "bestScore": null,
+        "timedOut": false,
+        "timeout": null,
+        "completedEpochs": 4
+      },
+      "journal": [
+        {
+          "epoch": 1,
+          "beforeMse": 0.41906479039983235,
+          "afterMse": 0.41649615877528623,
+          "accepted": true
+        },
+        {
+          "epoch": 2,
+          "beforeMse": 0.41649618885032125,
+          "afterMse": 0.41394364341449985,
+          "accepted": true
+        },
+        {
+          "epoch": 3,
+          "beforeMse": 0.4139436400777098,
+          "afterMse": 0.4114071532853757,
+          "accepted": true
+        },
+        {
+          "epoch": 4,
+          "beforeMse": 0.41140715000310213,
+          "afterMse": 0.4088866920460946,
+          "accepted": true
+        }
+      ],
+      "bestTrace": {
+        "forwardOnly": true,
+        "input": 2,
+        "neurons": [
+          {
+            "bias": 0.10040626845479511,
+            "squash": "TANH",
+            "trace": {
+              "count": 8,
+              "hintValue": -0.2497999668121338,
+              "maximumActivation": 0.46275293827056885,
+              "minimumActivation": -0.2447306215763092,
+              "noChange": false,
+              "totalActivation": 0.7628669999539852,
+              "totalAdjustedBias": 1.72392288595438,
+              "totalBias": 1.72392288595438,
+              "totalErrorAbsolute": 1.405041316524148
+            },
+            "type": "hidden",
+            "uuid": "hidden-a"
+          },
+          {
+            "bias": -0.24000000000000005,
+            "squash": "LOGISTIC",
+            "trace": {
+              "count": 8,
+              "hintValue": -0.030933022499084473,
+              "maximumActivation": 0.6367955207824707,
+              "minimumActivation": 0.4427521526813507,
+              "noChange": false,
+              "totalActivation": 4.2774021327495575,
+              "totalAdjustedBias": -118.22009420394897,
+              "totalBias": -118.22009420394897,
+              "totalErrorAbsolute": 4.252171546220779
+            },
+            "type": "hidden",
+            "uuid": "hidden-b"
+          },
+          {
+            "bias": 0.05208105362204252,
+            "squash": "IDENTITY",
+            "trace": {
+              "count": 8,
+              "hintValue": -0.2665504217147827,
+              "maximumActivation": 0.08757199347019196,
+              "minimumActivation": -0.28150859475135803,
+              "noChange": false,
+              "totalActivation": -0.9063708335161209,
+              "totalAdjustedBias": 5.068880409002304,
+              "totalBias": 5.068880409002304,
+              "totalErrorAbsolute": 4.656370848417282
+            },
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "semanticVersion": "4.0.0",
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "hidden-a",
+            "trace": {
+              "count": 6,
+              "countNegativeActivations": 1,
+              "countPositiveActivations": 5,
+              "totalNegativeActivation": 0.5,
+              "totalNegativeAdjustedValue": -0.08087038993835449,
+              "totalPositiveActivation": 3.5,
+              "totalPositiveAdjustedValue": 2.3956562653183937
+            },
+            "weight": 0.4006735460308681
+          },
+          {
+            "fromUUID": "input-0",
+            "toUUID": "hidden-b",
+            "trace": {
+              "count": 6,
+              "countNegativeActivations": 1,
+              "countPositiveActivations": 5,
+              "totalNegativeActivation": 0.5,
+              "totalNegativeAdjustedValue": -1.0831074714660645,
+              "totalPositiveActivation": 3.5,
+              "totalPositiveAdjustedValue": -6.050221621990204
+            },
+            "weight": 0.19558051366255663
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "hidden-a",
+            "trace": {
+              "count": 6,
+              "countNegativeActivations": 0,
+              "countPositiveActivations": 6,
+              "totalNegativeActivation": 0,
+              "totalNegativeAdjustedValue": 0,
+              "totalPositiveActivation": 4,
+              "totalPositiveAdjustedValue": -0.7322204783558846
+            },
+            "weight": -0.2996028675550376
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "hidden-b",
+            "trace": {
+              "count": 6,
+              "countNegativeActivations": 0,
+              "countPositiveActivations": 6,
+              "totalNegativeActivation": 0,
+              "totalNegativeAdjustedValue": 0,
+              "totalPositiveActivation": 4,
+              "totalPositiveAdjustedValue": -5.588411182165146
+            },
+            "weight": 0.5931009687109596
+          },
+          {
+            "fromUUID": "hidden-a",
+            "toUUID": "output-0",
+            "trace": {
+              "count": 8,
+              "countNegativeActivations": 3,
+              "countPositiveActivations": 5,
+              "totalNegativeActivation": 0.4658704735338688,
+              "totalNegativeAdjustedValue": -0.010995857417583466,
+              "totalPositiveActivation": 1.228737473487854,
+              "totalPositiveAdjustedValue": 1.1143320128321648
+            },
+            "weight": 0.5002690837416589
+          },
+          {
+            "fromUUID": "hidden-b",
+            "toUUID": "output-0",
+            "trace": {
+              "count": 8,
+              "countNegativeActivations": 0,
+              "countPositiveActivations": 8,
+              "totalNegativeActivation": 0,
+              "totalNegativeAdjustedValue": 0,
+              "totalPositiveActivation": 4.2774021327495575,
+              "totalPositiveAdjustedValue": 2.234154388308525
+            },
+            "weight": -0.39672922636257335
+          }
+        ]
+      },
+      "outcome": {
+        "error": 0.4088866920460946,
+        "iteration": 4,
+        "timedOut": false,
+        "bestMeasure": "full",
+        "creature": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0.10040626845479511,
+              "squash": "TANH"
+            },
+            {
+              "type": "hidden",
+              "uuid": "hidden-b",
+              "bias": -0.24000000000000005,
+              "squash": "LOGISTIC"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0.05208105362204252,
+              "squash": "IDENTITY"
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.4006735460308681,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.19558051366255663,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": -0.2996028675550376,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.5931009687109596,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": 0.5002690837416589,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            },
+            {
+              "weight": -0.39672922636257335,
+              "fromUUID": "hidden-b",
+              "toUUID": "output-0"
+            }
+          ],
+          "input": 2,
+          "output": 1
+        },
+        "trace": {
+          "forwardOnly": true,
+          "input": 2,
+          "neurons": [
+            {
+              "bias": 0.10040626845479511,
+              "squash": "TANH",
+              "trace": {
+                "count": 8,
+                "hintValue": -0.2497999668121338,
+                "maximumActivation": 0.46275293827056885,
+                "minimumActivation": -0.2447306215763092,
+                "noChange": false,
+                "totalActivation": 0.7628669999539852,
+                "totalAdjustedBias": 1.72392288595438,
+                "totalBias": 1.72392288595438,
+                "totalErrorAbsolute": 1.405041316524148
+              },
+              "type": "hidden",
+              "uuid": "hidden-a"
+            },
+            {
+              "bias": -0.24000000000000005,
+              "squash": "LOGISTIC",
+              "trace": {
+                "count": 8,
+                "hintValue": -0.030933022499084473,
+                "maximumActivation": 0.6367955207824707,
+                "minimumActivation": 0.4427521526813507,
+                "noChange": false,
+                "totalActivation": 4.2774021327495575,
+                "totalAdjustedBias": -118.22009420394897,
+                "totalBias": -118.22009420394897,
+                "totalErrorAbsolute": 4.252171546220779
+              },
+              "type": "hidden",
+              "uuid": "hidden-b"
+            },
+            {
+              "bias": 0.05208105362204252,
+              "squash": "IDENTITY",
+              "trace": {
+                "count": 8,
+                "hintValue": -0.2665504217147827,
+                "maximumActivation": 0.08757199347019196,
+                "minimumActivation": -0.28150859475135803,
+                "noChange": false,
+                "totalActivation": -0.9063708335161209,
+                "totalAdjustedBias": 5.068880409002304,
+                "totalBias": 5.068880409002304,
+                "totalErrorAbsolute": 4.656370848417282
+              },
+              "type": "output",
+              "uuid": "output-0",
+              "id": -1
+            }
+          ],
+          "output": 1,
+          "semanticVersion": "4.0.0",
+          "synapses": [
+            {
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a",
+              "trace": {
+                "count": 6,
+                "countNegativeActivations": 1,
+                "countPositiveActivations": 5,
+                "totalNegativeActivation": 0.5,
+                "totalNegativeAdjustedValue": -0.08087038993835449,
+                "totalPositiveActivation": 3.5,
+                "totalPositiveAdjustedValue": 2.3956562653183937
+              },
+              "weight": 0.4006735460308681
+            },
+            {
+              "fromUUID": "input-0",
+              "toUUID": "hidden-b",
+              "trace": {
+                "count": 6,
+                "countNegativeActivations": 1,
+                "countPositiveActivations": 5,
+                "totalNegativeActivation": 0.5,
+                "totalNegativeAdjustedValue": -1.0831074714660645,
+                "totalPositiveActivation": 3.5,
+                "totalPositiveAdjustedValue": -6.050221621990204
+              },
+              "weight": 0.19558051366255663
+            },
+            {
+              "fromUUID": "input-1",
+              "toUUID": "hidden-a",
+              "trace": {
+                "count": 6,
+                "countNegativeActivations": 0,
+                "countPositiveActivations": 6,
+                "totalNegativeActivation": 0,
+                "totalNegativeAdjustedValue": 0,
+                "totalPositiveActivation": 4,
+                "totalPositiveAdjustedValue": -0.7322204783558846
+              },
+              "weight": -0.2996028675550376
+            },
+            {
+              "fromUUID": "input-1",
+              "toUUID": "hidden-b",
+              "trace": {
+                "count": 6,
+                "countNegativeActivations": 0,
+                "countPositiveActivations": 6,
+                "totalNegativeActivation": 0,
+                "totalNegativeAdjustedValue": 0,
+                "totalPositiveActivation": 4,
+                "totalPositiveAdjustedValue": -5.588411182165146
+              },
+              "weight": 0.5931009687109596
+            },
+            {
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0",
+              "trace": {
+                "count": 8,
+                "countNegativeActivations": 3,
+                "countPositiveActivations": 5,
+                "totalNegativeActivation": 0.4658704735338688,
+                "totalNegativeAdjustedValue": -0.010995857417583466,
+                "totalPositiveActivation": 1.228737473487854,
+                "totalPositiveAdjustedValue": 1.1143320128321648
+              },
+              "weight": 0.5002690837416589
+            },
+            {
+              "fromUUID": "hidden-b",
+              "toUUID": "output-0",
+              "trace": {
+                "count": 8,
+                "countNegativeActivations": 0,
+                "countPositiveActivations": 8,
+                "totalNegativeActivation": 0,
+                "totalNegativeAdjustedValue": 0,
+                "totalPositiveActivation": 4.2774021327495575,
+                "totalPositiveAdjustedValue": 2.234154388308525
+              },
+              "weight": -0.39672922636257335
+            }
+          ]
+        },
+        "compact": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0.10040626845479511,
+              "squash": "TANH"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": -0.16004025124887664,
+              "squash": "IDENTITY"
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.4006735460308681,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": -0.2996028675550376,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.5002690837416589,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            }
+          ],
+          "input": 2,
+          "output": 1,
+          "tags": [
+            {
+              "name": "unused",
+              "value": "hidden-b"
+            },
+            {
+              "name": "approach",
+              "value": "compact"
+            },
+            {
+              "name": "old-neurons",
+              "value": "2"
+            },
+            {
+              "name": "old-synapses",
+              "value": "6"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "mae_cost",
+      "seed": 109,
+      "cost": "MAE",
+      "options": {
+        "iterations": 4,
+        "disableRandomSamples": true,
+        "learningRate": 0.1,
+        "learningRateStrategy": "fixed",
+        "targetError": 0
+      },
+      "creature": {
+        "input": 2,
+        "output": 1,
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "hidden-a",
+            "squash": "TANH",
+            "bias": 0.1
+          },
+          {
+            "type": "hidden",
+            "uuid": "hidden-b",
+            "squash": "LOGISTIC",
+            "bias": -0.2
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "squash": "IDENTITY",
+            "bias": 0.05
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "hidden-a",
+            "weight": 0.4
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "hidden-a",
+            "weight": -0.3
+          },
+          {
+            "fromUUID": "input-0",
+            "toUUID": "hidden-b",
+            "weight": 0.2
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "hidden-b",
+            "weight": 0.6
+          },
+          {
+            "fromUUID": "hidden-a",
+            "toUUID": "output-0",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "hidden-b",
+            "toUUID": "output-0",
+            "weight": -0.4
+          }
+        ]
+      },
+      "dataset": [
+        {
+          "input": [
+            0,
+            0
+          ],
+          "output": [
+            0.1
+          ]
+        },
+        {
+          "input": [
+            0,
+            1
+          ],
+          "output": [
+            0.8
+          ]
+        },
+        {
+          "input": [
+            1,
+            0
+          ],
+          "output": [
+            0.7
+          ]
+        },
+        {
+          "input": [
+            1,
+            1
+          ],
+          "output": [
+            0.2
+          ]
+        },
+        {
+          "input": [
+            0.5,
+            0.25
+          ],
+          "output": [
+            0.6
+          ]
+        },
+        {
+          "input": [
+            0.25,
+            0.75
+          ],
+          "output": [
+            0.65
+          ]
+        },
+        {
+          "input": [
+            0.75,
+            0.5
+          ],
+          "output": [
+            0.4
+          ]
+        },
+        {
+          "input": [
+            -0.5,
+            0.5
+          ],
+          "output": [
+            0.3
+          ]
+        }
+      ],
+      "request": {
+        "epochs": 4,
+        "maxRecords": null,
+        "seed": 1,
+        "disableRandomSamples": true,
+        "learningRate": 0.1,
+        "learningRateStrategy": "fixed",
+        "learningRateDecay": 0.95,
+        "normaliseGradients": false,
+        "maximumBiasAdjustmentScale": 1,
+        "maximumWeightAdjustmentScale": 1,
+        "stepScale": 0.01,
+        "cost": "MAE",
+        "targetError": 1e-07,
+        "creature": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0.1,
+              "squash": "TANH"
+            },
+            {
+              "type": "hidden",
+              "uuid": "hidden-b",
+              "bias": -0.2,
+              "squash": "LOGISTIC"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0.05,
+              "squash": "IDENTITY"
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.4,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.2,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": -0.3,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.6,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": 0.5,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            },
+            {
+              "weight": -0.4,
+              "fromUUID": "hidden-b",
+              "toUUID": "output-0"
+            }
+          ],
+          "input": 2,
+          "output": 1
+        }
+      },
+      "response": {
+        "abiVersion": 1,
+        "version": "0.1.74",
+        "bestCreatureJson": "{\n  \"forwardOnly\": true,\n  \"input\": 2,\n  \"neurons\": [\n    {\n      \"bias\": 0.10040626845479511,\n      \"squash\": \"TANH\",\n      \"type\": \"hidden\",\n      \"uuid\": \"hidden-a\"\n    },\n    {\n      \"bias\": -0.24000000000000005,\n      \"squash\": \"LOGISTIC\",\n      \"type\": \"hidden\",\n      \"uuid\": \"hidden-b\"\n    },\n    {\n      \"bias\": 0.05208105362204252,\n      \"squash\": \"IDENTITY\",\n      \"type\": \"output\",\n      \"uuid\": \"output-0\"\n    }\n  ],\n  \"output\": 1,\n  \"semanticVersion\": \"4.0.0\",\n  \"synapses\": [\n    {\n      \"fromUUID\": \"input-0\",\n      \"toUUID\": \"hidden-a\",\n      \"weight\": 0.4006735460308681\n    },\n    {\n      \"fromUUID\": \"input-0\",\n      \"toUUID\": \"hidden-b\",\n      \"weight\": 0.19558051366255663\n    },\n    {\n      \"fromUUID\": \"input-1\",\n      \"toUUID\": \"hidden-a\",\n      \"weight\": -0.2996028675550376\n    },\n    {\n      \"fromUUID\": \"input-1\",\n      \"toUUID\": \"hidden-b\",\n      \"weight\": 0.5931009687109596\n    },\n    {\n      \"fromUUID\": \"hidden-a\",\n      \"toUUID\": \"output-0\",\n      \"weight\": 0.5002690837416589\n    },\n    {\n      \"fromUUID\": \"hidden-b\",\n      \"toUUID\": \"output-0\",\n      \"weight\": -0.39672922636257335\n    }\n  ]\n}\n",
+        "cost": "MAE",
+        "baselineMse": 0.5885520167648792,
+        "bestMse": 0.5798893682658672,
+        "baselineMeasure": {
+          "kind": "full",
+          "mse": 0.5885520167648792,
+          "records": 8
+        },
+        "bestMeasure": {
+          "kind": "full",
+          "mse": 0.5798893682658672,
+          "records": 8
+        },
+        "acceptedEpochs": 4,
+        "epochs": 4,
+        "bestPath": "<workDir>/out/best.json",
+        "journalPath": "<workDir>/out/journal.jsonl",
+        "bestTracePath": null,
+        "failedTraceDir": null,
+        "baselineScore": null,
+        "bestScore": null,
+        "timedOut": false,
+        "timeout": null,
+        "completedEpochs": 4
+      },
+      "journal": [
+        {
+          "epoch": 1,
+          "beforeMse": 0.41906479039983235,
+          "afterMse": 0.5863777324557304,
+          "accepted": true
+        },
+        {
+          "epoch": 2,
+          "beforeMse": 0.41649618885032125,
+          "afterMse": 0.5842091739177704,
+          "accepted": true
+        },
+        {
+          "epoch": 3,
+          "beforeMse": 0.4139436400777098,
+          "afterMse": 0.5820463616400957,
+          "accepted": true
+        },
+        {
+          "epoch": 4,
+          "beforeMse": 0.41140715000310213,
+          "afterMse": 0.5798893682658672,
+          "accepted": true
+        }
+      ],
+      "outcome": {
+        "error": 0.5798893682658672,
+        "iteration": 4,
+        "timedOut": false,
+        "bestMeasure": "full",
+        "creature": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0.10040626845479511,
+              "squash": "TANH"
+            },
+            {
+              "type": "hidden",
+              "uuid": "hidden-b",
+              "bias": -0.24000000000000005,
+              "squash": "LOGISTIC"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0.05208105362204252,
+              "squash": "IDENTITY"
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.4006735460308681,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.19558051366255663,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": -0.2996028675550376,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.5931009687109596,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": 0.5002690837416589,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            },
+            {
+              "weight": -0.39672922636257335,
+              "fromUUID": "hidden-b",
+              "toUUID": "output-0"
+            }
+          ],
+          "input": 2,
+          "output": 1
+        },
+        "trace": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0.10040626845479511,
+              "squash": "TANH"
+            },
+            {
+              "type": "hidden",
+              "uuid": "hidden-b",
+              "bias": -0.24000000000000005,
+              "squash": "LOGISTIC"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0.05208105362204252,
+              "squash": "IDENTITY",
+              "id": -1
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.4006735460308681,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.19558051366255663,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": -0.2996028675550376,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.5931009687109596,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": 0.5002690837416589,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            },
+            {
+              "weight": -0.39672922636257335,
+              "fromUUID": "hidden-b",
+              "toUUID": "output-0"
+            }
+          ],
+          "input": 2,
+          "output": 1
+        },
+        "compact": null
+      }
+    },
+    {
+      "name": "expired_deadline",
+      "seed": 110,
+      "cost": "MSE",
+      "options": {
+        "trainer": "ordinary",
+        "iterations": 4,
+        "disableRandomSamples": true,
+        "learningRate": 0.1,
+        "learningRateStrategy": "fixed",
+        "targetError": 0,
+        "hardDeadlineTS": 1000000000000
+      },
+      "creature": {
+        "input": 2,
+        "output": 1,
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "hidden-a",
+            "squash": "TANH",
+            "bias": 0.1
+          },
+          {
+            "type": "hidden",
+            "uuid": "hidden-b",
+            "squash": "LOGISTIC",
+            "bias": -0.2
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "squash": "IDENTITY",
+            "bias": 0.05
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "hidden-a",
+            "weight": 0.4
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "hidden-a",
+            "weight": -0.3
+          },
+          {
+            "fromUUID": "input-0",
+            "toUUID": "hidden-b",
+            "weight": 0.2
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "hidden-b",
+            "weight": 0.6
+          },
+          {
+            "fromUUID": "hidden-a",
+            "toUUID": "output-0",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "hidden-b",
+            "toUUID": "output-0",
+            "weight": -0.4
+          }
+        ],
+        "tags": [
+          {
+            "name": "error",
+            "value": "0.4321"
+          }
+        ]
+      },
+      "dataset": [
+        {
+          "input": [
+            0,
+            0
+          ],
+          "output": [
+            0.1
+          ]
+        },
+        {
+          "input": [
+            0,
+            1
+          ],
+          "output": [
+            0.8
+          ]
+        },
+        {
+          "input": [
+            1,
+            0
+          ],
+          "output": [
+            0.7
+          ]
+        },
+        {
+          "input": [
+            1,
+            1
+          ],
+          "output": [
+            0.2
+          ]
+        },
+        {
+          "input": [
+            0.5,
+            0.25
+          ],
+          "output": [
+            0.6
+          ]
+        },
+        {
+          "input": [
+            0.25,
+            0.75
+          ],
+          "output": [
+            0.65
+          ]
+        },
+        {
+          "input": [
+            0.75,
+            0.5
+          ],
+          "output": [
+            0.4
+          ]
+        },
+        {
+          "input": [
+            -0.5,
+            0.5
+          ],
+          "output": [
+            0.3
+          ]
+        }
+      ],
+      "request": {
+        "epochs": 4,
+        "maxRecords": null,
+        "seed": 1,
+        "disableRandomSamples": true,
+        "learningRate": 0.1,
+        "learningRateStrategy": "fixed",
+        "learningRateDecay": 0.95,
+        "normaliseGradients": false,
+        "maximumBiasAdjustmentScale": 1,
+        "maximumWeightAdjustmentScale": 1,
+        "stepScale": 0.01,
+        "deadlineEpochMs": 1000000000000,
+        "variational": {
+          "mode": "ordinary"
+        },
+        "targetError": 1e-07,
+        "creature": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0.1,
+              "squash": "TANH"
+            },
+            {
+              "type": "hidden",
+              "uuid": "hidden-b",
+              "bias": -0.2,
+              "squash": "LOGISTIC"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0.05,
+              "squash": "IDENTITY"
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.4,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.2,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": -0.3,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.6,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": 0.5,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            },
+            {
+              "weight": -0.4,
+              "fromUUID": "hidden-b",
+              "toUUID": "output-0"
+            }
+          ],
+          "input": 2,
+          "output": 1,
+          "tags": [
+            {
+              "name": "error",
+              "value": "0.4321"
+            }
+          ]
+        }
+      },
+      "response": {
+        "abiVersion": 1,
+        "version": "0.1.74",
+        "bestCreatureJson": "{\n  \"forwardOnly\": true,\n  \"input\": 2,\n  \"neurons\": [\n    {\n      \"bias\": 0.1,\n      \"squash\": \"TANH\",\n      \"type\": \"hidden\",\n      \"uuid\": \"hidden-a\"\n    },\n    {\n      \"bias\": -0.2,\n      \"squash\": \"LOGISTIC\",\n      \"type\": \"hidden\",\n      \"uuid\": \"hidden-b\"\n    },\n    {\n      \"bias\": 0.05,\n      \"squash\": \"IDENTITY\",\n      \"type\": \"output\",\n      \"uuid\": \"output-0\"\n    }\n  ],\n  \"output\": 1,\n  \"semanticVersion\": \"4.0.0\",\n  \"synapses\": [\n    {\n      \"fromUUID\": \"input-0\",\n      \"toUUID\": \"hidden-a\",\n      \"weight\": 0.4\n    },\n    {\n      \"fromUUID\": \"input-0\",\n      \"toUUID\": \"hidden-b\",\n      \"weight\": 0.2\n    },\n    {\n      \"fromUUID\": \"input-1\",\n      \"toUUID\": \"hidden-a\",\n      \"weight\": -0.3\n    },\n    {\n      \"fromUUID\": \"input-1\",\n      \"toUUID\": \"hidden-b\",\n      \"weight\": 0.6\n    },\n    {\n      \"fromUUID\": \"hidden-a\",\n      \"toUUID\": \"output-0\",\n      \"weight\": 0.5\n    },\n    {\n      \"fromUUID\": \"hidden-b\",\n      \"toUUID\": \"output-0\",\n      \"weight\": -0.4\n    }\n  ],\n  \"tags\": [\n    {\n      \"name\": \"error\",\n      \"value\": \"0.4321\"\n    }\n  ]\n}\n",
+        "cost": "MSE",
+        "baselineMse": null,
+        "bestMse": null,
+        "baselineMeasure": {
+          "kind": "unmeasured"
+        },
+        "bestMeasure": {
+          "kind": "unmeasured"
+        },
+        "acceptedEpochs": 0,
+        "epochs": 4,
+        "bestPath": "<workDir>/out/best.json",
+        "journalPath": "<workDir>/out/journal.jsonl",
+        "bestTracePath": null,
+        "failedTraceDir": null,
+        "baselineScore": null,
+        "bestScore": null,
+        "timedOut": true,
+        "timeout": {
+          "phase": "start",
+          "completedEpochs": 0,
+          "weightsChanged": false,
+          "deadlineEpochMs": 1000000000000
+        },
+        "completedEpochs": 0
+      },
+      "journal": [],
+      "outcome": {
+        "error": 0.4321,
+        "iteration": 1,
+        "timedOut": true,
+        "bestMeasure": "unmeasured",
+        "creature": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0.1,
+              "squash": "TANH"
+            },
+            {
+              "type": "hidden",
+              "uuid": "hidden-b",
+              "bias": -0.2,
+              "squash": "LOGISTIC"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0.05,
+              "squash": "IDENTITY"
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.4,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.2,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": -0.3,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.6,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": 0.5,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            },
+            {
+              "weight": -0.4,
+              "fromUUID": "hidden-b",
+              "toUUID": "output-0"
+            }
+          ],
+          "input": 2,
+          "output": 1,
+          "tags": [
+            {
+              "name": "error",
+              "value": "0.4321"
+            }
+          ]
+        },
+        "trace": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0.1,
+              "squash": "TANH"
+            },
+            {
+              "type": "hidden",
+              "uuid": "hidden-b",
+              "bias": -0.2,
+              "squash": "LOGISTIC"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0.05,
+              "squash": "IDENTITY"
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.4,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.2,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": -0.3,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.6,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": 0.5,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            },
+            {
+              "weight": -0.4,
+              "fromUUID": "hidden-b",
+              "toUUID": "output-0"
+            }
+          ],
+          "input": 2,
+          "output": 1,
+          "tags": [
+            {
+              "name": "error",
+              "value": "0.4321"
+            }
+          ]
+        },
+        "compact": null
+      }
+    },
+    {
+      "name": "worst_epoch_last_keeps_everything",
+      "seed": 111,
+      "cost": "MSE",
+      "traceStore": true,
+      "options": {
+        "iterations": 14,
+        "disableRandomSamples": true,
+        "learningRate": 0.1,
+        "learningRateStrategy": "fixed",
+        "targetError": 0,
+        "outputWeights": [
+          3,
+          0.5
+        ]
+      },
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "input": 1,
+        "output": 2,
+        "forwardOnly": true,
+        "tags": [
+          {
+            "name": "lineage",
+            "value": "fixture"
+          }
+        ],
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "h-free",
+            "squash": "IDENTITY",
+            "bias": 0,
+            "tags": [
+              {
+                "name": "role",
+                "value": "free"
+              }
+            ]
+          },
+          {
+            "type": "hidden",
+            "uuid": "h-frozen",
+            "squash": "IDENTITY",
+            "bias": 0.25,
+            "frozen": true,
+            "tags": [
+              {
+                "name": "role",
+                "value": "anchor"
+              }
+            ]
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "squash": "IDENTITY",
+            "bias": 0,
+            "tags": [
+              {
+                "name": "role",
+                "value": "first"
+              }
+            ]
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "squash": "IDENTITY",
+            "bias": 0
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "h-free",
+            "weight": 0.5,
+            "tags": [
+              {
+                "name": "edge",
+                "value": "in-free"
+              }
+            ]
+          },
+          {
+            "fromUUID": "input-0",
+            "toUUID": "h-frozen",
+            "weight": 0.01
+          },
+          {
+            "fromUUID": "h-free",
+            "toUUID": "output-0",
+            "weight": 1,
+            "tags": [
+              {
+                "name": "edge",
+                "value": "out-free"
+              }
+            ]
+          },
+          {
+            "fromUUID": "h-frozen",
+            "toUUID": "output-0",
+            "weight": 0.3,
+            "frozen": true,
+            "tags": [
+              {
+                "name": "edge",
+                "value": "kept"
+              }
+            ]
+          },
+          {
+            "fromUUID": "h-free",
+            "toUUID": "output-1",
+            "weight": -0.5
+          }
+        ]
+      },
+      "dataset": [
+        {
+          "input": [
+            64
+          ],
+          "output": [
+            32.395,
+            -16.064
+          ]
+        },
+        {
+          "input": [
+            -64
+          ],
+          "output": [
+            -32.245,
+            16.064
+          ]
+        },
+        {
+          "input": [
+            32
+          ],
+          "output": [
+            16.235,
+            -8.032
+          ]
+        },
+        {
+          "input": [
+            -32
+          ],
+          "output": [
+            -16.085,
+            8.032
+          ]
+        }
+      ],
+      "request": {
+        "epochs": 14,
+        "maxRecords": null,
+        "seed": 1,
+        "disableRandomSamples": true,
+        "learningRate": 0.1,
+        "learningRateStrategy": "fixed",
+        "learningRateDecay": 0.95,
+        "normaliseGradients": false,
+        "maximumBiasAdjustmentScale": 1,
+        "maximumWeightAdjustmentScale": 1,
+        "stepScale": 0.01,
+        "outputWeights": [
+          3,
+          0.5
+        ],
+        "targetError": 1e-07,
+        "creature": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "h-free",
+              "bias": 0,
+              "squash": "IDENTITY",
+              "tags": [
+                {
+                  "name": "role",
+                  "value": "free"
+                }
+              ]
+            },
+            {
+              "type": "hidden",
+              "uuid": "h-frozen",
+              "bias": 0.25,
+              "squash": "IDENTITY",
+              "frozen": true,
+              "tags": [
+                {
+                  "name": "role",
+                  "value": "anchor"
+                }
+              ]
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0,
+              "squash": "IDENTITY",
+              "tags": [
+                {
+                  "name": "role",
+                  "value": "first"
+                }
+              ]
+            },
+            {
+              "type": "output",
+              "uuid": "output-1",
+              "bias": 0,
+              "squash": "IDENTITY"
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.5,
+              "fromUUID": "input-0",
+              "toUUID": "h-free",
+              "tags": [
+                {
+                  "name": "edge",
+                  "value": "in-free"
+                }
+              ]
+            },
+            {
+              "weight": 0.01,
+              "fromUUID": "input-0",
+              "toUUID": "h-frozen"
+            },
+            {
+              "weight": 1,
+              "fromUUID": "h-free",
+              "toUUID": "output-0",
+              "tags": [
+                {
+                  "name": "edge",
+                  "value": "out-free"
+                }
+              ]
+            },
+            {
+              "weight": -0.5,
+              "fromUUID": "h-free",
+              "toUUID": "output-1"
+            },
+            {
+              "weight": 0.3,
+              "fromUUID": "h-frozen",
+              "toUUID": "output-0",
+              "frozen": true,
+              "tags": [
+                {
+                  "name": "edge",
+                  "value": "kept"
+                }
+              ]
+            }
+          ],
+          "input": 1,
+          "output": 2,
+          "tags": [
+            {
+              "name": "lineage",
+              "value": "fixture"
+            }
+          ]
+        }
+      },
+      "response": {
+        "abiVersion": 1,
+        "version": "0.1.74",
+        "bestCreatureJson": "{\n  \"forwardOnly\": true,\n  \"input\": 1,\n  \"neurons\": [\n    {\n      \"bias\": 0.0,\n      \"squash\": \"IDENTITY\",\n      \"tags\": [\n        {\n          \"name\": \"role\",\n          \"value\": \"free\"\n        }\n      ],\n      \"type\": \"hidden\",\n      \"uuid\": \"h-free\"\n    },\n    {\n      \"bias\": 0.25,\n      \"frozen\": true,\n      \"squash\": \"IDENTITY\",\n      \"tags\": [\n        {\n          \"name\": \"role\",\n          \"value\": \"anchor\"\n        }\n      ],\n      \"type\": \"hidden\",\n      \"uuid\": \"h-frozen\"\n    },\n    {\n      \"bias\": 0.0,\n      \"squash\": \"IDENTITY\",\n      \"tags\": [\n        {\n          \"name\": \"role\",\n          \"value\": \"first\"\n        }\n      ],\n      \"type\": \"output\",\n      \"uuid\": \"output-0\"\n    },\n    {\n      \"bias\": 0.0,\n      \"squash\": \"IDENTITY\",\n      \"type\": \"output\",\n      \"uuid\": \"output-1\"\n    }\n  ],\n  \"output\": 2,\n  \"semanticVersion\": \"4.0.0\",\n  \"synapses\": [\n    {\n      \"fromUUID\": \"input-0\",\n      \"toUUID\": \"h-free\",\n      \"weight\": 0.5\n    },\n    {\n      \"fromUUID\": \"input-0\",\n      \"toUUID\": \"h-frozen\",\n      \"weight\": 0.01645567908010308\n    },\n    {\n      \"fromUUID\": \"h-free\",\n      \"toUUID\": \"output-0\",\n      \"weight\": 1.0\n    },\n    {\n      \"fromUUID\": \"h-free\",\n      \"toUUID\": \"output-1\",\n      \"weight\": -0.5\n    },\n    {\n      \"fromUUID\": \"h-frozen\",\n      \"frozen\": true,\n      \"toUUID\": \"output-0\",\n      \"weight\": 0.3\n    }\n  ],\n  \"tags\": [\n    {\n      \"name\": \"lineage\",\n      \"value\": \"fixture\"\n    },\n    {\n      \"name\": \"variationalBackpropagation\",\n      \"value\": \"vb1-fdb82b74fb3efd75 mode=variational fraction=0.25 weights=1/4 prior=0.2 posterior=0.005 kl=1 samples=1 accepted=13/14 verified=no\"\n    }\n  ]\n}\n",
+        "cost": "MSE",
+        "outputWeights": [
+          3,
+          0.5
+        ],
+        "baselineMse": 0.01600004577994696,
+        "bestMse": 0.000655367146464414,
+        "baselineMeasure": {
+          "kind": "full",
+          "mse": 0.01600004577994696,
+          "records": 4
+        },
+        "bestMeasure": {
+          "kind": "full",
+          "mse": 0.000655367146464414,
+          "records": 4
+        },
+        "acceptedEpochs": 13,
+        "epochs": 14,
+        "bestPath": "<workDir>/out/best.json",
+        "journalPath": "<workDir>/out/journal.jsonl",
+        "bestTracePath": "<bestTrace>",
+        "failedTraceDir": "/tmp/2c448f5817ad6301/failed",
+        "baselineScore": null,
+        "bestScore": null,
+        "timedOut": false,
+        "timeout": null,
+        "completedEpochs": 14
+      },
+      "journal": [
+        {
+          "epoch": 1,
+          "beforeMse": 0.01600004577994696,
+          "afterMse": 0.010779926988107036,
+          "accepted": true
+        },
+        {
+          "epoch": 2,
+          "beforeMse": 0.010779926988107036,
+          "afterMse": 0.006751146614988102,
+          "accepted": true
+        },
+        {
+          "epoch": 3,
+          "beforeMse": 0.006751146614988102,
+          "afterMse": 0.0042655277707126515,
+          "accepted": true
+        },
+        {
+          "epoch": 4,
+          "beforeMse": 0.0042655277707126515,
+          "afterMse": 0.0027726691478164867,
+          "accepted": true
+        },
+        {
+          "epoch": 5,
+          "beforeMse": 0.0027726691478164867,
+          "afterMse": 0.0017051140844159818,
+          "accepted": true
+        },
+        {
+          "epoch": 6,
+          "beforeMse": 0.0017051140844159818,
+          "afterMse": 0.0012987569220967998,
+          "accepted": true
+        },
+        {
+          "epoch": 7,
+          "beforeMse": 0.0012987569220967998,
+          "afterMse": 0.0010775055197882466,
+          "accepted": true
+        },
+        {
+          "epoch": 8,
+          "beforeMse": 0.0010775055197882466,
+          "afterMse": 0.0009294106916968303,
+          "accepted": true
+        },
+        {
+          "epoch": 9,
+          "beforeMse": 0.0009294106916968303,
+          "afterMse": 0.0008548812111257575,
+          "accepted": true
+        },
+        {
+          "epoch": 10,
+          "beforeMse": 0.0008548812111257575,
+          "afterMse": 0.0007718495339759102,
+          "accepted": true
+        },
+        {
+          "epoch": 11,
+          "beforeMse": 0.0007718495339759102,
+          "afterMse": 0.0007031101558823138,
+          "accepted": true
+        },
+        {
+          "epoch": 12,
+          "beforeMse": 0.0007031101558823138,
+          "afterMse": 0.0006750173452019226,
+          "accepted": true
+        },
+        {
+          "epoch": 13,
+          "beforeMse": 0.0006750173452019226,
+          "afterMse": 0.000655367146464414,
+          "accepted": true
+        },
+        {
+          "epoch": 14,
+          "beforeMse": 0.000655367146464414,
+          "afterMse": 0.0006879195825604256,
+          "accepted": false
+        }
+      ],
+      "bestTrace": {
+        "forwardOnly": true,
+        "input": 1,
+        "neurons": [
+          {
+            "bias": 0,
+            "squash": "IDENTITY",
+            "tags": [
+              {
+                "name": "role",
+                "value": "free"
+              }
+            ],
+            "type": "hidden",
+            "uuid": "h-free"
+          },
+          {
+            "bias": 0.25,
+            "frozen": true,
+            "squash": "IDENTITY",
+            "tags": [
+              {
+                "name": "role",
+                "value": "anchor"
+              }
+            ],
+            "type": "hidden",
+            "uuid": "h-frozen"
+          },
+          {
+            "bias": 0,
+            "squash": "IDENTITY",
+            "tags": [
+              {
+                "name": "role",
+                "value": "first"
+              }
+            ],
+            "type": "output",
+            "uuid": "output-0"
+          },
+          {
+            "bias": 0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-1"
+          }
+        ],
+        "output": 2,
+        "semanticVersion": "4.0.0",
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "h-free",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "input-0",
+            "toUUID": "h-frozen",
+            "weight": 0.01645567908010308
+          },
+          {
+            "fromUUID": "h-free",
+            "toUUID": "output-0",
+            "weight": 1
+          },
+          {
+            "fromUUID": "h-free",
+            "toUUID": "output-1",
+            "weight": -0.5
+          },
+          {
+            "fromUUID": "h-frozen",
+            "frozen": true,
+            "toUUID": "output-0",
+            "weight": 0.3
+          }
+        ]
+      },
+      "outcome": {
+        "error": 0.000655367146464414,
+        "iteration": 14,
+        "timedOut": false,
+        "bestMeasure": "full",
+        "creature": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "h-free",
+              "bias": 0,
+              "squash": "IDENTITY",
+              "tags": [
+                {
+                  "name": "role",
+                  "value": "free"
+                }
+              ]
+            },
+            {
+              "type": "hidden",
+              "uuid": "h-frozen",
+              "bias": 0.25,
+              "squash": "IDENTITY",
+              "frozen": true,
+              "tags": [
+                {
+                  "name": "role",
+                  "value": "anchor"
+                }
+              ]
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0,
+              "squash": "IDENTITY",
+              "tags": [
+                {
+                  "name": "role",
+                  "value": "first"
+                }
+              ]
+            },
+            {
+              "type": "output",
+              "uuid": "output-1",
+              "bias": 0,
+              "squash": "IDENTITY"
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.5,
+              "fromUUID": "input-0",
+              "toUUID": "h-free",
+              "tags": [
+                {
+                  "name": "edge",
+                  "value": "in-free"
+                }
+              ]
+            },
+            {
+              "weight": 0.01645567908010308,
+              "fromUUID": "input-0",
+              "toUUID": "h-frozen"
+            },
+            {
+              "weight": 1,
+              "fromUUID": "h-free",
+              "toUUID": "output-0",
+              "tags": [
+                {
+                  "name": "edge",
+                  "value": "out-free"
+                }
+              ]
+            },
+            {
+              "weight": -0.5,
+              "fromUUID": "h-free",
+              "toUUID": "output-1"
+            },
+            {
+              "weight": 0.3,
+              "fromUUID": "h-frozen",
+              "toUUID": "output-0",
+              "frozen": true,
+              "tags": [
+                {
+                  "name": "edge",
+                  "value": "kept"
+                }
+              ]
+            }
+          ],
+          "input": 1,
+          "output": 2,
+          "tags": [
+            {
+              "name": "lineage",
+              "value": "fixture"
+            },
+            {
+              "name": "variationalBackpropagation",
+              "value": "vb1-fdb82b74fb3efd75 mode=variational fraction=0.25 weights=1/4 prior=0.2 posterior=0.005 kl=1 samples=1 accepted=13/14 verified=no"
+            }
+          ]
+        },
+        "trace": {
+          "forwardOnly": true,
+          "input": 1,
+          "neurons": [
+            {
+              "bias": 0,
+              "squash": "IDENTITY",
+              "tags": [
+                {
+                  "name": "role",
+                  "value": "free"
+                }
+              ],
+              "type": "hidden",
+              "uuid": "h-free"
+            },
+            {
+              "bias": 0.25,
+              "frozen": true,
+              "squash": "IDENTITY",
+              "tags": [
+                {
+                  "name": "role",
+                  "value": "anchor"
+                }
+              ],
+              "type": "hidden",
+              "uuid": "h-frozen"
+            },
+            {
+              "bias": 0,
+              "squash": "IDENTITY",
+              "tags": [
+                {
+                  "name": "role",
+                  "value": "first"
+                }
+              ],
+              "type": "output",
+              "uuid": "output-0",
+              "id": -1
+            },
+            {
+              "bias": 0,
+              "squash": "IDENTITY",
+              "type": "output",
+              "uuid": "output-1",
+              "id": -2
+            }
+          ],
+          "output": 2,
+          "semanticVersion": "4.0.0",
+          "synapses": [
+            {
+              "fromUUID": "input-0",
+              "toUUID": "h-free",
+              "weight": 0.5,
+              "tags": [
+                {
+                  "name": "edge",
+                  "value": "in-free"
+                }
+              ]
+            },
+            {
+              "fromUUID": "input-0",
+              "toUUID": "h-frozen",
+              "weight": 0.01645567908010308
+            },
+            {
+              "fromUUID": "h-free",
+              "toUUID": "output-0",
+              "weight": 1,
+              "tags": [
+                {
+                  "name": "edge",
+                  "value": "out-free"
+                }
+              ]
+            },
+            {
+              "fromUUID": "h-free",
+              "toUUID": "output-1",
+              "weight": -0.5
+            },
+            {
+              "fromUUID": "h-frozen",
+              "frozen": true,
+              "toUUID": "output-0",
+              "weight": 0.3,
+              "tags": [
+                {
+                  "name": "edge",
+                  "value": "kept"
+                }
+              ]
+            }
+          ]
+        },
+        "compact": null
+      }
+    },
+    {
+      "name": "seeded_random_draws",
+      "seed": 113,
+      "cost": "MSE",
+      "partition": 3,
+      "options": {
+        "iterations": 4,
+        "targetError": 0,
+        "trainer": "ordinary"
+      },
+      "creature": {
+        "input": 2,
+        "output": 1,
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "hidden-a",
+            "squash": "TANH",
+            "bias": 0.1
+          },
+          {
+            "type": "hidden",
+            "uuid": "hidden-b",
+            "squash": "LOGISTIC",
+            "bias": -0.2
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "squash": "IDENTITY",
+            "bias": 0.05
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "hidden-a",
+            "weight": 0.4
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "hidden-a",
+            "weight": -0.3
+          },
+          {
+            "fromUUID": "input-0",
+            "toUUID": "hidden-b",
+            "weight": 0.2
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "hidden-b",
+            "weight": 0.6
+          },
+          {
+            "fromUUID": "hidden-a",
+            "toUUID": "output-0",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "hidden-b",
+            "toUUID": "output-0",
+            "weight": -0.4
+          }
+        ]
+      },
+      "dataset": [
+        {
+          "input": [
+            0,
+            0
+          ],
+          "output": [
+            0.1
+          ]
+        },
+        {
+          "input": [
+            0,
+            1
+          ],
+          "output": [
+            0.8
+          ]
+        },
+        {
+          "input": [
+            1,
+            0
+          ],
+          "output": [
+            0.7
+          ]
+        },
+        {
+          "input": [
+            1,
+            1
+          ],
+          "output": [
+            0.2
+          ]
+        },
+        {
+          "input": [
+            0.5,
+            0.25
+          ],
+          "output": [
+            0.6
+          ]
+        },
+        {
+          "input": [
+            0.25,
+            0.75
+          ],
+          "output": [
+            0.65
+          ]
+        },
+        {
+          "input": [
+            0.75,
+            0.5
+          ],
+          "output": [
+            0.4
+          ]
+        },
+        {
+          "input": [
+            -0.5,
+            0.5
+          ],
+          "output": [
+            0.3
+          ]
+        }
+      ],
+      "request": {
+        "epochs": 4,
+        "maxRecords": null,
+        "disableRandomSamples": false,
+        "learningRate": 0.01,
+        "learningRateStrategy": "fixed",
+        "learningRateDecay": 0.95,
+        "normaliseGradients": false,
+        "maximumBiasAdjustmentScale": 1,
+        "maximumWeightAdjustmentScale": 1,
+        "stepScale": 0.01,
+        "variational": {
+          "mode": "ordinary"
+        },
+        "targetError": 1e-07,
+        "creature": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0.1,
+              "squash": "TANH"
+            },
+            {
+              "type": "hidden",
+              "uuid": "hidden-b",
+              "bias": -0.2,
+              "squash": "LOGISTIC"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0.05,
+              "squash": "IDENTITY"
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.4,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.2,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": -0.3,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.6,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": 0.5,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            },
+            {
+              "weight": -0.4,
+              "fromUUID": "hidden-b",
+              "toUUID": "output-0"
+            }
+          ],
+          "input": 2,
+          "output": 1
+        }
+      },
+      "response": {
+        "abiVersion": 1,
+        "version": "0.1.74",
+        "bestCreatureJson": "{\n  \"forwardOnly\": true,\n  \"input\": 2,\n  \"neurons\": [\n    {\n      \"bias\": 0.10004034423896689,\n      \"squash\": \"TANH\",\n      \"type\": \"hidden\",\n      \"uuid\": \"hidden-a\"\n    },\n    {\n      \"bias\": -0.20519234552542492,\n      \"squash\": \"LOGISTIC\",\n      \"type\": \"hidden\",\n      \"uuid\": \"hidden-b\"\n    },\n    {\n      \"bias\": 0.050209131364179635,\n      \"squash\": \"IDENTITY\",\n      \"type\": \"output\",\n      \"uuid\": \"output-0\"\n    }\n  ],\n  \"output\": 1,\n  \"semanticVersion\": \"4.0.0\",\n  \"synapses\": [\n    {\n      \"fromUUID\": \"input-0\",\n      \"toUUID\": \"hidden-a\",\n      \"weight\": 0.40006723608548617\n    },\n    {\n      \"fromUUID\": \"input-0\",\n      \"toUUID\": \"hidden-b\",\n      \"weight\": 0.19955416960434513\n    },\n    {\n      \"fromUUID\": \"input-1\",\n      \"toUUID\": \"hidden-a\",\n      \"weight\": -0.2999605267629323\n    },\n    {\n      \"fromUUID\": \"input-1\",\n      \"toUUID\": \"hidden-b\",\n      \"weight\": 0.5993039671242769\n    },\n    {\n      \"fromUUID\": \"hidden-a\",\n      \"toUUID\": \"output-0\",\n      \"weight\": 0.5000269783945631\n    },\n    {\n      \"fromUUID\": \"hidden-b\",\n      \"toUUID\": \"output-0\",\n      \"weight\": -0.39967288340726526\n    }\n  ]\n}\n",
+        "cost": "MSE",
+        "baselineMse": 0.41906479039983235,
+        "bestMse": 0.4178986898654875,
+        "baselineMeasure": {
+          "kind": "full",
+          "mse": 0.41906479039983235,
+          "records": 8
+        },
+        "bestMeasure": {
+          "kind": "full",
+          "mse": 0.4178986898654875,
+          "records": 8
+        },
+        "acceptedEpochs": 4,
+        "epochs": 4,
+        "bestPath": "<workDir>/out/best.json",
+        "journalPath": "<workDir>/out/journal.jsonl",
+        "bestTracePath": null,
+        "failedTraceDir": null,
+        "baselineScore": null,
+        "bestScore": null,
+        "timedOut": false,
+        "timeout": null,
+        "completedEpochs": 4
+      },
+      "journal": [
+        {
+          "epoch": 1,
+          "beforeMse": 0.41906479039983235,
+          "afterMse": 0.4187729293973358,
+          "accepted": true
+        },
+        {
+          "epoch": 2,
+          "beforeMse": 0.4187729293973358,
+          "afterMse": 0.418481325140482,
+          "accepted": true
+        },
+        {
+          "epoch": 3,
+          "beforeMse": 0.418481325140482,
+          "afterMse": 0.4181899236972737,
+          "accepted": true
+        },
+        {
+          "epoch": 4,
+          "beforeMse": 0.4181899236972737,
+          "afterMse": 0.4178986898654875,
+          "accepted": true
+        }
+      ],
+      "outcome": {
+        "error": 0.4178986898654875,
+        "iteration": 4,
+        "timedOut": false,
+        "bestMeasure": "full",
+        "creature": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0.10004034423896689,
+              "squash": "TANH"
+            },
+            {
+              "type": "hidden",
+              "uuid": "hidden-b",
+              "bias": -0.20519234552542492,
+              "squash": "LOGISTIC"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0.050209131364179635,
+              "squash": "IDENTITY"
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.40006723608548617,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.19955416960434513,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": -0.2999605267629323,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.5993039671242769,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": 0.5000269783945631,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            },
+            {
+              "weight": -0.39967288340726526,
+              "fromUUID": "hidden-b",
+              "toUUID": "output-0"
+            }
+          ],
+          "input": 2,
+          "output": 1
+        },
+        "trace": {
+          "semanticVersion": "4.0.0",
+          "forwardOnly": true,
+          "neurons": [
+            {
+              "type": "hidden",
+              "uuid": "hidden-a",
+              "bias": 0.10004034423896689,
+              "squash": "TANH"
+            },
+            {
+              "type": "hidden",
+              "uuid": "hidden-b",
+              "bias": -0.20519234552542492,
+              "squash": "LOGISTIC"
+            },
+            {
+              "type": "output",
+              "uuid": "output-0",
+              "bias": 0.050209131364179635,
+              "squash": "IDENTITY",
+              "id": -1
+            }
+          ],
+          "synapses": [
+            {
+              "weight": 0.40006723608548617,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.19955416960434513,
+              "fromUUID": "input-0",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": -0.2999605267629323,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-a"
+            },
+            {
+              "weight": 0.5993039671242769,
+              "fromUUID": "input-1",
+              "toUUID": "hidden-b"
+            },
+            {
+              "weight": 0.5000269783945631,
+              "fromUUID": "hidden-a",
+              "toUUID": "output-0"
+            },
+            {
+              "weight": -0.39967288340726526,
+              "fromUUID": "hidden-b",
+              "toUUID": "output-0"
+            }
+          ],
+          "input": 2,
+          "output": 1
+        },
+        "compact": null
+      }
+    }
+  ]
+}

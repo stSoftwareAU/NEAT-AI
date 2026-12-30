@@ -82,7 +82,7 @@ pub(super) fn follow(request: &Request) -> Answer {
 pub(super) fn share(request: &Request) -> Answer {
     let stagnation = Request(request.object("stagnation")?);
     let stagnation = SpeciesStagnation {
-        enabled: stagnation.flag("enabled"),
+        enabled: stagnation.truthy("enabled"),
         halt_window: stagnation.count("haltWindow")? as u64,
         extinction_window: stagnation.count("extinctionWindow")? as u64,
     };

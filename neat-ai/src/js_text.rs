@@ -10,6 +10,45 @@ pub fn compact(value: &JsonValue) -> String {
     out
 }
 
+/// `text.trim()`.
+pub fn trim(text: &str) -> &str {
+    text.trim_matches(is_space)
+}
+
+/// JavaScript's white space and line ends. Rust's differ by two characters.
+fn is_space(c: char) -> bool {
+    (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
+}
+
+/// `parseFloat(text)`, when it gives a finite number: the longest decimal
+/// number that the text starts with.
+pub fn parse_float(text: &str) -> Option<f64> {
+    let text = text.trim_start_matches(is_space);
+    let bytes = text.as_bytes();
+    let digits_from = |from: usize| {
+        let rest = bytes.get(from..).unwrap_or_default();
+        rest.iter().take_while(|byte| byte.is_ascii_digit()).count()
+    };
+    let sign = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
+    let mut end = sign + digits_from(sign);
+    if bytes.get(end) == Some(&b'.') {
+        end += 1 + digits_from(end + 1);
+    }
+    // An exponent counts only when it has digits.
+    if matches!(bytes.get(end), Some(b'e' | b'E')) {
+        let from = end + 1 + usize::from(matches!(bytes.get(end + 1), Some(b'+' | b'-')));
+        let digits = digits_from(from);
+        if digits > 0 {
+            end = from + digits;
+        }
+    }
+    // Rust refuses what has no digit, such as "" and "-.".
+    text[..end]
+        .parse()
+        .ok()
+        .filter(|value: &f64| value.is_finite())
+}
+
 /// `JSON.stringify(value, null, 2)`.
 pub fn pretty(value: &JsonValue) -> String {
     indented(value, 2)
@@ -20,12 +59,6 @@ pub fn indented(value: &JsonValue, by: usize) -> String {
     let mut out = String::new();
     write_pretty(value, &" ".repeat(by), 0, &mut out);
     out
-}
-
-/// `text.trim()`. JavaScript also trims the byte order mark, and leaves the
-/// next-line character that Rust would trim.
-pub fn trim(text: &str) -> &str {
-    text.trim_matches(|c: char| (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}')
 }
 
 fn write_pretty(value: &JsonValue, by: &str, depth: usize, out: &mut String) {
@@ -64,38 +97,6 @@ fn start_line(index: usize, by: &str, depth: usize, out: &mut String) {
 fn end_line(by: &str, depth: usize, out: &mut String) {
     out.push('\n');
     out.push_str(&by.repeat(depth));
-}
-
-/// `Number.parseFloat(text)`: the number that `text` starts with. One that is
-/// endless is none here.
-pub fn parse_float(text: &str) -> Option<f64> {
-    let text = text.trim_start();
-    let digits = |from: usize| {
-        let rest = text[from..].bytes();
-        from + rest.take_while(u8::is_ascii_digit).count()
-    };
-    let start = usize::from(text.starts_with(['+', '-']));
-    let mut end = digits(start);
-    let mut count = end - start;
-    if text[end..].starts_with('.') {
-        let after = digits(end + 1);
-        count += after - (end + 1);
-        end = after;
-    }
-    if count == 0 {
-        return None;
-    }
-    if text[end..].starts_with(['e', 'E']) {
-        let sign = usize::from(text[end + 1..].starts_with(['+', '-']));
-        let from = end + 1 + sign;
-        if digits(from) > from {
-            end = digits(from);
-        }
-    }
-    text[..end]
-        .parse()
-        .ok()
-        .filter(|value: &f64| value.is_finite())
 }
 
 /// `String(value)`.
@@ -231,21 +232,30 @@ mod tests {
     }
 
     #[test]
-    fn parse_float_reads_what_javascript_reads() {
-        for (text, value) in [
-            ("0.25", 0.25),
-            (" -1.5e-3 of all", -0.0015),
-            ("+.5", 0.5),
-            ("5.", 5.0),
-            ("3e", 3.0),
-            ("3e+x", 3.0),
-            ("1.2.3", 1.2),
-            ("0x10", 0.0),
+    fn parse_float_reads_as_javascript_reads_it() {
+        for (text, expected) in [
+            ("0.25", Some(0.25)),
+            (" \t\u{feff}-3.5abc", Some(-3.5)),
+            ("+.5", Some(0.5)),
+            ("5.", Some(5.0)),
+            ("1.2.3", Some(1.2)),
+            ("2e3x", Some(2000.0)),
+            ("2e-1", Some(0.2)),
+            ("7e", Some(7.0)),
+            ("7e+", Some(7.0)),
+            ("0x10", Some(0.0)),
+            ("", None),
+            (".", None),
+            ("-", None),
+            ("e5", None),
+            ("undefined", None),
+            ("NaN", None),
+            ("Infinity", None),
+            ("-inf", None),
+            ("1e999", None),
+            ("\u{85}1", None),
         ] {
-            assert_eq!(parse_float(text), Some(value), "{text}");
-        }
-        for text in ["", " ", ".", "-", "-.e1", "none", "Infinity", "1e999", "é"] {
-            assert_eq!(parse_float(text), None, "{text}");
+            assert_eq!(parse_float(text), expected, "{text:?}");
         }
     }
 

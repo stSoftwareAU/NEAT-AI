@@ -105,7 +105,8 @@ recording, the choice of neurons to look at and the analysis of them
 around them ([#4472](https://github.com/stSoftwareAU/NEAT-AI/issues/4472)), and
 the replay of what helped before
 ([#4473](https://github.com/stSoftwareAU/NEAT-AI/issues/4473)), parts of #4455.
-From #4456 it has fine tuning
+From #4456 it has the training orchestration
+([#4489](https://github.com/stSoftwareAU/NEAT-AI/issues/4489)), fine tuning
 ([#4491](https://github.com/stSoftwareAU/NEAT-AI/issues/4491)) and Intelligent
 Design ([#4492](https://github.com/stSoftwareAU/NEAT-AI/issues/4492)). The
 options of evolution
@@ -120,6 +121,12 @@ tasks may take. Then came the breeding of a generation
 ([#4500](https://github.com/stSoftwareAU/NEAT-AI/issues/4500)): who lives on as
 they are, who breeds with whom, and in which order. The latest is the saving of
 the population ([#4504](https://github.com/stSoftwareAU/NEAT-AI/issues/4504)).
+
+Native Rust callers use the public `training` modules for dataset policy,
+settings, requests, outcomes, finalisation, capability negotiation and trace
+alignment. The JSON handlers call those same functions. The host still supplies
+the engine and live-creature adapters; shared newborn-grace arithmetic is
+re-exported from core rather than copied.
 
 ### What a run can be resumed from
 
@@ -239,6 +246,10 @@ Both routes are in use today.
   the engines that it calls. When a step moves to the crate, TypeScript stops
   opening that engine's own library. NEAT-AI-Discovery is the first engine in it
   ([#4471](https://github.com/stSoftwareAU/NEAT-AI/issues/4471)).
+- **The backpropagation engine is still opened by TypeScript.**
+  NEAT-AI-Backpropagation v0.1.79 pins NEAT-AI-core v0.50.14, and the crate pins
+  v0.50.21. The two must be the same to link them into one library, so the
+  engine is not linked into `libneat_ai` yet.
 - **It is installed like the other engines.** `./scripts/runlib.sh` builds the
   library and puts it in `~/.cargo/lib/`. `NEAT_AI_LIB_PATH` names another
   place. The package on JSR does not carry it.

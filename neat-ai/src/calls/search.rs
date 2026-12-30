@@ -56,7 +56,7 @@ pub(super) fn look(request: &Request) -> Answer {
         control.stop(request.text("stop")?);
     }
     let running = control.is_still_running();
-    if request.flag("end") && !running {
+    if request.truthy("end") && !running {
         searches(|searches| searches.remove(run));
     }
     let mut answer = vec![("lines", lines(control.take_log()))];
@@ -98,8 +98,8 @@ pub(super) fn search(request: &Request) -> Result<Search, Error> {
         id: request.text("id")?.to_string(),
         data: request.path("data")?.to_path_buf(),
         folder: request.path("folder")?.to_path_buf(),
-        keep_files: request.flag("keepFiles"),
-        reuse_recording: request.flag("reuseRecording"),
+        keep_files: request.truthy("keepFiles"),
+        reuse_recording: request.truthy("reuseRecording"),
         sample_rate: request.number("sampleRate")?,
         chunk: ChunkSize {
             batch: request.count("batchSize")?,
@@ -117,14 +117,14 @@ pub(super) fn search(request: &Request) -> Result<Search, Error> {
         cost_of_growth: request.number("costOfGrowth")?,
         cost_name: request.text("costName")?.to_string(),
         memory: Limits {
-            enabled: memory.flag("enabled"),
+            enabled: memory.truthy("enabled"),
             warning: memory.number("warningThreshold")?,
             critical: memory.number("criticalThreshold")?,
             process: memory.number("nativeBudgetBytes")?,
             analysis_mb: memory.number("maxAnalysisMemoryMb")?,
         },
         gpu,
-        verbose: request.flag("verbose"),
+        verbose: request.truthy("verbose"),
         seed: request.seed(),
     })
 }

@@ -25,7 +25,7 @@ flowchart LR
     Pin["deno.json<br/>neatCore.rev (SHA)"] --> S1["Step 1<br/>Core dependency policy<br/>CoreDependencyPolicy.ts"]
     S1 --> S2["Step 2<br/>./build.sh<br/>sync wasm_activation/pkg"]
     S2 --> S3["Step 3<br/>Rust library<br/>cargo build + cargo test"]
-    S3 --> S4["Step 4<br/>TS ↔ Rust parity tests<br/>WasmJsScoreParity + MSE<br/>+ CreatureRustRoundTrip<br/>+ RustMutationParity<br/>+ RustAlignmentParity<br/>+ RustCrossoverParity<br/>+ ParentPairs<br/>+ FineTuneCooperative<br/>+ Genus, Species<br/>+ SpeciesStatistics<br/>+ SpeciesPlateauDetector<br/>+ ImproveSquashScan<br/>+ ImproveSquashCombine<br/>+ TacitKnowledge<br/>+ RecordDirectoryAnalysisOutcome<br/>+ DiscoveryRunner<br/>+ DiscoveryReplayRunner"]
+    S3 --> S4["Step 4<br/>TS ↔ Rust parity tests<br/>WasmJsScoreParity + MSE<br/>+ CreatureRustRoundTrip<br/>+ RustMutationParity<br/>+ RustAlignmentParity<br/>+ RustCrossoverParity<br/>+ ParentPairs<br/>+ FineTuneCooperative<br/>+ Genus, Species<br/>+ SpeciesStatistics<br/>+ SpeciesPlateauDetector<br/>+ ImproveSquashScan<br/>+ ImproveSquashCombine<br/>+ TacitKnowledge<br/>+ RecordDirectoryAnalysisOutcome<br/>+ DiscoveryRunner<br/>+ DiscoveryReplayRunner<br/>+ TrainingLifecycleParity"]
     S4 --> Pass{"all pass?"}
     Pass -- "yes" --> Sign["Sign-off / release"]
     Pass -- "no" --> Block["Block repin<br/>(see Failure response)"]
@@ -53,7 +53,7 @@ sign-off.
 # Run every step (recommended):
 ./scripts/parity-gate.sh
 
-# Preview the steps without running them:
+# Preview the steps, and the files of the parity tests, without running them:
 ./scripts/parity-gate.sh --dry-run
 
 # Skip selectively if a toolchain is unavailable:
@@ -121,8 +121,12 @@ NEAT_AI_LIB_PATH="$PWD/target/release" deno test \
   test/intelligentDesign/TacitKnowledge.ts \
   test/ErrorGuidedStructuralEvolution/RecordDirectoryAnalysisOutcome.ts \
   test/discovery/DiscoveryRunner.ts \
-  test/discovery/DiscoveryReplayRunner.ts
+  test/discovery/DiscoveryReplayRunner.ts \
+  test/architecture/training/TrainingLifecycleParity.ts
 ```
+
+The files are listed once, in `PARITY_TESTS` in `scripts/parity-gate.sh`:
+`--dry-run` prints that list and the step runs it.
 
 Runs the TypeScript-side tests that cross the native boundary:
 
@@ -231,6 +235,17 @@ Step 3 also makes 56 replays of the success cache again that the TypeScript made
 order, answer, files and log. The tests beside it stop a replay, fail an
 evaluation or damage an entry.
 
+- `test/architecture/training/TrainingLifecycleParity.ts` — the training
+  orchestration as the TypeScript did it, recorded before it moved to the
+  `neat-ai` crate (Issue #4489). The cases in
+  `test/fixtures/training/cases.json` are replayed exactly, through a double of
+  the engine. When `NEAT_AI_BACKPROP_DEADLINE_NEW` is set, the test also runs
+  them against the real pinned engine: the error to within 1e-6, and each bias
+  and weight to within 1e-5. The seeded-draw case is replay only. The gate does
+  not set it. Step 3 replays the same cases through the Rust alone
+  (`neat-ai/tests/training_lifecycle.rs`) and runs the deadline and refusal
+  cases.
+
 **Expected artefact:** `ok | N passed | 0 failed` in the Deno test summary.
 
 > [!NOTE]
@@ -248,9 +263,10 @@ evaluation or damage an entry.
 > `PopulationBudget.ts`, `HardDeadline.ts`, `PerTaskTrainingTimeout.ts`),
 > Intelligent Design (`ImproveSquashScan.ts`, `ImproveSquashCombine.ts`,
 > `TacitKnowledge.ts`), the discovery search
-> (`RecordDirectoryAnalysisOutcome.ts`), and whole discovery cycles and replays
-> (`DiscoveryRunner.ts`, `DiscoveryReplayRunner.ts`) — these are the only
-> TS-side surfaces that cross the native boundary in a way that could drift
+> (`RecordDirectoryAnalysisOutcome.ts`), whole discovery cycles and replays
+> (`DiscoveryRunner.ts`, `DiscoveryReplayRunner.ts`), and the training
+> orchestration (`TrainingLifecycleParity.ts`) — these are the only TS-side
+> surfaces that cross the native boundary in a way that could drift
 > independently. The removed helpers had no remaining TS implementation to
 > compare against, so excluding them from the gate is correct. The creature row
 > goes when #4458 deletes the TypeScript `Creature`.

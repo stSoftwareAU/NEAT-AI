@@ -28,8 +28,8 @@ pub(super) fn replay(request: &Request) -> Answer {
         threads: request.count("threads")?,
         cost_of_growth: request.number("costOfGrowth")?,
         most: request.count("most")?,
-        verify: request.flag("verify"),
-        rescore: request.flag("rescore"),
+        verify: request.truthy("verify"),
+        rescore: request.truthy("rescore"),
         deadline,
         seed: request.seed(),
     };

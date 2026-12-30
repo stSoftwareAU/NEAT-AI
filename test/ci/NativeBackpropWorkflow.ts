@@ -15,7 +15,8 @@ import { NATIVE_ENGINE_USES, nativeEnginePrepareEnv } from "./_nativeEngine.ts";
  * both makes a missing engine fail the job). The engines are restored or built
  * by the native-engine action, which owns the pins (Issue #4407). The
  * frozen-training test must run too, and coverage.yaml must build the same NEW
- * engine (Issue #4240).
+ * engine (Issue #4240). Training also calls libneat_ai, so the job must build
+ * it and export its path before the tests (Issue #4489).
  */
 
 interface Step {
@@ -46,6 +47,9 @@ const TEST_STEP = "Run the native deadline tests against the real engines";
 const EXPORT_STEP = "Export the engine paths";
 const CHECKOUT_STEP = "Checkout Code";
 const NEW_STEP_ID = "new-engine";
+const LIB_STEP = "Build libneat_ai";
+const LIB_ACTION = "./.github/actions/neat-ai-library";
+const CHECK_STEP = "Check the NEW library loads and advertises the deadline";
 const LEGACY_STEP_ID = "legacy-engine";
 
 Deno.test("native-backprop workflow covers all pull request paths and skips drafts", async () => {
@@ -379,6 +383,74 @@ for (const omitted of ORDINARY_REGRESSIONS) {
     const step = findStep(findJob(await loadWorkflow()), TEST_STEP);
     assertEquals(
       await runsOrdinaryRegressions((step.run ?? "").replace(omitted, "")),
+      false,
+    );
+  });
+}
+
+/** Why the job's libneat_ai build would leave training without the library. */
+function neatAiLibProblems(job: Job): string[] {
+  const steps = job.steps ?? [];
+  const index = (name: string) => steps.findIndex((s) => s.name === name);
+  const build = index(LIB_STEP);
+  if (build < 0) return ["no libneat_ai build step"];
+  const problems: string[] = [];
+  if (steps[build].uses !== LIB_ACTION) {
+    problems.push(`build step must use ${LIB_ACTION}`);
+  }
+  for (const later of [CHECK_STEP, TEST_STEP]) {
+    if (build >= index(later)) {
+      problems.push(`libneat_ai must be built before "${later}"`);
+    }
+  }
+  return problems;
+}
+
+Deno.test("Issue #4489: native-backprop.yml builds libneat_ai before the tests", async () => {
+  const job = findJob(await loadWorkflow());
+  assertEquals(neatAiLibProblems(job), []);
+  // Two builds would leave it to the later one which library the tests load.
+  assertEquals(job.steps?.filter((s) => s.name === LIB_STEP).length, 1);
+});
+
+Deno.test("Issue #4489: a libneat_ai build after the tests is rejected", async () => {
+  const job = structuredClone(findJob(await loadWorkflow()));
+  assert(job.steps);
+  const at = job.steps.findIndex((s) => s.name === LIB_STEP);
+  job.steps.push(...job.steps.splice(at, 1));
+  assert(
+    neatAiLibProblems(job).some((p) => p.includes("must be built before")),
+  );
+});
+
+Deno.test("Issue #4489: a libneat_ai build that isn't the shared one is rejected", async () => {
+  const job = structuredClone(findJob(await loadWorkflow()));
+  findStep(job, LIB_STEP).uses = "./.github/actions/setup-neat";
+  assertEquals(neatAiLibProblems(job), [`build step must use ${LIB_ACTION}`]);
+});
+
+const LIFECYCLE_TESTS = [
+  "test/architecture/training/TrainingLifecycleParity.ts",
+  "test/architecture/training/DeadlineFinalisationStages.ts",
+];
+
+async function runsLifecycleTests(run: string): Promise<boolean> {
+  const invocations = await testRunnerInvocations(run);
+  return invocations.some((args) =>
+    args[0] === "test" && LIFECYCLE_TESTS.every((file) => args.includes(file))
+  );
+}
+
+Deno.test("Issue #4489: native workflow passes the training lifecycle tests to the test runner", async () => {
+  const step = findStep(findJob(await loadWorkflow()), TEST_STEP);
+  assertEquals(await runsLifecycleTests(step.run ?? ""), true);
+});
+
+for (const omitted of LIFECYCLE_TESTS) {
+  Deno.test(`Issue #4489: lifecycle coverage rejects omission of ${omitted}`, async () => {
+    const step = findStep(findJob(await loadWorkflow()), TEST_STEP);
+    assertEquals(
+      await runsLifecycleTests((step.run ?? "").replace(omitted, "")),
       false,
     );
   });

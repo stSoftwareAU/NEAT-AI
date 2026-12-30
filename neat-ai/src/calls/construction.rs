@@ -23,7 +23,7 @@ pub(super) fn build_candidates(request: &Request) -> Answer {
         Some(_) => success_cache::successful_removals(request.path("successCacheDir")?)?,
         None => Vec::new(),
     };
-    let singles_only = request.flag("singlesOnly");
+    let singles_only = request.truthy("singlesOnly");
     in_workshop(request, id, |shop| {
         let built = shop.build(&base, discovery, &removals, singles_only);
         Ok(vec![("candidates", candidates(built)?)])

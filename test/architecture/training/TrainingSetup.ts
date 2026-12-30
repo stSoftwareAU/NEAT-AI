@@ -2,55 +2,53 @@
  * Tests for the pre-training setup phase (Issue #2399).
  *
  * These tests exercise the setup module directly without driving the
- * whole training pipeline.
+ * whole training pipeline. The option defaults and limits are tested in
+ * `neat-ai/src/training/settings.rs`.
  */
 
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertThrows } from "@std/assert";
+import { stub } from "@std/testing/mock";
 import { Creature } from "@creature";
-import {
-  dataFiles,
-  fp,
-  prepareTraining,
-  resolveIterations,
-  resolveTargetError,
-  resolveTrainingSampleRate,
-} from "@architecture/training/TrainingSetup.ts";
+import type { TrainOptions } from "@config/TrainOptions.ts";
+import { ConfigurationError } from "@errors/ConfigurationError.ts";
+import { dataFiles } from "@architecture/DatasetIO.ts";
+import { prepareTraining } from "@architecture/training/TrainingSetup.ts";
 
-Deno.test("TrainingSetup - resolveTargetError clamps tiny/absent values", () => {
-  assertEquals(resolveTargetError({}), 0.05);
-  assertEquals(resolveTargetError({ targetError: 0.001 }), 0.001);
-  // Clamped to a tiny positive floor
-  assertEquals(resolveTargetError({ targetError: 0 }), 0.000_000_1);
-  // Non-finite falls back to default
-  assertEquals(resolveTargetError({ targetError: NaN }), 0.05);
-});
+/** The settings `prepareTraining` resolves from partial options. */
+function resolved(options: Partial<TrainOptions>) {
+  return prepareTraining(
+    new Creature(2, 1),
+    options as TrainOptions,
+    "resolved",
+  );
+}
 
-Deno.test("TrainingSetup - resolveIterations guarantees at least one pass", () => {
-  // Default (undefined) uses 2 passes.
-  assertEquals(resolveIterations({}), 2);
-  assertEquals(resolveIterations({ iterations: 10 }), 10);
-  // Falsy iterations (0) trigger the default branch → 2.
-  assertEquals(resolveIterations({ iterations: 0 }), 2);
-  // Negative values are clamped up to 1.
-  assertEquals(resolveIterations({ iterations: -5 }), 1);
-});
-
-Deno.test("TrainingSetup - resolveTrainingSampleRate clamps to (0,1]", () => {
-  assertEquals(resolveTrainingSampleRate({}), 1);
-  assertEquals(resolveTrainingSampleRate({ trainingSampleRate: 0.5 }), 0.5);
-  assertEquals(resolveTrainingSampleRate({ trainingSampleRate: 5 }), 1);
+Deno.test("TrainingSetup - an infinite iterations is refused", () => {
+  for (const iterations of [Infinity, -Infinity]) {
+    const error = assertThrows(
+      () => resolved({ iterations }),
+      ConfigurationError,
+      "iterations",
+    );
+    assertEquals(error.reason, "NOT_FINITE");
+  }
+  // Allowed control: a large finite count passes through.
   assertEquals(
-    resolveTrainingSampleRate({ trainingSampleRate: 0 }),
-    0.0001,
+    resolved({ iterations: Number.MAX_SAFE_INTEGER }).iterations,
+    Number.MAX_SAFE_INTEGER,
   );
 });
 
-Deno.test("TrainingSetup - fp formats 100% specially", () => {
-  // Just verify the 100% branch and the non-100% branch both return strings.
-  const full = fp(1);
-  const half = fp(0.5);
-  assert(full.includes("100%"));
-  assert(half.includes("50.0%"));
+Deno.test("TrainingSetup - a NaN option takes its default, as JSON has no NaN", () => {
+  const setup = resolved({
+    iterations: NaN,
+    targetError: NaN,
+    trainingSampleRate: NaN,
+  });
+
+  assertEquals(setup.iterations, 2);
+  assertEquals(setup.targetError, 0.05);
+  assertEquals(setup.trainingSampleRate, 1);
 });
 
 Deno.test("TrainingSetup - dataFiles returns an empty list for empty dir", () => {
@@ -82,29 +80,30 @@ Deno.test("TrainingSetup - dataFiles finds .bin files only", () => {
 
 Deno.test("TrainingSetup - prepareTraining applies options", () => {
   const creature = new Creature(3, 2, { layers: [{ count: 2 }] });
-  const setup = prepareTraining(
-    creature,
-    {
-      iterations: 7,
-      targetError: 0.01,
-      trainingSampleRate: 0.5,
-      feedbackLoop: true,
-      trainingTimeOutMinutes: 3,
-    },
-    "abcd1234",
-  );
+  let setup: ReturnType<typeof prepareTraining>;
+  {
+    // Fix the clock for the call only: the timeout is now + 3 minutes.
+    using _now = stub(Date, "now", () => 1_000);
+    setup = prepareTraining(
+      creature,
+      {
+        iterations: 7,
+        targetError: 0.01,
+        trainingSampleRate: 0.5,
+        feedbackLoop: true,
+        trainingTimeOutMinutes: 3,
+      },
+      "abcd1234",
+    );
+  }
 
   assertEquals(setup.ID, "abcd1234");
   assertEquals(setup.iterations, 7);
   assertEquals(setup.targetError, 0.01);
   assertEquals(setup.trainingSampleRate, 0.5);
   assertEquals(setup.feedbackLoop, true);
-  assertEquals(setup.trainingTimeOutMinutes, 3);
-  // 3 inputs + 2 outputs * 4 bytes
-  assertEquals(setup.BYTES_PER_RECORD, (3 + 2) * 4);
+  assertEquals(setup.timeoutTS, 181_000);
   assertEquals(setup.syntheticKeys, undefined);
-  // Issue #2899: absent hardDeadlineTS leaves the field undefined.
-  assertEquals(setup.hardDeadlineTS, undefined);
 });
 
 Deno.test("TrainingSetup - prepareTraining carries hardDeadlineTS through (Issue #2899)", () => {
@@ -120,6 +119,6 @@ Deno.test("TrainingSetup - prepareTraining carries hardDeadlineTS through (Issue
     "deadln01",
   );
 
-  assertEquals(setup.trainingTimeOutMinutes, 15);
-  assertEquals(setup.hardDeadlineTS, hardDeadlineTS);
+  // The hard deadline is the earlier limit.
+  assertEquals(setup.timeoutTS, hardDeadlineTS);
 });
