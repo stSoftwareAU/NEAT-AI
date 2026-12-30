@@ -30,7 +30,7 @@ pub fn scripted(case: &JsonObject, run: &JsonObject) -> impl Evaluate {
     let mut errors = HashMap::new();
     for (creature, error) in rows(run, "tasks").iter().zip(rows(case, "errors")) {
         errors
-            .entry(sorted(creature))
+            .entry(sorted(&rounded(creature)))
             .or_insert(number(Some(error)));
     }
     Scored(move |creature: &Creature, _: GoOn| {
@@ -44,7 +44,26 @@ pub fn scripted(case: &JsonObject, run: &JsonObject) -> impl Evaluate {
 
 pub fn as_text(creature: &Creature) -> String {
     let creature = creature.to_json().expect("a creature can be written");
-    sorted(&JsonValue::parse(&creature).expect("a creature is JSON"))
+    let creature = JsonValue::parse(&creature).expect("a creature is JSON");
+    sorted(&rounded(&creature))
+}
+
+/// `value` with its numbers to six figures. A weight that was fitted to an
+/// activation has the rounding of the system's maths library in its last
+/// figures, and that differs from one release of the library to the next.
+pub fn rounded(value: &JsonValue) -> JsonValue {
+    match value {
+        JsonValue::Object(object) => {
+            let fields = object.iter();
+            let fields = fields.map(|(name, value)| (name.to_string(), rounded(value)));
+            JsonValue::Object(JsonObject::from_pairs(fields))
+        }
+        JsonValue::Array(items) => JsonValue::Array(items.iter().map(rounded).collect()),
+        JsonValue::Number(number) => {
+            JsonValue::Number(format!("{number:.5e}").parse().expect("a number"))
+        }
+        _ => value.clone(),
+    }
 }
 
 /// The recorded cases of `file`, one to a line.
