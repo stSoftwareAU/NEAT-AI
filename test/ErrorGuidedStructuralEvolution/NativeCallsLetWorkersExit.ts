@@ -13,7 +13,7 @@
  * (https://docs.deno.com/runtime/reference/deno_namespace_apis/#deno.dlopen). The
  * C library `sleep` stand-in mirrors that contract. It cannot exercise a real
  * analysis, which needs a GPU. It pins the process-exit property of the
- * declarations that `RUST_DISCOVERY_SYMBOLS` and `NEAT_AI_SYMBOLS` ship.
+ * declarations that `NEAT_AI_SYMBOLS` ships.
  *
  * Process-level cases: each child runs under a watchdog that kills it. That
  * is a watchdog bounding a hang, not a measurement. The assertions are binary:
@@ -70,17 +70,10 @@ function workerSource(nonblocking: "fromMessage" | false): string {
 /**
  * The child: starts the worker, waits for it to announce it started, terminates
  * it, then prints its last statement. The worker is always sent the flag from
- * the real `RUST_DISCOVERY_SYMBOLS` or `NEAT_AI_SYMBOLS`, which the control ignores.
+ * the real `NEAT_AI_SYMBOLS`, which the control ignores.
  */
-function childSource(symbol: string): string {
-  return `import { RUST_DISCOVERY_SYMBOLS } from ${
-    JSON.stringify(
-      repoModule(
-        "src/architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts",
-      ),
-    )
-  };
-import { NEAT_AI_SYMBOLS } from ${
+function childSource(): string {
+  return `import { NEAT_AI_SYMBOLS } from ${
     JSON.stringify(repoModule("src/utils/NeatAiLibrary.ts"))
   };
 
@@ -96,9 +89,7 @@ const started = new Promise<void>((resolve, reject) => {
   });
 });
 worker.postMessage({
-  nonblocking: { ...RUST_DISCOVERY_SYMBOLS, ...NEAT_AI_SYMBOLS }[
-    ${JSON.stringify(symbol)}
-  ].nonblocking,
+  nonblocking: NEAT_AI_SYMBOLS.neat_ai_call_async.nonblocking,
 });
 await started;
 worker.terminate();
@@ -110,11 +101,10 @@ console.log("${LAST_STATEMENT}");
 async function writeFixtures(
   dir: string,
   nonblocking: "fromMessage" | false,
-  symbol = "neat_ai_call_async",
 ): Promise<string> {
   await Deno.writeTextFile(join(dir, "worker.ts"), workerSource(nonblocking));
   const childPath = join(dir, "child.ts");
-  await Deno.writeTextFile(childPath, childSource(symbol));
+  await Deno.writeTextFile(childPath, childSource());
   return childPath;
 }
 
@@ -215,35 +205,27 @@ async function runChild(
 
 const SKIP_WINDOWS = Deno.build.os === "windows";
 
-for (
-  const symbol of [
-    "read_discovery_records_ffi",
-    // Recording, analysis, and all else that goes through the neat-ai crate.
-    "neat_ai_call_async",
-  ]
-) {
-  Deno.test({
-    name:
-      `a worker blocked in ${symbol} does not keep the process alive after terminate (Issues #4126, #4216)`,
-    ignore: SKIP_WINDOWS,
-    fn: async () => {
-      const dir = await Deno.makeTempDir({ prefix: "native-call-exit-" });
-      try {
-        const childPath = await writeFixtures(dir, "fromMessage", symbol);
-        const run = await runChild(childPath);
-        const output = `stdout:\n${run.stdout}\nstderr:\n${run.stderr}`;
-        assert(
-          !run.killedByWatchdog,
-          `child did not exit within ${EXIT_WATCHDOG_MS} ms; ${output}`,
-        );
-        assertEquals(run.code, 0, output);
-        assertStringIncludes(run.stdout, LAST_STATEMENT, output);
-      } finally {
-        await Deno.remove(dir, { recursive: true });
-      }
-    },
-  });
-}
+Deno.test({
+  name:
+    "a worker blocked in neat_ai_call_async does not keep the process alive after terminate (Issues #4126, #4216)",
+  ignore: SKIP_WINDOWS,
+  fn: async () => {
+    const dir = await Deno.makeTempDir({ prefix: "native-call-exit-" });
+    try {
+      const childPath = await writeFixtures(dir, "fromMessage");
+      const run = await runChild(childPath);
+      const output = `stdout:\n${run.stdout}\nstderr:\n${run.stderr}`;
+      assert(
+        !run.killedByWatchdog,
+        `child did not exit within ${EXIT_WATCHDOG_MS} ms; ${output}`,
+      );
+      assertEquals(run.code, 0, output);
+      assertStringIncludes(run.stdout, LAST_STATEMENT, output);
+    } finally {
+      await Deno.remove(dir, { recursive: true });
+    }
+  },
+});
 
 Deno.test({
   name:

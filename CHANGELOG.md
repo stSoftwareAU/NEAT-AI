@@ -94,6 +94,19 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4506:** a search opens its own GPU process, in Rust, and ends it. It
+  also clears away the folders that crashed searches left behind.
+  - `getGpuBackendInfo()` no longer has `adapterName`, which was never filled.
+    With no library it throws, like everything else that needs one.
+  - A search holds a lock on its folder, in place of a file with its process id.
+    `cleanOrphanedDiscoveryDirs()` leaves a locked folder alone, whatever its
+    age, and removes any other that is older than `maxAgeMs`. That has to be a
+    number of milliseconds.
+  - While there is no GPU, each search looks again. One that was found is not
+    looked for again.
+  - The outcome `skipped-discovery-unavailable` is gone. A run without the
+    library already stopped before it could give it.
+
 - **Issue #4506:** Rust, in `libneat_ai`, scores a population. It has
   NEAT-AI-scorer's code built in, so a generation no longer needs WASM, and it
   starts the `rust_scorer` program, reads its answers and holds the race.

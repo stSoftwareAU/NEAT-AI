@@ -9,8 +9,11 @@ use super::analysis::{better, coordinated, harmful, neuron, synapse, uuids};
 use super::focus::removal;
 use super::{Answer, Request, lines, object};
 use crate::Error;
+use crate::discovery::gpu::{self, Gpu};
 use crate::discovery::recording::ChunkSize;
-use crate::discovery::search::{Control, Found, Limits, Reached, Search, Usage};
+use crate::discovery::search::{
+    Control, Found, Journal, Leftovers, Limits, Reached, Search, Usage,
+};
 
 /// The searches that the caller has yet to take its last look at, by the name
 /// that it gave them.
@@ -29,9 +32,9 @@ pub(super) fn control(run: &str) -> Arc<Control> {
 /// and answers with what might help. Times are in milliseconds.
 ///
 /// `run` is the caller's name for it, and `discovery.look` has what it logs. A
-/// `hardDeadline`, since 1970, is when all has to end. Without a `gpuLifecycle`,
-/// `gpuReason` says why there is none. A list that would be empty is left out of
-/// the answer.
+/// `hardDeadline`, since 1970, is when all has to end. The program that works with
+/// the GPU is beside the `library`. A list that would be empty is left out of the
+/// answer.
 pub(super) fn discover(request: &Request) -> Answer {
     let control = control(request.text("run")?);
     control.report(usage(request)?);
@@ -88,10 +91,6 @@ pub(super) fn search(request: &Request) -> Result<Search, Error> {
         Some(_) => Some(request.number("hardDeadline")?),
         None => None,
     };
-    let gpu = match request.optional("gpuLifecycle") {
-        Some(_) => Ok(request.count("gpuLifecycle")? as u64),
-        None => Err(request.text("gpuReason")?.to_string()),
-    };
     let neurons_first = uuids(request, "neuronsFirst")?;
     Ok(Search {
         creature: Arc::new(request.creature()?),
@@ -123,10 +122,50 @@ pub(super) fn search(request: &Request) -> Result<Search, Error> {
             process: memory.number("nativeBudgetBytes")?,
             analysis_mb: memory.number("maxAnalysisMemoryMb")?,
         },
-        gpu,
+        gpu: gpu(request)?,
         verbose: request.truthy("verbose"),
         seed: request.seed(),
     })
+}
+
+fn gpu(request: &Request) -> Result<Gpu, Error> {
+    if request.optional("library").is_some() {
+        return Ok(Gpu::Beside(request.path("library")?.to_path_buf()));
+    }
+    // The TypeScript package before Issue #4506 opened the process itself.
+    Ok(match request.optional("gpuLifecycle") {
+        Some(_) => Gpu::Lifecycle(request.count("gpuLifecycle")? as u64),
+        None => Gpu::Missing(request.text("gpuReason")?.to_string()),
+    })
+}
+
+/// Whether there is a GPU, by the program beside `library`: the name of what
+/// reaches it, if that is known, or the reason why there is none.
+pub(super) fn find_gpu(request: &Request) -> Answer {
+    let found = gpu::find(request.path("library")?);
+    let mut answer = vec![("available", JsonValue::Bool(found.is_ok()))];
+    answer.extend(match found {
+        Ok(name) => name.map(|name| ("backendName", JsonValue::String(name.to_string()))),
+        Err(reason) => Some(("reason", JsonValue::String(reason))),
+    });
+    Ok(answer)
+}
+
+/// Clears away what is left in `folder` of searches that never ended: `all` of it,
+/// or what no search uses and is `olderThan` so many milliseconds. Answers with the
+/// names of what it removed.
+pub(super) fn clear_folders(request: &Request) -> Answer {
+    let leftovers = match request.optional_flag("all")? {
+        true => Leftovers::All,
+        false => Leftovers::Unused(request.milliseconds("olderThan")?),
+    };
+    let journal = Journal::default();
+    let removed = leftovers.clear(request.path("folder")?, &journal);
+    let removed = removed.into_iter().map(JsonValue::String).collect();
+    Ok(vec![
+        ("removed", JsonValue::Array(removed)),
+        ("lines", lines(journal.take())),
+    ])
 }
 
 pub(super) fn tell(found: Found) -> Vec<(&'static str, JsonValue)> {
@@ -262,6 +301,50 @@ mod tests {
             std::thread::yield_now();
         }
         assert!(!known());
+    }
+
+    #[test]
+    fn a_search_gets_its_gpu_itself_or_has_one_from_an_older_caller() {
+        let gpu = |request: &str| {
+            let request = JsonValue::parse(request).expect("a request");
+            gpu(&Request(request.as_object().expect("an object"))).expect("a GPU")
+        };
+        let own = Gpu::Beside("/lib/libneat_ai.so".into());
+        assert_eq!(gpu(r#"{"library": "/lib/libneat_ai.so"}"#), own);
+        assert_eq!(gpu(r#"{"gpuLifecycle": 7}"#), Gpu::Lifecycle(7));
+        let missing = Gpu::Missing("none here".to_string());
+        assert_eq!(gpu(r#"{"gpuReason": "none here"}"#), missing);
+    }
+
+    #[test]
+    fn no_gpu_is_an_answer_with_a_reason() {
+        let answer = ask(find_gpu, r#"{"library": "/nowhere/libneat_ai.so"}"#);
+        let answer = answer.expect("an answer");
+        assert!(
+            answer.starts_with(r#"{"available":false,"reason":"#),
+            "{answer}"
+        );
+    }
+
+    #[test]
+    fn folders_that_were_left_behind_are_cleared_away_by_age_or_all_at_once() {
+        let base = tempfile::tempdir().expect("a folder");
+        let path = base.path().display();
+        std::fs::create_dir(base.path().join("left")).expect("a folder in it");
+        let old = format!(r#"{{"folder": "{path}", "olderThan": 60000}}"#);
+        let none = r#"{"removed":[],"lines":[]}"#;
+        assert_eq!(ask(clear_folders, &old).expect("an answer"), none);
+        // An age that is no number clears nothing.
+        let nothing = format!(r#"{{"folder": "{path}", "olderThan": null}}"#);
+        assert!(ask(clear_folders, &nothing).is_err());
+        assert!(base.path().join("left").is_dir());
+        let all = format!(r#"{{"folder": "{path}", "all": true}}"#);
+        let all = ask(clear_folders, &all).expect("an answer");
+        assert!(
+            all.starts_with(r#"{"removed":["left"],"lines":[{"#),
+            "{all}"
+        );
+        assert!(!base.path().join("left").exists());
     }
 
     #[test]

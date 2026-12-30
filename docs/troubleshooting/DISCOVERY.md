@@ -23,9 +23,8 @@ diagnostic flow. See the index in
 
 ## 🔧 Installing libneat_ai
 
-**Symptom:** `isRustDiscoveryEnabled()` returns `false`, or a discovery,
-training or other run stops with "NEAT-AI needs its Rust library, libneat_ai.so,
-and it is in none of: …".
+**Symptom:** a discovery, training or other run stops with "NEAT-AI needs its
+Rust library, libneat_ai.so, and it is in none of: …".
 
 The options of evolution and discovery's caches are read in NEAT-AI's own Rust
 library ([RUST_LIBRARY.md](../RUST_LIBRARY.md)). Every machine that evolves,
@@ -123,10 +122,9 @@ ldd /path/to/libneat_ai.so
 
 ## 💡 Discovery is always optional
 
-Discovery tests skip gracefully when the Rust library is not available — no
-environment variable is required. A host with no Graphics Processing Unit (GPU)
-adapter is equally non-fatal to evolution, but it does mean the analysis phase
-produces nothing — see [No GPU detected](#-no-gpu-detected).
+A run needs the Rust library, but not discovery. A host with no Graphics
+Processing Unit (GPU) adapter evolves as well as any other. There the analysis
+phase produces nothing — see [No GPU detected](#-no-gpu-detected).
 
 > [!NOTE]
 > If you want to disable discovery during training, set
@@ -134,7 +132,9 @@ produces nothing — see [No GPU detected](#-no-gpu-detected).
 
 ## 🔐 FFI permission denied
 
-**Symptom:** `FFI permission denied for discovery library`
+**Symptom:**
+`Requires ffi access to "…/libneat_ai.so", run again with the
+--allow-ffi flag`
 
 **Solution:** Run with the `--allow-ffi` flag:
 
@@ -150,18 +150,17 @@ followed, once discovery runs, by
 `Rust synapse/neuron analysis unavailable (GPU adapter not available) for focus neuron(s): …`
 
 The library loaded but no usable GPU was found. (If the probe was switched off
-with `NEAT_AI_DISCOVERY_GPU=off`, it never runs: you see a `GPU disabled: …`
-line instead. See
+with `NEAT_AI_DISCOVERY_GPU=off`, it never runs, and that line gives the
+variable as the reason. See
 [Turning the GPU off on a CPU-only host](../GPU_ACCELERATION.md#-turning-the-gpu-off-on-a-cpu-only-host).)
 This is **not fatal to evolution** — mutation, breeding, training and scoring
 all continue — but it **is fatal to discovery proposals**: the analysis kernels
 are GPU-only, so the analysis refuses to run and that pass produces no
 candidates.
 
-The GPU probe does not gate discovery _enablement_ — `isRustDiscoveryEnabled()`
-still returns `true`, so recording still runs — which is why the effect shows up
-as repeated "analysis unavailable" warnings and zero proposals rather than a
-clean skip.
+A search records before it looks for a GPU, which is why the effect shows up as
+repeated "analysis unavailable" warnings and zero proposals rather than a clean
+skip.
 
 To fix it, provision a GPU adapter: the Rust extension uses `wgpu` to negotiate
 Metal (macOS), Vulkan (Linux), or DirectX 12 (Windows). On macOS ensure Metal is

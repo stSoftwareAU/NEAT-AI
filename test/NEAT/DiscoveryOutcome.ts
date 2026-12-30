@@ -84,7 +84,6 @@ Deno.test("chooseDiscoveryCompleteOutcome: every cut-short analysisOutcome witho
     "skipped-max-neurons",
     "native-analysis-unavailable",
     "native-analysis-partial",
-    "skipped-discovery-unavailable",
     "skipped-recording-failed",
     "skipped-record-coverage",
     "skipped-heap-critical",

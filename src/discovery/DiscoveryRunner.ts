@@ -12,7 +12,6 @@
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { callDiscovery } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts";
 import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
-import { isRustDiscoveryEnabled } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import { createNeatConfig, type NeatConfig } from "@config/NeatConfig.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import type { Creature } from "@creature";
@@ -24,7 +23,6 @@ import { preFlightDiskSpaceCheck } from "@discovery/DiskSpaceMonitor.ts";
 import { subnetworkIndex } from "@discovery/SubnetworkHashIndex.ts";
 import { ConfigurationError } from "@errors/ConfigurationError.ts";
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
-import { INSTALL_NEAT_AI } from "@utils/NeatAiLibrary.ts";
 import { seedForElsewhere } from "@utils/RandomNumberGenerator.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -90,15 +88,6 @@ export interface DiscoveryRunnerLike {
 /** Runs discovery in the Rust library. */
 export class DiscoveryRunner implements DiscoveryRunnerLike {
   async discoverDir(input: DiscoveryDirInput): Promise<DiscoveryDirResult> {
-    // This is about the library only. Without a GPU the search finds nothing
-    // and its outcome says so (Issue #3692).
-    if (!isRustDiscoveryEnabled()) {
-      throw new DiscoveryError(
-        `Discovery requires NEAT-AI's Rust library. ${INSTALL_NEAT_AI}`,
-        "LIBRARY_NOT_FOUND",
-      );
-    }
-
     const { creature, dataDir, options } = input;
     const config = createNeatConfig(options);
     checkConfig(config);

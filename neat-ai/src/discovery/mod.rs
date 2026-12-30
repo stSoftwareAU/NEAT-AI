@@ -12,6 +12,7 @@ mod engine;
 pub mod failure_cache;
 pub mod focus;
 pub mod focus_trace;
+pub mod gpu;
 pub mod log;
 pub mod neuron_impact;
 pub mod prediction_trace;

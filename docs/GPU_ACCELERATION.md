@@ -114,7 +114,7 @@ import { getGpuBackendInfo } from "@stsoftware/neat-ai";
 
 const info = await getGpuBackendInfo();
 if (info.available) {
-  console.log(`GPU: ${info.backendName} (${info.adapterName})`);
+  console.log(`GPU through ${info.backendName}`);
 } else {
   console.warn(
     `No GPU adapter (${info.reason}) — discovery analysis is skipped`,
@@ -129,7 +129,7 @@ if (info.available) {
 When discovery runs with logging enabled, you'll see messages like:
 
 ```
-✅ GPU acceleration enabled via Metal (Apple M1 Pro).
+✅ GPU acceleration enabled via Metal.
 ```
 
 On a host with no adapter you instead get a warning naming the refusal, and that
@@ -142,18 +142,18 @@ Rust synapse/neuron analysis unavailable (GPU adapter not available) for focus n
 ### Method 2: Query Backend Info
 
 `getGpuBackendInfo()` is asynchronous and exported from the package entry point.
-Await it so the native GPU probe leaves the calling event loop available. It
-reports an unavailable reason — without the Rust library, without `--allow-ffi`,
-or with `NEAT_AI_DISCOVERY_GPU=off`, it reports `{ available: false, reason }`
-(the last naming the variable):
+It looks at the GPU in a process of its own. Without a GPU, without the program
+`neat_ai`, or with `NEAT_AI_DISCOVERY_GPU=off`, it answers
+`{ available: false, reason }` (the last naming the variable). It needs the Rust
+library, and throws where that is missing. Once it has seen a GPU it does not
+look again:
 
 ```typescript
 import { getGpuBackendInfo, type GpuBackendInfo } from "@stsoftware/neat-ai";
 
 const info: GpuBackendInfo = await getGpuBackendInfo();
 // info.available: boolean
-// info.backendName: "Metal" | "Vulkan" | "Dx12" | "Gl" | undefined
-// info.adapterName: e.g. "Apple M1 Pro" | undefined
+// info.backendName: "Metal" | "Vulkan" | "Dx12" | undefined
 // info.reason: string (when unavailable) | undefined
 ```
 
@@ -219,14 +219,11 @@ These are exactly the values NEAT-AI-Discovery's own parser accepts
 (`parse_gpu_mode`), so the two sides never disagree: a value Discovery would
 classify as invalid is already refused here, with a reason that names it.
 
-NEAT-AI enforces this variable on its side of the FFI boundary, whatever
-Discovery build is installed (a native guard exists from the pinned revision,
-below). When the GPU is disabled, NEAT-AI never calls the library's
-`check_gpu_available` or its analysis. Both create a Vulkan wgpu instance, which
-loads the Mesa and LLVM driver libraries into the process; on a CPU-only Linux
-host that load can abort the process with SIGABRT. The other Discovery symbols
-(recording, reading and merging records, library version, memory usage and
-cancel) never touch the GPU and are unaffected.
+NEAT-AI looks at this variable before a search opens its GPU process, whatever
+Discovery build is in the library. When the GPU is disabled, no such process
+starts. It would create a Vulkan wgpu instance, which loads the Mesa and LLVM
+driver libraries; on a CPU-only Linux host that load can abort a process with
+SIGABRT. Recording never touches the GPU and is unaffected.
 
 With the GPU disabled, `getGpuBackendInfo()` reports
 `{ available: false, reason }` with a reason naming `NEAT_AI_DISCOVERY_GPU`, and
@@ -271,10 +268,9 @@ cancelled child cannot return partial candidates.
 
 The GPU-off refusal is checked against the real library in the ordinary test
 run. The coverage shards build `libneat_ai` from the pull request and set
-`NEAT_AI_DISCOVERY_REQUIRE_LIB=1`, so in `DiscoveryGpuOffProcess.ts`,
-`DiscoveryGpuLifecycle.ts` and `DiscoveryGpuPolicy.ts` under
-`test/architecture/` a missing library fails the job. `./quality.sh` does the
-same.
+`NEAT_AI_DISCOVERY_REQUIRE_LIB=1`, so in `DiscoveryGpuOffProcess.ts` and
+`DiscoveryGpuLifecycle.ts` under `test/architecture/` a missing library fails
+the job. `./quality.sh` does the same.
 
 `NEAT_SCORER_GPU` is a separate switch. It governs the out-of-process
 `rust_scorer` and does not change `NEAT_AI_DISCOVERY_GPU`.

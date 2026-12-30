@@ -24,7 +24,6 @@ ignore:
   # Coverage-focused tests exist to exercise code paths deterministically; exclude them from Codecov reporting.
   - "test/discovery/SplitSynapseInsertNeuronCandidateCoverage_test.ts"
   - "src/architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts"
-  - "src/architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts"
   - "src/architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts"
 
 comment:
