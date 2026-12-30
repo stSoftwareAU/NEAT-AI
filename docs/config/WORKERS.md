@@ -1,16 +1,17 @@
 # 🧵 Workers and parallel evaluation
 
 NEAT-AI (NeuroEvolution of Augmenting Topologies — Artificial Intelligence) runs
-both fitness evaluation and heavy tasks (discovery, training, recording) on a
-worker pool. These options size the pool, partition it between fast and heavy
-roles, and control how creatures are distributed across workers during
-evaluation.
+both fitness evaluation and heavy tasks (discovery, training, recording) on
+several threads. These options say how many there are, how many trainings may
+run at once, and who scores the creatures.
 
 A worker of `evolveDir` is not a Deno worker. It is a place in the run that does
 one training at a time, and gives its work to threads inside `libneat_ai` (Issue
 #4502). There are enough threads for every worker to train and to score or breed
-at once, and one more for each discovery that may run at a time. A worker of
-`evolveRL` is still a Deno worker, because it runs your environment.
+at once, and one more for each discovery that may run at a time. What happens
+when the operating system refuses some of them is
+[below](#-when-a-thread-does-not-come-back). A worker of `evolveRL` is still a
+Deno worker, because it runs your environment.
 
 ```ts
 import { createNeatConfig } from "@stsoftware/neat-ai";
@@ -19,20 +20,19 @@ const config = createNeatConfig({
   threads: 8,
   heavyTaskWorkerCount: 2,
   workerThreadCap: { maxMemoryMB: 8192, estimatedMemoryPerWorkerMB: 2048 },
-  parallelEvaluation: { topologyGrouping: true },
 });
 ```
 
 ## 📊 Quick reference
 
-| Option                                       | Type      | Default                                                          | Description                                      |
-| -------------------------------------------- | --------- | ---------------------------------------------------------------- | ------------------------------------------------ |
-| `threads`                                    | `integer` | `navigator.hardwareConcurrency + heavyTaskWorkerCount` (default) | Worker threads (min: 1)                          |
-| `heavyTaskWorkerCount`                       | `integer` | `2`                                                              | Workers dedicated to discovery/training (min: 1) |
-| `workerThreadCap.maxMemoryMB`                | `integer` | `0` (disabled)                                                   | Total memory budget for workers (MB)             |
-| `workerThreadCap.estimatedMemoryPerWorkerMB` | `integer` | `2048`                                                           | Estimated memory per worker (MB)                 |
-| `parallelEvaluation.topologyGrouping`        | `boolean` | `true`                                                           | Score same-topology creatures after one another  |
-| `rustScorer.enabled`                         | `boolean` | `false`                                                          | Score datasets with the external Rust scorer     |
+| Option                                       | Type      | Default                                                          | Description                                       |
+| -------------------------------------------- | --------- | ---------------------------------------------------------------- | ------------------------------------------------- |
+| `threads`                                    | `integer` | `navigator.hardwareConcurrency + heavyTaskWorkerCount` (default) | Worker threads (min: 1)                           |
+| `heavyTaskWorkerCount`                       | `integer` | `2`                                                              | Trainings at once without pool borrowing (min: 1) |
+| `workerThreadCap.maxMemoryMB`                | `integer` | `0` (disabled)                                                   | Total memory budget for workers (MB)              |
+| `workerThreadCap.estimatedMemoryPerWorkerMB` | `integer` | `2048`                                                           | Estimated memory per worker (MB)                  |
+| `parallelEvaluation.topologyGrouping`        | `boolean` | `true`                                                           | Nothing, since Issue #4506                        |
+| `rustScorer.enabled`                         | `boolean` | `false`                                                          | Score datasets with the external Rust scorer      |
 
 ## 🧮 Sizing the pool
 
@@ -41,8 +41,7 @@ const config = createNeatConfig({
 **Default:** `navigator.hardwareConcurrency + heavyTaskWorkerCount` | Type:
 integer | Min: 1
 
-Total worker threads. The default keeps the fast pool at ≥ one thread per
-logical CPU even after partitioning.
+How many threads score and breed, and how many trainings may run at once.
 
 ### Worker thread cap
 
@@ -70,30 +69,31 @@ When `maxMemoryMB > 0`, the effective thread count is:
 
 A warning is logged when the thread count is capped.
 
-## ⚡ Worker pool partitioning
+## ⚡ Trainings at once
 
-Issue #2243: Control how workers are split between fast tasks (fitness
-evaluation/scoring) and heavy tasks (discovery, training, recording).
+A run trains beside its generations, on threads of its own (Issue #4506). As
+many creatures train at the same time as the run has `threads`, and never more
+than `trainPerGen`. A creature that finds no thread free is not trained in that
+generation. It can be chosen again in the next.
 
 ```ts
 const config = createNeatConfig({
   threads: 8,
-  heavyTaskWorkerCount: 2, // 2 heavy workers, 6 fast workers
+  allowPoolBorrowing: false,
+  heavyTaskWorkerCount: 2, // two trainings at once, not eight
 });
 ```
 
-| Field                  | Default | Min | Description                                 |
-| ---------------------- | ------- | --- | ------------------------------------------- |
-| `heavyTaskWorkerCount` | `2`     | `1` | Workers dedicated to discovery and training |
+| Field                  | Default | Min | Description                                  |
+| ---------------------- | ------- | --- | -------------------------------------------- |
+| `allowPoolBorrowing`   | `true`  |     | Whether every one of the `threads` may train |
+| `heavyTaskWorkerCount` | `2`     | `1` | Trainings at once when they may not          |
 
-Fast workers (`threads - heavyTaskWorkerCount`) handle fitness evaluation
-exclusively and are never blocked by long-running discovery or training tasks.
+Discoveries do not count here. Each of the `maxConcurrentDiscoveries` has a
+thread that no training takes.
 
-**Partitioning is disabled when `threads <= 2`** — all workers share both roles
-because there are too few workers to partition meaningfully.
-
-**Validation (when `threads > 2`):** `heavyTaskWorkerCount` must be `< threads`
-so at least one worker remains available for fast tasks.
+With one or two `threads` both fields change nothing. With more,
+`heavyTaskWorkerCount` must be below `threads`.
 
 ## 🚀 Parallel evaluation
 
@@ -116,10 +116,8 @@ const config = createNeatConfig({
 | `topologyGrouping` | `boolean` | `true`  | Nothing, since Issue #4506 |
 
 > [!TIP]
-> Every worker handed to evaluation participates. To reserve capacity for
-> concurrent training or discovery, size the heavy pool with
-> `heavyTaskWorkerCount`. (Issue #3566 removed the inert
-> `maxConcurrentEvaluations` cap, which defaulted to "no cap".)
+> All `threads` score, whatever else goes on. To leave them more of the machine,
+> let fewer trainings run at once: see [Trainings at once](#-trainings-at-once).
 
 ## 🦀 Native Rust scorer
 
@@ -179,17 +177,17 @@ belongs to one run and never writes back into that cache.
 The environment variables themselves are listed in
 [TROUBLESHOOTING.md](../TROUBLESHOOTING.md#-environment-variables-reference).
 
-## 🛑 When a worker does not come back
+## 🛑 When a thread does not come back
 
 A training that has not answered 30 seconds after its deadline is given up, and
-its worker is quarantined: it gets no more work, and the run goes on with the
-others. The thread is left to end by itself. It never keeps the process alive.
-See
-[Abandoning a task means cancelling it](../TIMEOUTS.md#-abandoning-a-task-means-cancelling-it-grq-4489).
+the run goes on without it. The thread is left to end by itself. It never keeps
+the process alive. See
+[a training that does not come back](../TIMEOUTS.md#-a-training-that-does-not-come-back).
 
-When the system refuses some of the threads, the run goes on with those that
-started, and the log says how many are missing. When it refuses all of them,
-`evolveDir` throws a `WorkerInitFailedError`.
+When the system refuses some of the threads for trainings and discoveries, the
+run goes on with those that started, and the log says why the others did not.
+When it refuses all of them, `evolveDir` throws a `DiscoveryError`. Scoring and
+breeding always go on: with fewer threads, or with the thread of the run itself.
 
 `exitOnUnreclaimableWorkers` ended the process when a Deno worker could not be
 stopped. It is still accepted, and no longer does anything.

@@ -94,8 +94,7 @@ pub fn run(words: impl Iterator<Item = String>) -> Result<(), Box<dyn AnyError +
             .map_err(|cause| Error::invalid(format!("one of 'creatures' cannot be read: {cause}")))
     });
     let mut others = others.collect::<Result<Vec<_>, _>>()?;
-    let store = options.get("creatureStore").as_text().unwrap_or_default();
-    let store = Path::new(&*store);
+    let store = Path::new(options.get("creatureStore").as_text().unwrap_or_default());
     if !store.as_os_str().is_empty() && checkpoint::is_saved(store)? {
         let kept = checkpoint::load(store)?;
         for cause in kept.damaged {
@@ -136,7 +135,7 @@ fn setup(options: Value, data: PathBuf) -> Result<Setup, Box<dyn AnyError + Send
     let mut operators = Operators::usual();
     if options.get("mutation") != &Value::Undefined {
         let names = list(&options, "mutation")?.iter();
-        let names = names.map(|name| operator(&name.as_text().unwrap_or_default()));
+        let names = names.map(|name| operator(name.as_text().unwrap_or_default()));
         operators.operators = names.collect::<Result<_, _>>()?;
     }
     let budget = options.get("squashBudget");

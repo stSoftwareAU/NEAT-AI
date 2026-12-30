@@ -1,13 +1,8 @@
 /**
- * Tests for phase pipelining in the evolution loop (Issue #2314).
+ * Tests that a run gives valid creatures and true timings when its steps share
+ * threads (Issue #2314).
  *
- * Verifies that overlapping sequential main-thread phases with worker tasks
- * produces correct evolution results:
- *   1. Breeding overlapped with result processing + plateau/MCMC config
- *   2. Deduplication overlapped with WASM pre-warming
- *
- * These tests exercise real evolution to confirm that the pipelined ordering
- * does not introduce data races or generation correctness issues.
+ * These tests run real evolution.
  */
 import { assert, assertGreater } from "@std/assert";
 import { Creature } from "@creature";
@@ -18,7 +13,7 @@ import type {
   TrainingEvent,
 } from "@config/TrainingEvent.ts";
 
-Deno.test("PhasePipelining: evolution produces valid results with overlapped phases", async () => {
+Deno.test("PhasePipelining: evolution produces valid results when its steps share threads", async () => {
   const events: GenerationCompleteEvent[] = [];
 
   const trainingSet = [
@@ -69,10 +64,6 @@ Deno.test("PhasePipelining: evolution produces valid results with overlapped pha
       "resultProcessingMs should be non-negative",
     );
     assertGreater(timing.totalMs, 0, "totalMs should be positive");
-
-    // Issue #2314: With overlapped phases, breedingMs includes time during
-    // which result processing ran concurrently. Both are still individually
-    // valid non-negative durations.
     if (timing.mutationMs !== undefined) {
       assertGreater(timing.mutationMs, -1, "mutationMs should be non-negative");
     }

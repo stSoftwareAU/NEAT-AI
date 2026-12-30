@@ -86,13 +86,6 @@ impl Member {
         Arc::make_mut(&mut self.creature)
     }
 
-    /// Changes what the creature is, but for its score.
-    pub(super) fn replace(&mut self, creature: Creature) {
-        let score = self.score;
-        *self.change() = creature;
-        self.score = score;
-    }
-
     /// The tag of this name.
     pub fn tag(&self, name: &str) -> Option<&str> {
         self.creature.tags().get(name)

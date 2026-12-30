@@ -1,6 +1,5 @@
 //! The generations of an evolution run.
 
-#![allow(dead_code)]
 mod approach;
 mod breed;
 pub mod corpus;

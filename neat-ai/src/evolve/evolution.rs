@@ -64,6 +64,9 @@ pub struct Ended {
     pub best: Option<(Arc<Creature>, f64)>,
 }
 
+/// That, and what watched the run, which goes on until somebody has heard it.
+type End = (Ended, Option<Watchdog>);
+
 /// What went wrong in a run.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Failure {
@@ -91,7 +94,7 @@ pub struct Evolution {
     controls: Arc<Controls>,
     hearing: Arc<Hearing>,
     stop: Arc<AtomicBool>,
-    ended: Arc<Mutex<Option<(Ended, Option<Watchdog>)>>>,
+    ended: Arc<Mutex<Option<End>>>,
     warnings: Vec<String>,
 }
 

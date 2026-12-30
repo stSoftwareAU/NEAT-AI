@@ -128,6 +128,37 @@ fn a_training_settles_once_for_each_creature() {
 }
 
 #[test]
+fn as_many_trainings_go_on_as_there_are_threads_for_them() {
+    let at_once = |options: &str| {
+        let bench = Bench::new(options);
+        (bench.heavy.trainings, bench.heavy.lanes)
+    };
+    assert_eq!(at_once(r#"{"threads":8}"#), (8, 9));
+    let kept = r#"{"threads":8,"heavyTaskWorkerCount":3,"allowPoolBorrowing":false,
+        "maxConcurrentDiscoveries":2}"#;
+    assert_eq!(at_once(kept), (3, 5));
+    let few = r#"{"threads":2,"heavyTaskWorkerCount":1,"allowPoolBorrowing":false}"#;
+    assert_eq!(at_once(few), (2, 3));
+}
+
+#[test]
+fn a_training_without_a_thread_is_asked_for_again_later() {
+    let mut bench = Bench::new(r#"{"costName":"MSE","threads":1}"#);
+    let source = creature(1.0, 0.334);
+    let end = bench.hold("11111111-aaaaaaaa", training(None, false), Length::Long);
+    bench
+        .heavy
+        .train(&source, Allowance::Unlimited, || panic!("no draw"));
+    assert_eq!(bench.heavy.trainings(), 1);
+    assert_eq!(bench.said(), ["[Neat] No workers available for training"]);
+
+    end.send(()).unwrap();
+    bench.wait();
+    bench.heavy.train(&source, Allowance::Unlimited, || Some(7));
+    assert_eq!(bench.heavy.trainings(), 1);
+}
+
+#[test]
 fn no_training_starts_that_could_only_run_out_of_time() {
     let ends = Ends {
         end: Some(now() + 900.0),
@@ -302,7 +333,7 @@ fn what_is_dropped_comes_to_nothing() {
     assert_eq!(dropped.searches, ["bbbbbbbb"]);
     assert!(control.is_stopped());
     let work = bench.heavy.work_since(start);
-    assert_eq!((work.threads, work.depth), (2, 3));
+    assert_eq!((work.threads, work.depth), (bench.heavy.lanes, 3));
     assert!(work.busy_ms > 0.0);
 
     for end in [long, search, replay] {

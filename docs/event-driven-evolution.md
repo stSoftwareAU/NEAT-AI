@@ -458,13 +458,12 @@ existing-code path** with one new scorer. Concretely:
 
 ### Reused verbatim (no changes)
 
-- `Neat` population manager (`src/NEAT/Neat.ts`) — speciation, selection,
+- The population manager (`neat-ai/src/evolve/`) — speciation, selection,
   elitism, generation bookkeeping.
-- Mutation and crossover operators (`src/mutate/`, `src/breed/`) — the same
-  library operators that `evolveDir` uses.
-- Plateau detection and adaptive mutation (`src/NEAT/Neat.ts` plus the
-  plateau-window machinery used by `generation_complete` / `plateau_detected`
-  events).
+- Mutation and crossover operators (core's, in Rust) — the same library
+  operators that `evolveDir` uses.
+- Plateau detection and adaptive mutation (`neat-ai/src/evolve/plateau.rs`,
+  which also gives the `plateau_detected` events).
 - Lifecycle telemetry — `onTrainingEvent` with the existing
   `generation_complete` and `plateau_detected` event kinds. Phase-timing fields
   populated in `evolveDir` (Issue #2239) reapply unchanged; the evaluation phase
@@ -554,10 +553,9 @@ const scoringShare = phaseTimingTotals.fitnessMs / phaseTimingTotals.totalMs;
   `deduplicationMs`, `speciationMs`, `sortMs`, `writeScoresMs`,
   `checkpointWriteMs`. No breeding sub-phase totals.
 - **Raw milliseconds** — percentages are the caller's to derive.
-- **`otherMs`** reconciles the named buckets against the run total: worker
-  start-up, population seeding, finish-up waits, the final checkpoint write and
-  any phase overlap. It is clamped at 0, so when pipelined phases overlap
-  wall-clock the named phases can sum to slightly more than `totalMs`.
+- **`otherMs`** reconciles the named buckets against the run total: start-up,
+  population seeding, finish-up waits and the final checkpoint write. It is
+  never below 0.
 - **`generations`** is the number of generations aggregated; **`totalMs`**
   equals the returned `time`.
 

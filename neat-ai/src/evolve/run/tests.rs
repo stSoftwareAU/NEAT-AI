@@ -69,11 +69,13 @@ impl Started {
 }
 
 fn generations(events: &[Happening]) -> Vec<&Generation> {
-    let of = |event| match event {
-        &Happening::GenerationComplete(ref generation) => Some(&**generation),
-        _ => None,
-    };
-    events.iter().filter_map(of).collect()
+    let mut all = Vec::new();
+    for event in events {
+        if let Happening::GenerationComplete(generation) = event {
+            all.push(&**generation);
+        }
+    }
+    all
 }
 
 #[test]

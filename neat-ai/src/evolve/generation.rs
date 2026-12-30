@@ -413,8 +413,10 @@ impl State {
                 .mutate_with(operator, focus, &options, random)
                 .map_err(|cause| broken(&cause))?;
         }
-        let mut rules = ValidateOptions::default();
-        rules.forward_only = creature.structure().forward_only;
+        let rules = ValidateOptions {
+            forward_only: creature.structure().forward_only,
+            ..ValidateOptions::default()
+        };
         creature.validate(&rules).map_err(|cause| broken(&cause))?;
         Ok(Member::new(creature))
     }

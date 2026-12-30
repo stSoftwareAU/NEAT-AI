@@ -110,12 +110,11 @@ NEAT_AI_LIB_PATH="$PWD/target/release" deno test \
   test/costs/MSE.ts \
   test/creature/CreatureRustRoundTrip.ts \
   test/mutate/RustMutationParity.ts \
-  test/breed/RustAlignmentParity.ts \
   test/breed/RustCrossoverParity.ts \
-  test/breed/ParentPairs.ts \
-  test/NEAT/FineTuneCooperative.ts \
+  test/creature/EvolveRun.ts \
   test/NEAT/Genus.ts \
-  test/NEAT/SpeciesPlateauDetector.ts \
+  test/breed/FitnessSharing.ts \
+  test/NEAT/PerTaskTrainingTimeout.ts \
   test/intelligentDesign/ImproveSquashScan.ts \
   test/intelligentDesign/ImproveSquashCombine.ts \
   test/intelligentDesign/TacitKnowledge.ts \
@@ -147,25 +146,15 @@ Runs the TypeScript-side tests that cross the native boundary:
   The `SUB_BACK_CONN` creatures and draws are as recorded, but their answers
   were changed on purpose, because the TypeScript operator removed forward
   connections (Issue #4464).
-- `test/breed/RustAlignmentParity.ts` — the names the TypeScript gave 32 small
-  fathers, recorded before the code moved to `neat-core`. Asserts that the Rust
-  gives the same names, from an export and from a loaded creature (Issue #4478).
-  One difference is on purpose: a `legacy-neuron-…` name is neither shared nor
-  given.
 - `test/breed/RustCrossoverParity.ts` — the children the TypeScript made of 90
   pairs of small parents, recorded with their random draws and new UUIDs before
   the code moved to `neat-core`. Asserts that the Rust makes the same child from
   the same draws and UUIDs, and uses no more and no fewer of them (Issue #4479).
-- `test/breed/ParentPairs.ts` — the parents of a generation, whose choice moved
-  to the `neat-ai` crate (Issue #4500). Asserts that the settings reach the
-  Rust, that TypeScript finds the parents it names, and that a father who cannot
-  be used is passed over. That the pairs are those of the TypeScript is held by
-  the crate's `src/breeding/tests.rs`, which step 3 runs.
-- `test/NEAT/FineTuneCooperative.ts` — the fine tuning of a generation, which
-  moved to the `neat-ai` crate (Issue #4491). Asserts that the event loop turns
-  meanwhile, and that a run which is over starts no other pairing and keeps the
-  candidates it has. That the candidates are the ones the TypeScript made is
-  held by the crate's `tests/tuning.rs`, which step 3 runs.
+- `test/creature/EvolveRun.ts` — what this side adds to a run of evolution,
+  which is in the `neat-ai` crate (Issue #4506): how a failure reaches the
+  caller, that the best creature so far is kept, that the threads for episodes
+  end, and that a signal and the deadline end a run. The run itself is held by
+  step 3.
 - `test/intelligentDesign/ImproveSquashScan.ts`, `ImproveSquashCombine.ts` and
   `TacitKnowledge.ts` — the search for better squashes, which moved to the
   `neat-ai` crate (Issue #4492). They assert that what the Rust scans, combines
@@ -187,15 +176,31 @@ Runs the TypeScript-side tests that cross the native boundary:
   `Creature.discoveryReplayDir()` makes them, which moved to the `neat-ai` crate
   (Issue #4473): that what helped before helps again, that a change which no
   longer does is filed away, and that a deadline or an abort signal ends it.
-- `test/NEAT/Genus.ts` and `SpeciesPlateauDetector.ts` — the species, which
+- `test/NEAT/Genus.ts` and `test/breed/FitnessSharing.ts` — the species, which
   moved to the `neat-ai` crate (Issue #4496): that TypeScript finds the
   creatures, the statistics and the places that Rust names. The rules, and that
   the keys are those of the TypeScript, are held by the crate's
   `src/species/tests.rs`, which step 3 runs.
-- `test/breed/FitnessSharing.ts`, and `PopulationBudget.ts`, `HardDeadline.ts`
-  and `PerTaskTrainingTimeout.ts` in `test/NEAT` — the budgets, which moved to
-  the `neat-ai` crate (Issue #4498): the places of each species and of each kind
-  of creature, when a run stops, and how long a training task may take.
+- `test/NEAT/PerTaskTrainingTimeout.ts` — when a training counts as stuck, which
+  moved to the `neat-ai` crate (Issue #4498).
+
+Step 3 holds the comparisons of evolution with what the TypeScript recorded.
+Nothing of it is left in TypeScript to compare with (Issue #4506).
+
+- **The first generation:** the same creatures, scores, species, parents and
+  changes from the same random numbers
+  (`the_first_generation_is_the_recorded_one` in
+  `src/evolve/generation/tests.rs`).
+- **Finished work:** how trainings, discoveries and replays join the population
+  (`src/evolve/results/tests.rs`).
+- **The options:** the same settings, and the same refusals with the same words
+  (`tests/evolve_options.rs`).
+- **The parents:** the same pairs (`src/breeding/tests.rs`).
+- **Fine tuning:** the same candidates (`tests/tuning.rs`).
+- **The budgets:** how many creatures of each kind, when a run stops, and how
+  long a training may take (`src/budget.rs`).
+- **The names that a father's neurons get:** held by `neat-core`, with the 32
+  recorded cases in its `father_alignment.json`.
 
 Step 3 holds these comparisons of discovery's parts with what the TypeScript
 recorded. The first three run twice: on the crate itself (`tests/`), and through
@@ -253,14 +258,11 @@ evaluation or damage an entry.
 > (Issues #2415, #2416), the parity gate compares the WASM scoring path
 > (`WasmJsScoreParity.ts`), the MSE cost surface (`MSE.ts`), the loading and
 > saving of a creature (`CreatureRustRoundTrip.ts`), the mutation operators
-> (`RustMutationParity.ts`), the alignment of two parents
-> (`RustAlignmentParity.ts`), the making of a child (`RustCrossoverParity.ts`),
-> the choice of parents (`ParentPairs.ts`), fine tuning
-> (`FineTuneCooperative.ts`), the species (`Genus.ts`,
-> `SpeciesPlateauDetector.ts`), the budgets (`FitnessSharing.ts`,
-> `PopulationBudget.ts`, `HardDeadline.ts`, `PerTaskTrainingTimeout.ts`),
-> Intelligent Design (`ImproveSquashScan.ts`, `ImproveSquashCombine.ts`,
-> `TacitKnowledge.ts`), the discovery search
+> (`RustMutationParity.ts`), the making of a child (`RustCrossoverParity.ts`), a
+> run of evolution (`EvolveRun.ts`), the species (`Genus.ts`,
+> `FitnessSharing.ts`), the deadline of a training
+> (`PerTaskTrainingTimeout.ts`), Intelligent Design (`ImproveSquashScan.ts`,
+> `ImproveSquashCombine.ts`, `TacitKnowledge.ts`), the discovery search
 > (`RecordDirectoryAnalysisOutcome.ts`), whole discovery cycles and replays
 > (`DiscoveryRunner.ts`, `DiscoveryReplayRunner.ts`), and the training
 > orchestration (`TrainingLifecycleParity.ts`) — these are the only TS-side

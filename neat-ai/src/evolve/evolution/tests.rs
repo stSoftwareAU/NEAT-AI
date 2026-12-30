@@ -189,14 +189,11 @@ fn asking(more: &str) -> Evolution {
 
 fn error_of(creature: &Creature) -> f64 {
     let synapses = creature.structure().synapses.iter();
-    (-synapses
-        .map(|synapse| f64::from(synapse.weight))
-        .sum::<f64>())
-    .exp()
+    (-synapses.map(|synapse| synapse.weight).sum::<f64>()).exp()
 }
 
 /// Reads on until it asks for scores, or ends.
-fn next_ask(evolution: &Evolution, all: &mut Vec<Note>) -> Result<Ask, Ended> {
+fn next_ask(evolution: &Evolution, all: &mut Vec<Note>) -> Result<Ask, Box<Ended>> {
     let since = Instant::now();
     while since.elapsed() < LONG {
         let (notes, ended) = evolution.next(LONG, None);
@@ -206,7 +203,7 @@ fn next_ask(evolution: &Evolution, all: &mut Vec<Note>) -> Result<Ask, Ended> {
         });
         all.extend(notes);
         if let Some(ended) = ended {
-            return Err(ended);
+            return Err(Box::new(ended));
         }
         if let Some(ask) = ask {
             return Ok(ask);
@@ -276,7 +273,7 @@ fn the_caller_scores_the_creatures_of_a_run_without_data() {
         },
         _ => None,
     };
-    assert_eq!(notes.iter().filter_map(of_event).last(), Some(seen));
+    assert_eq!(notes.iter().filter_map(of_event).next_back(), Some(seen));
     assert_eq!(
         outcome.training_outcomes,
         Default::default(),

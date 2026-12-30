@@ -120,6 +120,19 @@ pub(super) struct Dropped {
     pub searches: Vec<String>,
 }
 
+/// How many trainings a run may have going on at the same time: one for each of its
+/// `threads`, or only `heavyTaskWorkerCount` when they may not borrow from the others.
+/// One or two threads are never shared out.
+fn trainings_at_once(config: &EvolveConfig) -> usize {
+    let is_shared_out = config.threads > 2 && !config.allow_pool_borrowing;
+    let trainings = if is_shared_out {
+        config.heavy_task_worker_count
+    } else {
+        config.threads
+    };
+    (trainings as usize).max(1)
+}
+
 /// The work beside the generations of one run, on threads of its own.
 pub(super) struct Heavy {
     means: Means,
@@ -127,7 +140,9 @@ pub(super) struct Heavy {
     controls: Arc<Controls>,
     ends: Ends,
     threads: Threads<Answer>,
-    /// How many trainings and searches go on at a time.
+    /// How many trainings go on at a time.
+    trainings: usize,
+    /// How many trainings and searches together.
     lanes: usize,
     tasks: BTreeMap<Ticket, Task>,
     /// What to replay after the replay that goes on.
@@ -155,7 +170,8 @@ impl Heavy {
         controls: Arc<Controls>,
         notes: &Arc<Notes>,
     ) -> Result<Self, Error> {
-        let lanes = (means.config.heavy_task_worker_count as usize).max(1);
+        let trainings = trainings_at_once(&means.config);
+        let lanes = trainings.saturating_add(means.config.max_concurrent_discoveries as usize);
         // The one more is for the replays, so that they never wait for the rest.
         let limits = Limits {
             threads: lanes + 1,
@@ -173,6 +189,7 @@ impl Heavy {
             controls,
             ends,
             threads,
+            trainings,
             lanes,
             tasks: BTreeMap::new(),
             next_replay: None,
@@ -214,8 +231,9 @@ impl Heavy {
         self.tasks.values().filter(|task| which(&task.kind)).count()
     }
 
-    /// Starts to train `source`, which has a score, unless it was trained already or
-    /// training made it worse too often. It may take as long as `minutes` says.
+    /// Starts to train `source`, which has a score, if there is a thread for it. Not
+    /// when it was trained already or training made it worse too often. It may take as
+    /// long as `minutes` says.
     pub(super) fn train(
         &mut self,
         source: &Member,
@@ -245,6 +263,12 @@ impl Heavy {
             return;
         }
         if self.asked.contains_key(uuid) || self.is_left_out(uuid) {
+            return;
+        }
+        // It would lose the time that it waits, so it is asked for again later.
+        if self.trainings() >= self.trainings {
+            self.notes
+                .warn("[Neat] No workers available for training".to_owned());
             return;
         }
 

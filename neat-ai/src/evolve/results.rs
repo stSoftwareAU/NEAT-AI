@@ -156,8 +156,10 @@ impl Results {
 /// where `base` is.
 fn check(base: &Member, made: &Member, id: &str, operation: &str) -> Result<(), Error> {
     let is_forward_only = |member: &Member| member.creature().structure().forward_only;
-    let mut rules = ValidateOptions::default();
-    rules.forward_only = is_forward_only(base) || is_forward_only(made);
+    let rules = ValidateOptions {
+        forward_only: is_forward_only(base) || is_forward_only(made),
+        ..ValidateOptions::default()
+    };
     let Err(cause) = made.creature().validate(&rules) else {
         return Ok(());
     };

@@ -138,22 +138,11 @@ its "implausibly small budget" warning reports signed milliseconds, including
 `0ms` and negative values such as `-500ms`. A negative value shows how far past
 the deadline the epoch started.
 
-A second, **Neat-level** watchdog (`Neat.abandonStuckTrainingTasks()`, swept at
-the start of each finish-up cycle) covers the case that check cannot: a task
-whose promise **never settles**. Each in-flight task's per-task deadline is
-tracked in `trainingDeadlines`; once a task overruns its own deadline plus a
-small grace it is abandoned **individually and promptly**, instead of waiting
-for the whole batch to be cleared at the hard deadline.
-
-The per-task deadline is computed **once, when the task is scheduled**, as the
-earlier of the cap and the remaining run budget (Issue #4118). That single
-absolute deadline is handed to the trainer and is the value the Neat-level
-watchdog records for the task. The watchdog abandons a task only after it has
-overrun that recorded deadline by its 30-second grace, so time spent waiting in
-the queue or setting up cannot extend the task.
-
-The Rust trainer also enforces the deadline itself: it stops within an epoch
-(Issue #4119). See
+The deadline of a training is worked out **once, when it is asked for**: the
+earlier of the cap and what is left of the run (Issue #4118). The time that it
+waits for its turn counts. The trainer stops at that deadline by itself, within
+an epoch too (Issue #4119). A run also gives up a training that has not answered
+30 seconds after its deadline, and goes on without it. See
 [the native trainer and the per-task deadline](../TIMEOUTS.md#-the-native-trainer-and-the-per-task-deadline-issue-4119).
 
 - Lower the cap (e.g. `2`) on tight wall-clock budgets so no single task can
@@ -220,9 +209,9 @@ Higher values allow more aggressive weight updates.
 `syntheticSynapses` is **not** part of `NeatOptions`. It lives on the internal
 `TrainOptions` surface (`src/config/TrainOptions.ts`), which only the internal
 `trainDir()` entry point accepts. `createNeatConfig()` never reads the key, and
-the train options the evolution loop builds internally
-(`src/NEAT/NeatScheduling.ts`) do not forward it — so passing it here is a type
-error, and there is no public API that turns synthetic synapses on.
+the trainings of a run (`neat-ai/src/evolve/heavy/training.rs`) do not use it —
+so passing it here is a type error, and there is no public API that turns
+synthetic synapses on.
 
 See [Training API — Synthetic Synapses](../api/TRAINING.md#-synthetic-synapses)
 for what the feature does and where the flag is read.

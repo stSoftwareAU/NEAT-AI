@@ -33,7 +33,7 @@ fn a_run_that_improved_nothing_has_no_milestones() {
 #[test]
 fn a_milestone_is_one_flat_object() {
     let improvement = Improvement::of(&points(&[0.0, 1.0]));
-    let json = serde_json::to_value(&improvement.milestones[3]).unwrap();
+    let json = serde_json::to_value(improvement.milestones[3]).unwrap();
     let expected = r#"{"fraction":0.9,"generation":2,"timeMs":10.0,"scoredCount":5,"score":1.0}"#;
     assert_eq!(
         json,

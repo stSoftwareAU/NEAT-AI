@@ -239,45 +239,27 @@ const config = createNeatConfig({
 });
 ```
 
-### Heavy Task Worker Count (`heavyTaskWorkerCount`)
+### Trainings at Once (`allowPoolBorrowing`, `heavyTaskWorkerCount`)
 
-| Parameter              | Default | Description                                 |
-| ---------------------- | ------- | ------------------------------------------- |
-| `heavyTaskWorkerCount` | `2`     | Workers reserved for discovery and training |
+| Parameter              | Default | Description                                  |
+| ---------------------- | ------- | -------------------------------------------- |
+| `allowPoolBorrowing`   | `true`  | Whether every one of the `threads` may train |
+| `heavyTaskWorkerCount` | `2`     | Trainings at once when they may not          |
 
-The remaining workers (`threads - heavyTaskWorkerCount`) form the **fast pool**
-used for fitness evaluation and breeding. The heavy pool runs long-running
-discovery and memetic training tasks.
-
-**Recommendations**:
-
-- **Default of 2 is good for most workloads**. Increasing this helps when
-  `trainPerGen` is high or multiple concurrent discoveries are configured.
-- On machines with many cores (24+), consider `3–4` heavy workers if discovery
-  or training queues frequently stall.
-
-### Cross-Pool Borrowing (`allowPoolBorrowing`)
-
-| Parameter            | Default | Description                                              |
-| -------------------- | ------- | -------------------------------------------------------- |
-| `allowPoolBorrowing` | `true`  | Allow idle workers to be borrowed across pool boundaries |
-
-When enabled, idle fast workers can temporarily run heavy tasks (discovery,
-training) when the heavy pool is saturated, and vice versa (idle heavy workers
-already assist with fitness and breeding). This maximises CPU utilisation on
-high-core machines where one pool finishes before the other.
+Trainings and discoveries run beside the generations, on threads of their own.
+See [Trainings at once](./config/WORKERS.md#-trainings-at-once).
 
 **Recommendations**:
 
-- **Leave enabled** (the default) for maximum throughput.
-- Set to `false` to restore strict pool separation if you observe contention
-  between fast and heavy tasks.
+- **Leave the defaults** for the most trainings per hour.
+- Set `allowPoolBorrowing` to `false` when trainings slow the scoring down or
+  take too much memory. `heavyTaskWorkerCount` then says how many run at once.
 
 ```typescript
 const config = createNeatConfig({
   threads: 26,
-  heavyTaskWorkerCount: 2,
-  allowPoolBorrowing: true, // default — idle fast workers help heavy tasks
+  allowPoolBorrowing: false,
+  heavyTaskWorkerCount: 4, // four trainings at once
 });
 ```
 
@@ -285,43 +267,23 @@ const config = createNeatConfig({
 
 ## 🧩 Memory Management
 
-### Heap Memory Monitoring (`memory`)
+### Memory of a Discovery (`memory`)
 
-NEAT-AI proactively monitors heap usage and evicts caches before the system runs
-out of memory.
+A run keeps its population and its data outside the JavaScript heap, and has no
+caches there to empty. So nothing watches the heap during a run any more (Issue
+#4506). A discovery still looks at the memory that is left before it analyses,
+and ends early with what it has when there is too little.
 
-| Parameter                  | Default | Description                                           |
-| -------------------------- | ------- | ----------------------------------------------------- |
-| `memory.enabled`           | `true`  | Enable heap monitoring via `Deno.memoryUsage()`       |
-| `memory.warningThreshold`  | `0.70`  | Heap fraction that triggers LRU reduction             |
-| `memory.criticalThreshold` | `0.85`  | Heap fraction that triggers aggressive cache clearing |
+| Parameter                    | Default | Description                                                   |
+| ---------------------------- | ------- | ------------------------------------------------------------- |
+| `memory.enabled`             | `true`  | Whether a discovery looks at all                              |
+| `memory.criticalThreshold`   | `0.85`  | The fraction of the heap from which it ends early             |
+| `memory.nativeBudgetBytes`   | `0`     | What the whole process may hold. Below it a full heap is fine |
+| `memory.maxAnalysisMemoryMb` | `0`     | What the analysis may use                                     |
 
-**How it works**:
-
-1. **Normal** (heap < 70%): Caches operate at full capacity.
-2. **Warning** (heap 70–85%): LRU cache caps are reduced and oldest entries are
-   evicted. Training continues normally.
-3. **Critical** (heap > 85%): All non-essential caches are aggressively cleared.
-   This is a last resort to avoid a crash.
-
-**Recommendations**:
-
-- **Leave defaults for most workloads**. The 70/85% thresholds are tuned for
-  production GRQ training where repeated memory pressure was observed at ~75% of
-  heap.
-- **Lower the warning threshold to 0.60** on systems with limited RAM or when
-  running multiple processes.
-- **Raise the critical threshold to 0.90** only if you are confident that no
-  other process will compete for memory.
-- If you see frequent warning-level evictions, the root cause is usually a cache
-  that is too large (reduce `maxCachedActivations`) or too many worker threads
-  (enable `workerThreadCap`).
-
-> [!WARNING]
-> Raising `memory.criticalThreshold` above 0.90 is dangerous on systems that run
-> other processes. The critical threshold is a last-ditch defence; if the heap
-> breaches it and there is nothing left to evict, the process will crash. Always
-> leave at least 10–15% headroom below your system's physical memory limit.
+When a run needs too much memory, let fewer trainings run at once, or fewer
+`threads`. See
+[Memory issues during training](./troubleshooting/MEMORY.md#-memory-issues-during-training).
 
 ### Checkpoint Write Memory (`creatureStore`)
 

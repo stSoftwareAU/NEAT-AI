@@ -12,8 +12,8 @@ import type { MutationOperatorReport } from "@neat/MutationOperatorReport.ts";
 /**
  * Sub-phase timing breakdown within the breeding phase.
  *
- * Issue #2284: Finer-grained instrumentation within `ParallelBreeding`
- * and `Offspring.breed()` to measure where time is spent within the
+ * Issue #2284: Finer-grained instrumentation within
+ * `Offspring.breed()` to measure where time is spent within the
  * dominant breeding bottleneck (50–60% of wall-clock time).
  *
  * Times are aggregated across all offspring produced in a generation.
@@ -39,27 +39,22 @@ export interface BreedingSubPhaseTiming {
  * in the evolution loop. Only populated when instrumentation is active.
  */
 export interface GenerationPhaseTiming {
-  /** Time spent on fitness evaluation (neat.fitness.calculate) in ms. */
+  /** Time spent on fitness evaluation in ms. */
   readonly fitnessMs: number;
-  /** Time spent on parallel breeding (parallelBreeding.breedBatch) in ms. */
+  /** Time spent on breeding in ms. */
   readonly breedingMs: number;
   /**
-   * Actual worker/breeding duration in ms, measured from when breedBatch()
-   * was called to when its promise resolved.
-   * Issue #2323: Distinguishes pure crossover/alignment cost from the
-   * wall-clock breedingMs which includes overlapped main-thread work.
+   * The same as `breedingMs`. They differed while results were taken in during
+   * breeding, which ended with Issue #4506.
    */
   readonly breedingWorkerMs?: number;
   /**
-   * Main-thread work done concurrently with worker breeding in ms.
-   * Issue #2323: Captures result processing, plateau detection, MCMC
-   * configuration, and mutator/deduplicator setup that run while workers
-   * breed. This is the overlap duration before the breeding await.
+   * Work done while children were bred, in ms. Always 0 since Issue #4506.
    */
   readonly mainThreadOverlapMs?: number;
   /** Time spent processing completed training/discovery results in ms. */
   readonly resultProcessingMs: number;
-  /** Total time for the entire evolve() call in ms. */
+  /** Total time of the generation in ms. */
   readonly totalMs: number;
   /**
    * Time spent writing checkpoint files (writeCreatures) in ms.
@@ -72,17 +67,16 @@ export interface GenerationPhaseTiming {
    */
   readonly writeScoresMs?: number;
   /**
-   * Time spent mutating the offspring population in ms.
-   * Issue #2274: Sequential iteration over newPopulation in Mutator.mutate().
+   * Time spent mutating the offspring population in ms (Issue #2274).
    */
   readonly mutationMs?: number;
   /**
    * Time spent on single-pass de-duplication of the combined population in ms.
-   * Issue #2274: Bloom filter + Set-based dedup with optional replacement breeding.
+   * Issue #2274: with replacements bred for the duplicates.
    */
   readonly deduplicationMs?: number;
   /**
-   * Time spent on speciation (Genus.addCreature) in ms.
+   * Time spent on speciation in ms.
    * Issue #2274: Assigns each creature to a species for breeding selection.
    */
   readonly speciationMs?: number;
@@ -116,13 +110,13 @@ export interface GenerationPhaseTiming {
  *   generation, computed as `3_600_000 / wallClockMs` when `wallClockMs > 0`.
  *   Useful for capacity planning and comparing tuning experiments.
  *
- * - `fastBusyMs`: Aggregate worker-milliseconds that fast-pool workers spent
- *   executing tasks during this generation. Summed across all fast workers.
+ * - `fastBusyMs`: Aggregate milliseconds that the threads which score and breed
+ *   were busy during this generation.
  *
  * - `fastIdleMs`: Approximate worker-milliseconds that fast-pool workers
  *   were idle during this generation. Computed as
  *   `max(0, fastWorkerCount × wallClockMs - fastBusyMs)`. High values
- *   indicate the fast pool is under-utilised.
+ *   indicate those threads had little to do.
  *
  * - `fastQueueMaxDepth`: Peak observed number of pending tasks queued for
  *   the fast pool during this generation. Captured at fitness-start and
@@ -139,13 +133,11 @@ export interface GenerationPhaseTiming {
  *   executing tasks (discovery, training) during this generation.
  *
  * - `heavyIdleMs`: Approximate heavy-pool idle worker-milliseconds,
- *   computed analogously to `fastIdleMs`. When the pool is not partitioned
- *   (`threads <= 2`), the heavy and fast pools share workers, so these
- *   counters may reflect the same underlying handlers.
+ *   computed analogously to `fastIdleMs`. There are as many heavy
+ *   threads as trainings and discoveries may go on at a time.
  *
  * - `heavyQueueMaxDepth`: Peak observed backlog of heavy-pool tasks
- *   (`discoveryInProgress.size + trainingInProgress.size`) during this
- *   generation.
+ *   (discoveries, replays and trainings) during this generation.
  *
  * - `heavyWaitMs`: Approximate cumulative heavy-pool task wait time in ms,
  *   using the same FIFO model as `fastWaitMs`.
@@ -155,10 +147,8 @@ export interface GenerationPhaseTiming {
  *   cached duplicates (scored by UUID copy), because those do not exercise
  *   the scorer hot path.
  *
- * - `scorerMs` (Issue #2424): Aggregate main-thread wall time in ms spent
- *   inside `calculateScore()` during the fitness phase. This isolates the
- *   scorer cost from worker evaluation and lets operators see whether the
- *   main thread is the bottleneck across different hardware.
+ * - `scorerMs` (Issue #2424): Time in ms spent on turning errors into scores
+ *   during the fitness phase.
  *
  * - `creaturesPerSec` (Issue #2424): End-to-end scoring throughput in
  *   creatures per second, derived from `scoredCreatureCount / fitnessMs`.
@@ -200,8 +190,7 @@ export interface GenerationThroughputMetrics {
    */
   readonly scoredCreatureCount: number;
   /**
-   * Aggregate main-thread wall time spent inside `calculateScore()` during
-   * the fitness phase, in ms (Issue #2424).
+   * Time spent on turning errors into scores, in ms (Issue #2424).
    */
   readonly scorerMs: number;
   /**
@@ -270,7 +259,7 @@ export interface GenerationCompleteEvent {
   /**
    * Issue #2947: Lineage-accumulated warm-up generation counter — the single
    * source of truth for how many generations this lineage has evolved across
-   * **all** runs (see `Neat.currentGeneration`). Lets dashboards chart the
+   * **all** runs. Lets dashboards chart the
    * counter climbing across runs and alert if it is flat or resetting.
    *
    * Present only when seed warm-up is configured (`warmupGenerations > 0`);
@@ -334,7 +323,7 @@ export interface DiscoveryCompleteEvent {
    *   predates `analysisOutcome`) and found no improvement.
    * - `"timeout"` — discovery exceeded its wall-clock budget.
    * - `"heap_critical_skip"` (Issue #2737) — the analysis phase was skipped
-   *   because the V8 heap was at MemoryMonitor CRITICAL pressure at the
+   *   because the V8 heap was above `memory.criticalThreshold` at the
    *   analysis-extension boundary. The recording phase completed but no
    *   structural search was performed; callers should treat this as a
    *   surfaced warning that memory pressure prevented analysis, not as

@@ -94,6 +94,20 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **BREAKING — Issue #4506:** Rust, in `libneat_ai`, runs the whole of
+  `evolveDir` and `evolveDataSet`: every generation, its trainings and
+  discoveries, the deadlines, and the saving of the population. The TypeScript
+  loop is deleted. `evolveRL` uses the same Rust run, and still plays its
+  episodes in TypeScript. `neat_ai evolve` evolves a creature without any
+  JavaScript. A seeded run gives another result than before. Gone, with nothing
+  in their place: `[Utilisation]` lines; `workerUtilisation`,
+  `breedingSubPhases`, `preWarmMs`, `pipelineOverlapMs` and `memoryEvictionMs`
+  of the generation events; and every `memory_pressure` event, though its type
+  stays. The `memory` options for heap snapshots and back-off are still
+  accepted, and no longer do anything; the others apply to discoveries. The
+  generation events also name the best creature, as `bestUuid`. A training that
+  fails no longer takes a place in the next population. When no thread starts,
+  `evolveDir` throws a `DiscoveryError`, not a `WorkerInitFailedError`.
 - **Issue #4506:** a search opens its own GPU process, in Rust, and ends it. It
   also clears away the folders that crashed searches left behind.
   - `getGpuBackendInfo()` no longer has `adapterName`, which was never filled.
@@ -1249,26 +1263,23 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `test/creature/EvolveRunWatchdogSuspension_test.ts` reproduces both cases in a
   child process; its suspension case asserts how late the poll first sees the
   hard cap, so it fails without the suspension. See
-  [docs/TIMEOUTS.md](./docs/TIMEOUTS.md#the-generation-11-signature-a-whole-process-suspension).
-  No behaviour change.
+  [docs/TIMEOUTS.md](./docs/TIMEOUTS.md). No behaviour change.
 - **Issue #4096:** the fine-tune population (`FindTunePopulation.make`) is now a
   watchdog phase, `fine-tune`, and a `[Timing]` field, `fineTune=`. It runs
   synchronously on the main thread and costs about 0.35–1.4 s per tuned variant
   on a production-size creature (bench
   `bench/FineTuneImprovementProductionScale.ts`). A 7.1.41 field log shows 4–13
   s per generation of main-thread time no phase accounted for. See
-  [docs/TIMEOUTS.md](./docs/TIMEOUTS.md#field-observation-2026-11-29). No
-  behaviour change.
+  [docs/TIMEOUTS.md](./docs/TIMEOUTS.md). No behaviour change.
 - **Issue #4096:** root cause of a main-loop wedge in `mutation` (the 2026-11-21
   field breach): NEAT-AI-core's `prune_synapse`, which `SUB_CONN` calls, spends
   O(identity neurons × synapses) per cleanup pass in `splice_identity_neurons` —
   about 16 s per call on a settled creature of 9,818 neurons / 66,052 synapses,
   and 86 s when the call also splices. Recorded with measurements in
-  [docs/TIMEOUTS.md](./docs/TIMEOUTS.md#field-observation-2026-11-21-and-root-cause),
-  with a reproducing bench `bench/PruneSynapseProductionScale.ts`. The fix is in
-  NEAT-AI-core and arrives with a core bump; no behaviour changes here. The
-  generation-11 stall the issue reports ended inside fitness and is not
-  explained by it.
+  [docs/TIMEOUTS.md](./docs/TIMEOUTS.md), with a reproducing bench
+  `bench/PruneSynapseProductionScale.ts`. The fix is in NEAT-AI-core and arrives
+  with a core bump; no behaviour changes here. The generation-11 stall the issue
+  reports ended inside fitness and is not explained by it.
 - **Issue #4158:** opt-in `deno task protected-refinement-study` measures
   whether short protected refinement helps major topology mutations survive
   selection. It found no benefit: protection lowered retention of major

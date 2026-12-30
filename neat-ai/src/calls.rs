@@ -113,16 +113,6 @@ fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error
         "discovery.clearFolders" => search::clear_folders(&request)?,
         "discovery.replay" => replay::replay(&request)?,
         "scoring.error" => scoring::error(&request, go_on)?,
-        "scoring.generation" => scoring::generation(&request, go_on)?,
-        "discovery.addSynapses" => construction::add_synapses(&request)?,
-        "discovery.clearIndex" => {
-            index::forget(&request)?;
-            vec![]
-        }
-        "discovery.indexCount" => {
-            let count = index::of(&request)?.count();
-            vec![("count", JsonValue::Number(count as f64))]
-        }
         "design.scan" => design::scan(&request)?,
         "design.combine" => design::combine(&request)?,
         "design.change" => design::change(&request)?,
@@ -134,25 +124,13 @@ fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error
         "tuning.result" => tuning::result(&request)?,
         "tuning.take" => tuning::take(&request)?,
         "tuning.end" => tuning::end(&request)?,
-        "breeding.survivors" => breeding::survivors(&request)?,
-        "breeding.child" => breeding::child(&request)?,
-        "breeding.start" => breeding::start(&request)?,
-        "breeding.next" => breeding::next(&request)?,
         "breeding.end" => breeding::end(&request)?,
         "evolve.check" => evolve::check(&request)?,
         "evolve.next" => evolve::next(&request)?,
         "evolve.scored" => evolve::scored(&request)?,
         "evolve.fail" => evolve::fail(&request)?,
         "evolve.stop" => evolve::stop(&request)?,
-        "budget.deadlines" => budget::deadlines(&request)?,
-        "budget.left" => budget::left(&request)?,
-        "budget.cap" => budget::cap(&request)?,
-        "budget.train" => budget::train(&request)?,
         "budget.overdue" => budget::overdue(&request)?,
-        "budget.generation" => budget::generation(&request)?,
-        "checkpoint.begin" => checkpoint::begin(&request)?,
-        "checkpoint.commit" => checkpoint::commit(&request)?,
-        "checkpoint.end" => checkpoint::end(&request)?,
         "crispr.apply" => crispr::apply(&request)?,
         "crispr.check" => crispr::check(&request)?,
         "crispr.upgrade" => crispr::upgrade(&request)?,
@@ -169,13 +147,40 @@ fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error
         "species.add" => species::add(&request)?,
         "species.measure" => species::measure(&request)?,
         "species.places" => species::places(&request)?,
+        "species.end" => species::end(&request)?,
+        "species.closest" => species::closest(&request)?,
+        "options.seed" => {
+            let seed = options::seed(&request.options())?;
+            vec![("seed", seed.map_or(JsonValue::Null, JsonValue::Number))]
+        }
+        "options.resolve" => resolve_options(&request)?,
+        // The TypeScript package stopped making the calls below with Issue #4506 or
+        // before. Older packages still do, and `tests.rs` keeps them working. They go
+        // with version 1 of the contract. The same goes for `checkpoint.add`.
+        "scoring.generation" => scoring::generation(&request, go_on)?,
+        "discovery.addSynapses" => construction::add_synapses(&request)?,
+        "discovery.clearIndex" => {
+            index::forget(&request)?;
+            vec![]
+        }
+        "discovery.indexCount" => {
+            let count = index::of(&request)?.count();
+            vec![("count", JsonValue::Number(count as f64))]
+        }
+        "breeding.survivors" => breeding::survivors(&request)?,
+        "breeding.child" => breeding::child(&request)?,
+        "breeding.start" => breeding::start(&request)?,
+        "breeding.next" => breeding::next(&request)?,
+        "budget.deadlines" => budget::deadlines(&request)?,
+        "budget.left" => budget::left(&request)?,
+        "budget.cap" => budget::cap(&request)?,
+        "budget.train" => budget::train(&request)?,
+        "budget.generation" => budget::generation(&request)?,
+        "checkpoint.begin" => checkpoint::begin(&request)?,
+        "checkpoint.commit" => checkpoint::commit(&request)?,
+        "checkpoint.end" => checkpoint::end(&request)?,
         "species.follow" => species::follow(&request)?,
         "species.share" => species::share(&request)?,
-        "species.end" => species::end(&request)?,
-        // The TypeScript package stopped making the calls below with Issue #4500 or
-        // before. Older packages still do, and `tests.rs` keeps them working. They go
-        // with version 1 of the contract.
-        "species.closest" => species::closest(&request)?,
         "discovery.cacheKey" => {
             let key = build_cache_key(&request.candidate()?)?;
             vec![("key", JsonValue::String(key))]
@@ -212,11 +217,6 @@ fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error
             )?;
             vec![("evictedCount", JsonValue::Number(evicted as f64))]
         }
-        "options.seed" => {
-            let seed = options::seed(&request.options())?;
-            vec![("seed", seed.map_or(JsonValue::Null, JsonValue::Number))]
-        }
-        "options.resolve" => resolve_options(&request)?,
         "options.rustScorer" => {
             let scorer = RustScorer::resolve(&Value::Undefined, &request.environment()?)?;
             vec![("config", scorer.to_json())]

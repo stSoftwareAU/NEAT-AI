@@ -49,19 +49,19 @@ const MEMORY_VARIABLES = [
   "DISCOVERY_ANALYSIS_MEMORY_BUDGET_MB",
 ];
 
-/** What the library resolves the settings of a run from. */
-export interface AskedSettings {
+/**
+ * What the library resolves the settings of a run from: the options as somebody
+ * wrote them, and the machine it runs on.
+ */
+export function askedSettings(
+  options: NeatOptionsInput,
+  env: EnvReader = Deno.env,
+): {
   options: Record<string, unknown>;
   cores: number;
   env: Record<string, string>;
   debug: boolean;
-}
-
-/** The options of a run as somebody wrote them, and the machine it runs on. */
-export function askedSettings(
-  options: NeatOptionsInput,
-  env: EnvReader = Deno.env,
-): AskedSettings {
+} {
   const {
     creatures: _creatures,
     CRISPRs: _CRISPRs,
