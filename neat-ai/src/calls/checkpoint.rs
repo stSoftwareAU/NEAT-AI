@@ -3,10 +3,10 @@
 //! The caller gives each save a name as `save`, and ends it by that name whatever
 //! happened.
 
-use neat_core::{Creature, JsonValue, LoadOptions};
+use neat_core::{Creature, CreatureLoadError, JsonValue, LoadOptions, LoadReport};
 
 use super::kept::Kept;
-use super::{Answer, Request, lines};
+use super::{Answer, Request};
 use crate::Error;
 use crate::checkpoint::{Save, Warmup, side_by_side};
 use crate::discovery::log::Log;
@@ -28,19 +28,25 @@ pub(super) fn begin(request: &Request) -> Answer {
     })
 }
 
-/// Writes the creatures of `candidates`, each at its `place` in the population.
-/// Answers with the `lines` for the log.
-pub(super) fn add(request: &Request) -> Answer {
+/// Writes the creatures of `lines`, one for each of the `candidates`, which has its
+/// `place` in the population. Answers with the `lines` for the log.
+pub(super) fn add(request: &Request, lines: Vec<&str>) -> Answer {
     let candidates = request.list("candidates", |candidate| {
-        let place = candidate.count("place")?;
         let name = candidate.optional("name").and_then(JsonValue::as_str);
-        Ok((place, name.map(str::to_string), candidate.savable()?))
+        Ok((candidate.count("place")?, name.map(str::to_string)))
     })?;
-    let read = side_by_side(candidates, |(place, name, text)| {
-        let (creature, report) =
-            Creature::load(&text, &LoadOptions::default()).map_err(|cause| {
-                Error::invalid(format!("creature {place} cannot be saved: {cause}"))
-            })?;
+    if candidates.len() != lines.len() {
+        return Err(Error::invalid(format!(
+            "the request has {} creatures for {} candidates",
+            lines.len(),
+            candidates.len()
+        )));
+    }
+    let candidates = candidates.into_iter().zip(lines).collect();
+    let read = side_by_side(candidates, |((place, name), text)| {
+        let (creature, report) = savable(text).map_err(|cause| {
+            Error::invalid(format!("creature {place} cannot be saved: {cause}"))
+        })?;
         Ok(((place, creature), (name, report.pruned_memetic)))
     })?;
     let (creatures, reports): (Vec<_>, Vec<_>) = read.into_iter().unzip();
@@ -57,7 +63,7 @@ pub(super) fn add(request: &Request) -> Answer {
             ));
         }
     }
-    Ok(vec![("lines", lines(log))])
+    Ok(vec![("lines", super::lines(log))])
 }
 
 /// Puts what the `save` wrote in the place of the last population. `leftOut` creatures
@@ -83,17 +89,19 @@ fn begun(save: &mut Option<Save>) -> Result<&mut Save, Error> {
         .ok_or_else(|| Error::invalid("the save has not begun, or is over"))
 }
 
-impl Request<'_> {
-    /// The text of the creature, with a semantic version that may be saved. Core gives
-    /// the current one to a creature that has none.
-    fn savable(&self) -> Result<String, Error> {
-        let mut creature = self.object("creature")?.clone();
-        let version = creature.get("semanticVersion").and_then(JsonValue::as_str);
-        if !version.is_some_and(is_savable) {
-            creature.remove("semanticVersion");
-        }
-        Ok(JsonValue::Object(creature).to_string())
+/// The creature of `text`, with a semantic version that may be saved. Core gives the
+/// current one to a creature that has none.
+fn savable(text: &str) -> Result<(Creature, LoadReport), CreatureLoadError> {
+    let read = Creature::load(text, &LoadOptions::default())?;
+    let version = read.0.structure().semantic_version.as_deref();
+    if version.is_some_and(is_savable) {
+        return Ok(read);
     }
+    let mut creature = JsonValue::parse(text).expect("it was read just now");
+    if let JsonValue::Object(creature) = &mut creature {
+        creature.remove("semanticVersion");
+    }
+    Creature::load(&creature.to_string(), &LoadOptions::default())
 }
 
 /// Whether `version` is three whole numbers of which the first is 2 or more. Lower ones
