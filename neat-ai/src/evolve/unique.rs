@@ -11,7 +11,6 @@ use super::mutate::Mutator;
 use super::stock::Stock;
 use crate::Error;
 use crate::options::EvolveConfig;
-use crate::random::Numbers;
 
 /// After so many tries, a father may come from any species.
 const TRIES_AMONG_ITS_OWN: u64 = 12;
@@ -25,7 +24,6 @@ pub(super) struct Replacing<'a> {
     /// Every creature of the new population joins it.
     pub(super) stock: &'a mut Stock,
     pub(super) mutator: &'a mut Mutator,
-    pub(super) numbers: &'a Numbers,
     pub(super) new_uuid: &'a mut dyn FnMut() -> String,
     pub(super) notes: &'a Notes,
     pub(super) go_on: &'a dyn Fn() -> bool,
@@ -183,9 +181,7 @@ impl Replacing<'_> {
             let child = self.breeder.breed_one(
                 self.stock,
                 attempt >= TRIES_AMONG_ITS_OWN,
-                self.numbers,
                 self.new_uuid,
-                self.notes,
             );
             let child = child.unwrap_or_else(|cause| {
                 self.notes.warn(format!(
@@ -254,5 +250,95 @@ impl Replacing<'_> {
         known.unique.insert(member.uuid().to_owned());
         self.stock.add(&member);
         population[place] = member;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use neat_core::mutate::MutationOperator;
+
+    use super::super::member::tests::small;
+    use super::super::mutate::Operators;
+    use super::super::recorded::config;
+    use super::*;
+    use crate::colour::Colours;
+    use crate::random::Numbers;
+
+    /// What is left of these weights' creatures, by UUID, and what the run says of it.
+    fn unique(options: &str, weights: &[f64]) -> (Vec<Member>, Vec<Member>, String) {
+        let config = config(options);
+        let numbers = Numbers::new(Some(7));
+        let notes = Notes::new(false, Colours(false));
+        let breeder = Breeder::new(&config, &numbers, 1, &notes).unwrap();
+        let operators = Operators {
+            operators: vec![MutationOperator::ModifyWeight],
+            squashes: None,
+        };
+        let before: Vec<_> = weights.iter().map(|&one| Member::new(small(one))).collect();
+        let after = Replacing {
+            config: &config,
+            breeder: &breeder,
+            stock: &mut Stock::default(),
+            mutator: &mut Mutator::new(&operators, &config, &numbers),
+            new_uuid: &mut Numbers::uuids(Some(7)),
+            notes: &notes,
+            go_on: &|| true,
+        };
+        let after = after.keep_one_of_each(before.clone()).unwrap().unwrap();
+        let said = format!("{:?}", notes.read(std::time::Duration::ZERO));
+        (before, after, said)
+    }
+
+    fn uuids(members: &[Member]) -> Vec<&str> {
+        members.iter().map(Member::uuid).collect()
+    }
+
+    #[test]
+    fn a_duplicate_makes_way_for_another_creature() {
+        let options = r#"{"populationSize":4,"mutationRate":1}"#;
+        let (before, after, said) = unique(options, &[1.0, 2.0, 1.0, 3.0]);
+        assert_eq!(after.len(), 4);
+        assert_eq!(HashSet::<_>::from_iter(uuids(&after)).len(), 4);
+        for place in [0, 1, 3] {
+            assert_eq!(after[place].id(), before[place].id());
+        }
+        assert_eq!(said, "[]");
+    }
+
+    #[test]
+    fn a_duplicate_goes_when_there_are_too_many() {
+        let options = r#"{"populationSize":3,"mutationRate":1}"#;
+        let (before, after, said) = unique(options, &[1.0, 1.0, 2.0, 3.0]);
+        assert_eq!(uuids(&after), uuids(&before[1..]));
+        assert!(said.contains("DeDuplication of 1 creatures to 3 in"), "{said}");
+    }
+
+    #[test]
+    fn a_duplicate_stays_when_nothing_else_is_found() {
+        let options = r#"{"populationSize":2,"mutationRate":0.0011}"#;
+        let (before, after, said) = unique(options, &[1.0, 1.0]);
+        assert_eq!(uuids(&after), uuids(&before));
+        assert!(said.contains("force-accepting non-unique creature after 16"), "{said}");
+    }
+
+    #[test]
+    fn what_an_earlier_run_scored_is_tried_only_among_the_best() {
+        let folder = tempfile::tempdir().unwrap();
+        let weights = [1.0, 2.0, 3.0, 4.0];
+        for &weight in &weights {
+            let path = score_file(folder.path(), Member::new(small(weight)).uuid());
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, "1").unwrap();
+        }
+        let options = format!(
+            r#"{{"populationSize":4,"elitism":1,"mutationRate":1,"experimentStore":{:?}}}"#,
+            folder.path()
+        );
+        let (before, after, _) = unique(&options, &weights);
+        assert_eq!(uuids(&after[..2]), uuids(&before[..2]));
+        assert_eq!(after.len(), 4);
+        for new in &after[2..] {
+            assert!(!uuids(&before).contains(&new.uuid()));
+        }
     }
 }

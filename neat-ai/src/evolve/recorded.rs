@@ -7,6 +7,7 @@ use neat_core::Creature;
 use neat_core::js_json::JsonValue;
 
 use super::member::Member;
+use crate::options::{self, EvolveConfig, Value};
 
 /// A recorded run of one generation.
 pub(super) struct Recorded {
@@ -43,6 +44,17 @@ impl Recorded {
             })
             .collect()
     }
+}
+
+/// The settings that a run has with these options, given as JSON.
+pub(super) fn config(options: &str) -> EvolveConfig {
+    let options = Value::from_json(&JsonValue::parse(options).unwrap());
+    let host = options::Host {
+        cores: 4,
+        env: options::Environment::default(),
+        debug: false,
+    };
+    options::resolve(&options, &host, &mut || 0.5).unwrap().config
 }
 
 pub(super) fn get<'a>(from: &'a JsonValue, name: &str) -> &'a JsonValue {
