@@ -14,8 +14,6 @@
  * @module RacingConfig
  */
 
-import { ConfigurationError } from "@errors/ConfigurationError.ts";
-
 /** Caller-supplied racing options; every field is optional. */
 export interface RacingConfig {
   /**
@@ -59,71 +57,4 @@ export interface RequiredRacingConfig {
   minCorpusFraction: number;
   confidence: number;
   errorRange: number;
-}
-
-/** Conservative defaults: racing off, one fifth of the corpus, `δ = 0.01`. */
-export const DEFAULT_RACING_CONFIG: RequiredRacingConfig = {
-  enabled: false,
-  minCorpusFraction: 0.2,
-  confidence: 0.01,
-  errorRange: 1,
-};
-
-function assertRange(
-  name: string,
-  value: number,
-  min: number,
-  max: number,
-  minInclusive: boolean,
-  maxInclusive: boolean,
-): void {
-  const lowOk = minInclusive ? value >= min : value > min;
-  const highOk = maxInclusive ? value <= max : value < max;
-  if (!Number.isFinite(value) || !lowOk || !highOk) {
-    const low = minInclusive ? `[${min}` : `(${min}`;
-    const high = maxInclusive ? `${max}]` : `${max})`;
-    // Typed, like every sibling resolver — a consumer catching
-    // `ConfigurationError` must not miss a `racing.*` fault.
-    throw new ConfigurationError(
-      `racing.${name} must be in ${low}, ${high}, got ${value}`,
-      "OUT_OF_RANGE",
-    );
-  }
-}
-
-/**
- * Layer caller overrides over {@link DEFAULT_RACING_CONFIG}.
- *
- * Out-of-range values are **rejected**, never clamped: a typo that silently
- * became "abandon on the first chunk" would look exactly like a working race.
- */
-export function resolveRacingConfig(
-  overrides?: RacingConfig,
-): RequiredRacingConfig {
-  if (overrides === undefined) return { ...DEFAULT_RACING_CONFIG };
-  const resolved: RequiredRacingConfig = {
-    enabled: overrides.enabled ?? DEFAULT_RACING_CONFIG.enabled,
-    minCorpusFraction: overrides.minCorpusFraction ??
-      DEFAULT_RACING_CONFIG.minCorpusFraction,
-    confidence: overrides.confidence ?? DEFAULT_RACING_CONFIG.confidence,
-    errorRange: overrides.errorRange ?? DEFAULT_RACING_CONFIG.errorRange,
-  };
-  assertRange(
-    "minCorpusFraction",
-    resolved.minCorpusFraction,
-    0,
-    1,
-    false,
-    true,
-  );
-  assertRange("confidence", resolved.confidence, 0, 1, false, false);
-  assertRange(
-    "errorRange",
-    resolved.errorRange,
-    0,
-    Number.MAX_VALUE,
-    false,
-    true,
-  );
-  return resolved;
 }

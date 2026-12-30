@@ -22,7 +22,7 @@ import {
 } from "@architecture/ErrorGuidedStructuralEvolution/NeuronAnalysis.ts";
 import { DiscoveryLibraryLifetime } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryLibraryLifetime.ts";
 import { DISCOVERY_GPU_ENV } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryGpuPolicy.ts";
-import { DEFAULT_MEMORY_CONFIG } from "@config/MemoryConfig.ts";
+import { usualConfig } from "@config/NeatConfig.ts";
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { getLogger, setLogger, SILENT_LOGGER } from "@utils/Logger.ts";
 import { initWasmForTests } from "../_initWasm.ts";
@@ -222,7 +222,7 @@ Deno.test("an analysis that memory pressure cancelled gives no candidates (Issue
         undefined,
       );
     },
-    { memoryConfig: { ...DEFAULT_MEMORY_CONFIG, nativeBudgetBytes: 1 } },
+    { memoryConfig: { ...usualConfig().memory, nativeBudgetBytes: 1 } },
   );
   assertEquals(warnings.length, 1, warnings.join("\n"));
   assertStringIncludes(warnings[0], "cancelled by memory pressure");

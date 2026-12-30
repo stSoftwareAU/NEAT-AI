@@ -51,13 +51,3 @@ export interface DiscoveryCacheConfig {
  * Required version of DiscoveryCacheConfig with all fields populated.
  */
 export type RequiredDiscoveryCacheConfig = Required<DiscoveryCacheConfig>;
-
-/**
- * Default values for discovery cache configuration.
- */
-export const DEFAULT_DISCOVERY_CACHE_CONFIG: RequiredDiscoveryCacheConfig = {
-  successMaxEntries: 10_000,
-  failureMaxEntries: 50_000,
-  ttlDays: 30,
-  obsoleteTTLDays: 7,
-};

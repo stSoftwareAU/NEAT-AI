@@ -71,11 +71,11 @@ flowchart LR
     Rust -.->|structural candidates| Pop
 ```
 
-The Rust path is optional: if NEAT-AI's Rust library, which has
-[NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) in it, is
-not installed, discovery is skipped and evolution still runs end-to-end in WASM.
-See [docs/DISCOVERY_ARCHITECTURE.md](./docs/DISCOVERY_ARCHITECTURE.md) for the
-full pipeline.
+Discovery is optional.
+[NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) is built
+into NEAT-AI's own Rust library, `libneat_ai`, which evolution needs in any
+case. See [docs/DISCOVERY_ARCHITECTURE.md](./docs/DISCOVERY_ARCHITECTURE.md) for
+the full pipeline.
 
 ## ✨ Feature Highlights
 
@@ -273,12 +273,11 @@ if (result.improvement) {
 }
 ```
 
-`discoveryDir()` needs NEAT-AI's Rust library, `libneat_ai`, which
-`./scripts/runlib.sh` in this repository installs.
+Evolution, `scoreDir()` and discovery need NEAT-AI's own Rust library,
+`libneat_ai`, which `./scripts/runlib.sh` in this repository installs.
 [NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) is built
-into it. Without the library the discovery phase is skipped — `activate()`,
-training, and evolution still run end-to-end in WASM. See
-[docs/troubleshooting/DISCOVERY.md](./docs/troubleshooting/DISCOVERY.md).
+into it. `activate()` runs in WASM and does not need it. See
+[docs/troubleshooting/DISCOVERY.md](./docs/troubleshooting/DISCOVERY.md#-installing-libneat_ai).
 
 > [!TIP]
 > For distributed, multi-machine workflows that accumulate small improvements

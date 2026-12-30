@@ -14,7 +14,6 @@ import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import { makeDataDir } from "@architecture/DataSet.ts";
 import { calculate as calculateScore } from "@architecture/Score.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
-import { EVOLUTION_ONLY_TRAIN_PER_GEN } from "@config/TrainPerGen.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { Costs } from "@costs";
 import {
@@ -920,7 +919,7 @@ export async function evolveRL<S, A>(
     // no-op without a dataset) unless the caller sets `trainPerGen` explicitly.
     const config = createNeatConfig(
       options.trainPerGen === undefined
-        ? { ...options, trainPerGen: EVOLUTION_ONLY_TRAIN_PER_GEN }
+        ? { ...options, trainPerGen: 1 }
         : options,
     );
     refuseOutputWeights(config.outputWeights, "evolveRL");
