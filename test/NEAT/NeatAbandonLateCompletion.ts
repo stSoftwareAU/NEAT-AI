@@ -58,7 +58,7 @@ function fakeTrainingResult(uuid: string): ResponseData {
   };
 }
 
-Deno.test("recordDiscoveryComplete: records a completion for a live task", async () => {
+Deno.test("recordDiscoveryComplete: records a completion for a live task", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
   try {
@@ -87,7 +87,7 @@ Deno.test("recordDiscoveryComplete: records a completion for a live task", async
   }
 });
 
-Deno.test("recordDiscoveryComplete: discards late completion after hard-deadline abandon", async () => {
+Deno.test("recordDiscoveryComplete: discards late completion after hard-deadline abandon", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
   try {
@@ -125,7 +125,7 @@ Deno.test("recordDiscoveryComplete: discards late completion after hard-deadline
   }
 });
 
-Deno.test("recordDiscoveryComplete: discards when the task is no longer tracked", async () => {
+Deno.test("recordDiscoveryComplete: discards when the task is no longer tracked", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
   try {
@@ -149,7 +149,7 @@ Deno.test("recordDiscoveryComplete: discards when the task is no longer tracked"
   }
 });
 
-Deno.test("recordTrainingComplete: records a completion for a live task", async () => {
+Deno.test("recordTrainingComplete: records a completion for a live task", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
   try {
@@ -180,7 +180,7 @@ Deno.test("recordTrainingComplete: records a completion for a live task", async 
   }
 });
 
-Deno.test("recordTrainingComplete: discards late completion after hard-deadline abandon", async () => {
+Deno.test("recordTrainingComplete: discards late completion after hard-deadline abandon", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
   try {
@@ -217,7 +217,7 @@ Deno.test("recordTrainingComplete: discards late completion after hard-deadline 
   }
 });
 
-Deno.test("abandonInFlightPastHardDeadline: bumps the abandon token so prior tasks are invalidated", async () => {
+Deno.test("abandonInFlightPastHardDeadline: bumps the abandon token so prior tasks are invalidated", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
   try {
@@ -248,7 +248,7 @@ Deno.test("abandonInFlightPastHardDeadline: bumps the abandon token so prior tas
   }
 });
 
-Deno.test("abandon before the cap does not invalidate scheduled tasks", async () => {
+Deno.test("abandon before the cap does not invalidate scheduled tasks", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
   try {

@@ -13,16 +13,13 @@ import { Selection } from "@methods/Selection.ts";
 import { Mutation } from "@neat/Mutation.ts";
 import { createConsoleLogger, getLogger, setLogger } from "@utils/Logger.ts";
 import { callNeatAi } from "@utils/NeatAiLibrary.ts";
+import type { EnvReader } from "@utils/EnvReader.ts";
 import {
   createSeededRng,
   createUnseededRng,
   type RandomNumberGenerator,
   setRandomNumberGenerator,
 } from "@utils/RandomNumberGenerator.ts";
-import {
-  DISCOVERY_HEAP_SIZE_ENV,
-  type EnvReader,
-} from "@workers/WorkerHeapBudget.ts";
 import { rustScorerVariables } from "../score/RustScorerBridge.ts";
 
 /** Every setting of a run, checked. Nothing may change it afterwards. */
@@ -45,7 +42,7 @@ interface Resolved {
 
 /** The variables with which a machine tells discovery how much memory it has. */
 const MEMORY_VARIABLES = [
-  DISCOVERY_HEAP_SIZE_ENV,
+  "DISCOVERY_HEAP_SIZE_MB",
   "DISCOVERY_WORKER_ENVELOPE_MB",
   "DISCOVERY_PER_WORKER_HEAP_CAP_MB",
   "DISCOVERY_ANALYSIS_MEMORY_BUDGET_MB",

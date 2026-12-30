@@ -35,7 +35,7 @@ function createTestDataDir(input: number, output: number): string {
 
 Deno.test(
   "scheduleTraining skips creatures with consecutive regressions (Issue #2382)",
-  async () => {
+  () => {
     const dataDir = createTestDataDir(2, 1);
     const workers = [new TestWorker(dataDir, "MSE")];
     try {
@@ -86,7 +86,7 @@ Deno.test(
 
 Deno.test(
   "scheduleTraining default threshold allows first attempt through (Issue #2382)",
-  async () => {
+  () => {
     const dataDir = createTestDataDir(2, 1);
     const workers = [new TestWorker(dataDir, "MSE")];
     try {
@@ -114,7 +114,7 @@ Deno.test(
 
 Deno.test(
   "scheduleTraining with threshold 0 never skips (Issue #2382)",
-  async () => {
+  () => {
     const dataDir = createTestDataDir(2, 1);
     const workers = [new TestWorker(dataDir, "MSE")];
     try {

@@ -1,7 +1,4 @@
-/**
- * A training task in a real worker: `WorkerHandler`, `deno/worker.ts`,
- * `WorkerProcessor` and the Rust trainer.
- */
+/** A training on the evolution's threads, from the lane that gives it to the trainer. */
 import {
   assert,
   assertEquals,
@@ -12,27 +9,26 @@ import {
 } from "@std/assert";
 import { join } from "@std/path";
 import { Creature } from "@creature";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import { WorkerTaskCancelledError } from "@workers/WorkerTaskCancelledError.ts";
 import { Neat } from "@neat/Neat.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
 import { distantCreature, distantData, ENDLESS } from "../_endlessTraining.ts";
 import { initWasmForTests } from "../_initWasm.ts";
+import { TestWorker } from "../_worker.ts";
 
 /** 2100-01-01T00:00:00Z: a deadline that no run here reaches. */
 const FAR = 4_102_444_800_000;
 
 interface Told {
   logger: Logger;
-  /** The `[training-…]` lines that reached this thread, less the task's ID. */
+  /** The `[training-…]` lines, less the task's ID. */
   lines: string[];
   /** Resolves once a line holds `text`. */
   hears(text: string): Promise<void>;
 }
 
 async function withWorker(
-  direct: boolean,
-  body: (worker: WorkerHandler, dir: string, told: Told) => Promise<void>,
+  body: (worker: TestWorker, dir: string, told: Told) => Promise<void>,
 ): Promise<void> {
   await initWasmForTests();
   const dir = distantData();
@@ -49,9 +45,8 @@ async function withWorker(
     },
   };
   setLogger(logger);
-  const worker = new WorkerHandler(dir, "MSE", direct);
+  const worker = new TestWorker(dir, "MSE");
   try {
-    await worker.waitUntilReady();
     await body(worker, dir, {
       logger,
       lines,
@@ -68,8 +63,8 @@ async function withWorker(
   }
 }
 
-Deno.test("a worker trains a creature, and its lines reach the parent's logger (Issue #4146)", () =>
-  withWorker(false, async (worker, _dir, { lines }) => {
+Deno.test("a worker trains a creature, and says so (Issue #4146)", () =>
+  withWorker(async (worker, _dir, { lines }) => {
     const response = await worker.train(distantCreature(), {
       ...ENDLESS,
       iterations: 5,
@@ -94,7 +89,7 @@ Deno.test("a worker trains a creature, and its lines reach the parent's logger (
   }));
 
 Deno.test("a worker answers a failed run with its reason", () =>
-  withWorker(false, async (worker, dir) => {
+  withWorker(async (worker, dir) => {
     // Half a record.
     await Deno.writeFile(join(dir, "cut.bin"), new Uint8Array(4));
     const response = await worker.train(distantCreature(), {
@@ -107,35 +102,8 @@ Deno.test("a worker answers a failed run with its reason", () =>
     assertEquals(response.train, undefined);
   }));
 
-Deno.test("a worker runs two training tasks one after the other (Issue #4126)", () =>
-  withWorker(false, async (worker, _dir, { lines }) => {
-    const now = Date.now();
-    const responses = await Promise.all(
-      // Both would still be running at 1,500 ms if they ran side by side.
-      [now + 1500, now + 2500].map((hardDeadlineTS) =>
-        worker.train(distantCreature(), { ...ENDLESS, hardDeadlineTS })
-      ),
-    );
-
-    for (const { error, train } of responses) {
-      assertEquals(error, undefined);
-      assertEquals(train?.timedOut, true);
-    }
-    assertEquals(
-      lines.map((line) => line.match(/backend=ffi|phase=\S+/)?.[0]),
-      [
-        "backend=ffi",
-        "phase=native-returned",
-        "phase=finalised",
-        "backend=ffi",
-        "phase=native-returned",
-        "phase=finalised",
-      ],
-    );
-  }));
-
-Deno.test("a direct worker's overdue run is reported as running", () =>
-  withWorker(true, async (worker, _dir, { logger, hears }) => {
+Deno.test("an overdue run is reported as running", () =>
+  withWorker(async (worker, _dir, { logger, lines, hears }) => {
     const neat = new Neat(1, 1, { logger }, [worker]);
     const hardDeadlineTS = Date.now() + 1500;
     const { response, taskID } = worker.trainTracked(
@@ -147,6 +115,10 @@ Deno.test("a direct worker's overdue run is reported as running", () =>
     neat.trainingDeadlines.set("overdue", hardDeadlineTS);
     const refused = assertRejects(() => response, WorkerTaskCancelledError);
     await hears("[training-backend]");
+    while (worker.trainingTimeoutReason(taskID, "it runs") !== "it runs") {
+      // deno-lint-ignore no-await-in-loop
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
 
     // The run goes on, since its own deadline is still to come.
     assertEquals(neat.abandonStuckTrainingTasks(hardDeadlineTS + 1, 0), [
@@ -159,5 +131,5 @@ Deno.test("a direct worker's overdue run is reported as running", () =>
     );
     assertEquals(reason.includes("no confirmed execution state"), false);
     assertEquals(worker.isHealthy(), false);
-    await hears("phase=finalised");
+    assertEquals(lines.filter((line) => line.includes("phase=")), []);
   }));

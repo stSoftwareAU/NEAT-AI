@@ -264,7 +264,7 @@ Deno.test("awaitInFlightTasks: zero hardDeadlineTS disables the cap", async () =
   }
 });
 
-Deno.test("finishUp: logs waiting message with task counts", async () => {
+Deno.test("finishUp: logs waiting message with task counts", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 

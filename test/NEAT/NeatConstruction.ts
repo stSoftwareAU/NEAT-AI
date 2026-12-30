@@ -45,7 +45,7 @@ function createTestWorkers(
   return workers;
 }
 
-Deno.test("NeatConstruction: creates instance with correct input/output", async () => {
+Deno.test("NeatConstruction: creates instance with correct input/output", () => {
   const dataDir = createTestDataDir(3, 2);
   const workers = createTestWorkers(dataDir);
 
@@ -65,7 +65,7 @@ Deno.test("NeatConstruction: creates instance with correct input/output", async 
   }
 });
 
-Deno.test("NeatConstruction: initialises population from creatures option", async () => {
+Deno.test("NeatConstruction: initialises population from creatures option", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -92,7 +92,7 @@ Deno.test("NeatConstruction: initialises population from creatures option", asyn
   }
 });
 
-Deno.test("NeatConstruction: initialises with empty population when no creatures provided", async () => {
+Deno.test("NeatConstruction: initialises with empty population when no creatures provided", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -109,7 +109,7 @@ Deno.test("NeatConstruction: initialises with empty population when no creatures
   }
 });
 
-Deno.test("NeatConstruction: config is frozen and correctly created", async () => {
+Deno.test("NeatConstruction: config is frozen and correctly created", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -131,7 +131,7 @@ Deno.test("NeatConstruction: config is frozen and correctly created", async () =
   }
 });
 
-Deno.test("NeatConstruction: plateau detector is initialised", async () => {
+Deno.test("NeatConstruction: plateau detector is initialised", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -156,7 +156,7 @@ Deno.test("NeatConstruction: plateau detector is initialised", async () => {
   }
 });
 
-Deno.test("NeatConstruction: no fine-tune outcome is recorded yet", async () => {
+Deno.test("NeatConstruction: no fine-tune outcome is recorded yet", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -173,7 +173,7 @@ Deno.test("NeatConstruction: no fine-tune outcome is recorded yet", async () => 
   }
 });
 
-Deno.test("NeatConstruction: discovery replay queue is initialised", async () => {
+Deno.test("NeatConstruction: discovery replay queue is initialised", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -193,7 +193,7 @@ Deno.test("NeatConstruction: discovery replay queue is initialised", async () =>
   }
 });
 
-Deno.test("NeatConstruction: worker pool is initialised", async () => {
+Deno.test("NeatConstruction: worker pool is initialised", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir, 2);
 
@@ -256,7 +256,7 @@ Deno.test(
   },
 );
 
-Deno.test("NeatConstruction: timeout is set when timeoutMinutes provided", async () => {
+Deno.test("NeatConstruction: timeout is set when timeoutMinutes provided", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -289,7 +289,7 @@ Deno.test("NeatConstruction: timeout is set when timeoutMinutes provided", async
   }
 });
 
-Deno.test("NeatConstruction: timeout is zero when not provided", async () => {
+Deno.test("NeatConstruction: timeout is zero when not provided", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -316,7 +316,7 @@ Deno.test("NeatConstruction: timeout is zero when not provided", async () => {
   }
 });
 
-Deno.test("NeatConstruction: CRISPRs are empty by default", async () => {
+Deno.test("NeatConstruction: CRISPRs are empty by default", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -337,7 +337,7 @@ Deno.test("NeatConstruction: CRISPRs are empty by default", async () => {
   }
 });
 
-Deno.test("NeatConstruction: setDataDir sets the data directory", async () => {
+Deno.test("NeatConstruction: setDataDir sets the data directory", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 

@@ -23,7 +23,6 @@ import type { RequiredRustScorerConfig } from "@config/RustScorerConfig.ts";
 import { ConfigurationError } from "@errors/ConfigurationError.ts";
 import { ScorerStrictError } from "@errors/ScorerStrictError.ts";
 import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
-import { WorkerProcessor } from "@multithreading/workers/WorkerProcessor.ts";
 import {
   __resetRustScorerBridgeForTests,
   __setRustScorerConfigForTests,
@@ -456,33 +455,5 @@ Deno.test("Fitness forwards its output weights to the batch scorer", async () =>
     assertEquals(scoringCalls.length, 1);
     assertEquals(flagValue(scoringCalls[0], "--output-weights"), "3,1,0.5");
     assert(creature.score !== undefined);
-  });
-});
-
-// --- worker scoring ---------------------------------------------------------
-
-Deno.test("WorkerProcessor scores with the output weights it was initialised with", async () => {
-  await withDataDir(3, async (dataDir) => {
-    const { scoringCalls } = scorerDouble(HELP_WITH_OUTPUT_WEIGHTS);
-    const processor = new WorkerProcessor();
-    await processor.process({
-      taskID: 1,
-      initialize: {
-        dataSetDir: dataDir,
-        costName: "MSE",
-        rustScorer: scorerConfig(),
-        outputWeights: WEIGHTS,
-      },
-    });
-    const response = await processor.process({
-      taskID: 2,
-      evaluate: {
-        creature: new Creature(2, 3, { layers: [{ count: 2 }] }).exportJSON(),
-        feedbackLoop: false,
-      },
-    });
-    assertEquals(response.evaluate?.error, 0.25);
-    assertEquals(scoringCalls.length, 1);
-    assertEquals(flagValue(scoringCalls[0], "--output-weights"), "3,1,0.5");
   });
 });

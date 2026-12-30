@@ -1,8 +1,8 @@
 import { assert, assertEquals } from "@std/assert";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { Neat } from "@neat/Neat.ts";
-import {
-  type ResponseData,
+import type {
+  ResponseData,
   WorkerHandler,
 } from "@multithreading/workers/WorkerHandler.ts";
 import {
@@ -45,7 +45,7 @@ function createTestWorkers(dataDir: string): WorkerHandler[] {
   return [new TestWorker(dataDir, "MSE")];
 }
 
-Deno.test("finishUp: returns true when no in-progress work and no delays", async () => {
+Deno.test("finishUp: returns true when no in-progress work and no delays", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -66,7 +66,7 @@ Deno.test("finishUp: returns true when no in-progress work and no delays", async
   }
 });
 
-Deno.test("finishUp: returns true on multiple calls with no in-progress work", async () => {
+Deno.test("finishUp: returns true on multiple calls with no in-progress work", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -94,7 +94,7 @@ Deno.test("finishUp: returns true on multiple calls with no in-progress work", a
 // Issue #1749: Discovery and Training In-Progress
 // ============================================================================
 
-Deno.test("finishUp: returns false when training is in progress", async () => {
+Deno.test("finishUp: returns false when training is in progress", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -117,7 +117,7 @@ Deno.test("finishUp: returns false when training is in progress", async () => {
   }
 });
 
-Deno.test("finishUp: returns false when discovery is in progress", async () => {
+Deno.test("finishUp: returns false when discovery is in progress", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -139,7 +139,7 @@ Deno.test("finishUp: returns false when discovery is in progress", async () => {
   }
 });
 
-Deno.test("finishUp: discovery timeout clears stuck discoveries", async () => {
+Deno.test("finishUp: discovery timeout clears stuck discoveries", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -178,7 +178,7 @@ Deno.test("finishUp: discovery timeout clears stuck discoveries", async () => {
 // wait so the run can finalize and check in the best-so-far creature.
 // ============================================================================
 
-Deno.test("finishUp: training timeout clears stuck trainings", async () => {
+Deno.test("finishUp: training timeout clears stuck trainings", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -211,7 +211,7 @@ Deno.test("finishUp: training timeout clears stuck trainings", async () => {
   }
 });
 
-Deno.test("finishUp: clears stuck trainings promptly when wall-clock deadline has passed", async () => {
+Deno.test("finishUp: clears stuck trainings promptly when wall-clock deadline has passed", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -249,7 +249,7 @@ Deno.test("finishUp: clears stuck trainings promptly when wall-clock deadline ha
 // Issue #3166: cooperative-return grace before force-abandon
 // ============================================================================
 
-Deno.test("finishUp: grants a grace cycle so a cooperatively-returning training task is not force-abandoned", async () => {
+Deno.test("finishUp: grants a grace cycle so a cooperatively-returning training task is not force-abandoned", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -307,7 +307,7 @@ Deno.test("finishUp: grants a grace cycle so a cooperatively-returning training 
 /** A fixed epoch in the past, so the real clock is always later (Issue #4207). */
 const PAST_EPOCH_MS = 1_700_000_000_000;
 
-Deno.test("finishUp: still force-abandons a genuinely stuck training task within a bounded window", async () => {
+Deno.test("finishUp: still force-abandons a genuinely stuck training task within a bounded window", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -368,7 +368,7 @@ function makeFakeHandle(cancels: string[]) {
   } as any;
 }
 
-Deno.test("finishUp: (Issue #4207) waits for a task still inside its own deadline + grace", async () => {
+Deno.test("finishUp: (Issue #4207) waits for a task still inside its own deadline + grace", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -417,7 +417,7 @@ Deno.test("finishUp: (Issue #4207) waits for a task still inside its own deadlin
   }
 });
 
-Deno.test("finishUp: (Issue #4207) a task that never settles is abandoned once past its deadline + grace", async () => {
+Deno.test("finishUp: (Issue #4207) a task that never settles is abandoned once past its deadline + grace", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -452,7 +452,7 @@ Deno.test("finishUp: (Issue #4207) a task that never settles is abandoned once p
   }
 });
 
-Deno.test("finishUp: (Issue #4207) the hard deadline bounds the wait for a task inside its own window", async () => {
+Deno.test("finishUp: (Issue #4207) the hard deadline bounds the wait for a task inside its own window", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -498,7 +498,7 @@ Deno.test("finishUp: (Issue #4207) the hard deadline bounds the wait for a task 
   }
 });
 
-Deno.test("finishUp: (Issue #4207) a never-settling task with no per-task deadline (0) is still abandoned by the generation count", async () => {
+Deno.test("finishUp: (Issue #4207) a never-settling task with no per-task deadline (0) is still abandoned by the generation count", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -692,7 +692,7 @@ Deno.test("finishUp: (Issue #4207) on an over-run stop, a task settling at deadl
   await settlesAfterItsDeadlineAndCompletes(true);
 });
 
-Deno.test("finishUp: eventually finalizes despite a never-settling training task", async () => {
+Deno.test("finishUp: eventually finalizes despite a never-settling training task", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -727,7 +727,7 @@ Deno.test("finishUp: eventually finalizes despite a never-settling training task
   }
 });
 
-Deno.test("finishUp: returns false when additionalGenerationCount > 0", async () => {
+Deno.test("finishUp: returns false when additionalGenerationCount > 0", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -752,7 +752,7 @@ Deno.test("finishUp: returns false when additionalGenerationCount > 0", async ()
 // Issue #2432: Wall-clock takes precedence over generation-count fallback
 // ============================================================================
 
-Deno.test("finishUp: clears stuck discoveries promptly when wall-clock deadline has passed", async () => {
+Deno.test("finishUp: clears stuck discoveries promptly when wall-clock deadline has passed", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -788,7 +788,7 @@ Deno.test("finishUp: clears stuck discoveries promptly when wall-clock deadline 
   }
 });
 
-Deno.test("finishUp: sets cleanup delay when work was in progress", async () => {
+Deno.test("finishUp: sets cleanup delay when work was in progress", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -824,7 +824,7 @@ Deno.test("finishUp: sets cleanup delay when work was in progress", async () => 
  * not decrement, that branch never cleared and the caller spun, flooding the
  * log with `Waiting for additional generation`.
  */
-Deno.test("finishUp: the additional-generation wait clears without another evolve() call", async () => {
+Deno.test("finishUp: the additional-generation wait clears without another evolve() call", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -908,7 +908,7 @@ function settledDiscovery(taskID: number, ID: string): ResponseData {
   } as never;
 }
 
-Deno.test("finishUp: waits while a settled training result is unmerged, then finishes (Issue #4099)", async () => {
+Deno.test("finishUp: waits while a settled training result is unmerged, then finishes (Issue #4099)", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -938,7 +938,7 @@ Deno.test("finishUp: waits while a settled training result is unmerged, then fin
   }
 });
 
-Deno.test("finishUp: waits while a settled discovery result is unmerged, then finishes (Issue #4099)", async () => {
+Deno.test("finishUp: waits while a settled discovery result is unmerged, then finishes (Issue #4099)", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -966,7 +966,7 @@ Deno.test("finishUp: waits while a settled discovery result is unmerged, then fi
   }
 });
 
-Deno.test("finishUp: an over-run stop does not wait on results it will never merge (Issue #4099)", async () => {
+Deno.test("finishUp: an over-run stop does not wait on results it will never merge (Issue #4099)", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -991,7 +991,7 @@ Deno.test("finishUp: an over-run stop does not wait on results it will never mer
   }
 });
 
-Deno.test("discardUnprocessedResults: returns the count, empties both queues and names each task (Issue #4099)", async () => {
+Deno.test("discardUnprocessedResults: returns the count, empties both queues and names each task (Issue #4099)", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
   let log: ReturnType<typeof captureLog> | undefined;
@@ -1036,7 +1036,7 @@ Deno.test("discardUnprocessedResults: returns the count, empties both queues and
   }
 });
 
-Deno.test("discardUnprocessedResults: with nothing unmerged it returns 0 and logs nothing (Issue #4099)", async () => {
+Deno.test("discardUnprocessedResults: with nothing unmerged it returns 0 and logs nothing (Issue #4099)", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
   let log: ReturnType<typeof captureLog> | undefined;
@@ -1072,7 +1072,7 @@ function failedTrainingStub(taskID: number, ID: string): ResponseData {
   } as never;
 }
 
-Deno.test("discardUnprocessedResults: skips a failed-task stub but still logs and counts a finite result (Issue #4099)", async () => {
+Deno.test("discardUnprocessedResults: skips a failed-task stub but still logs and counts a finite result (Issue #4099)", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
   let log: ReturnType<typeof captureLog> | undefined;
@@ -1122,7 +1122,7 @@ Deno.test("discardUnprocessedResults: skips a failed-task stub but still logs an
   }
 });
 
-Deno.test("discardUnprocessedResults: a result with no task payload is still logged as unknown and counted (Issue #4099)", async () => {
+Deno.test("discardUnprocessedResults: a result with no task payload is still logged as unknown and counted (Issue #4099)", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
   let log: ReturnType<typeof captureLog> | undefined;
@@ -1158,7 +1158,7 @@ Deno.test("discardUnprocessedResults: a result with no task payload is still log
   }
 });
 
-Deno.test("finishUp: an over-run stop with only one kind of unmerged result still finishes (Issue #4099)", async () => {
+Deno.test("finishUp: an over-run stop with only one kind of unmerged result still finishes (Issue #4099)", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -1178,7 +1178,7 @@ Deno.test("finishUp: an over-run stop with only one kind of unmerged result stil
   }
 });
 
-Deno.test("abandonInFlightAtTeardown: names each in-flight task, clears the maps and discards a later settle (Issue #4099)", async () => {
+Deno.test("abandonInFlightAtTeardown: names each in-flight task, clears the maps and discards a later settle (Issue #4099)", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
   let log: ReturnType<typeof captureLog> | undefined;
@@ -1238,7 +1238,7 @@ Deno.test("abandonInFlightAtTeardown: names each in-flight task, clears the maps
   }
 });
 
-Deno.test("abandonInFlightAtTeardown: with nothing in flight it returns 0, logs nothing and leaves the epoch alone (Issue #4099)", async () => {
+Deno.test("abandonInFlightAtTeardown: with nothing in flight it returns 0, logs nothing and leaves the epoch alone (Issue #4099)", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
   let log: ReturnType<typeof captureLog> | undefined;

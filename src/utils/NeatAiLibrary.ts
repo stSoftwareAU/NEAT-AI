@@ -22,7 +22,6 @@ import {
   ConfigurationError,
   type ConfigurationErrorReason,
 } from "@errors/ConfigurationError.ts";
-import { enterDiscoveryNativeCall } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
@@ -270,26 +269,13 @@ export async function callNeatAiAboutAsync<Answer>(
   return apart(await sendBy(call, [{ call, ...fields }, base]));
 }
 
-/**
- * The same as {@link send}, on another thread: this one goes on in the meantime.
- *
- * A worker whose end has begun is refused, because its memory would go while
- * the library still reads and writes it.
- */
+/** The same as {@link send}, on another thread: this one goes on in the meantime. */
 export async function sendAsync(
   call: string,
   lines: unknown[],
 ): Promise<Generator<unknown>> {
   const native = neatAi();
-  // Before the check, so that a teardown which begins in the meantime is seen.
   const request = encode(lines);
-  const release = enterDiscoveryNativeCall();
-  if (release === undefined) {
-    throw new DiscoveryError(
-      `${call} refused: worker teardown has begun`,
-      "FFI_CRASH",
-    );
-  }
   const buffer = new Uint8Array(BUFFER_BYTES);
   try {
     const status = await native.neat_ai_call_async(
@@ -301,7 +287,6 @@ export async function sendAsync(
   } finally {
     // The other thread has only the address, which does not keep it in memory.
     void request.byteLength;
-    release();
   }
 }
 

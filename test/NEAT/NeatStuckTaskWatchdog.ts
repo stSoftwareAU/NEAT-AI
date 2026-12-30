@@ -34,7 +34,7 @@ function createTestWorkers(dataDir: string): WorkerHandler[] {
   return [new TestWorker(dataDir, "MSE")];
 }
 
-Deno.test("abandonStuckTrainingTasks: abandons only the task past its own deadline", async () => {
+Deno.test("abandonStuckTrainingTasks: abandons only the task past its own deadline", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -64,7 +64,7 @@ Deno.test("abandonStuckTrainingTasks: abandons only the task past its own deadli
   }
 });
 
-Deno.test("abandonStuckTrainingTasks: respects the grace window", async () => {
+Deno.test("abandonStuckTrainingTasks: respects the grace window", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -86,7 +86,7 @@ Deno.test("abandonStuckTrainingTasks: respects the grace window", async () => {
   }
 });
 
-Deno.test("abandonStuckTrainingTasks: a zero deadline is never abandoned", async () => {
+Deno.test("abandonStuckTrainingTasks: a zero deadline is never abandoned", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 

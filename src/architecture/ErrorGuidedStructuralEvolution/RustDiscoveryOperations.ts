@@ -6,9 +6,6 @@ import type {
   RustReadResult,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryTypes.ts";
 import {
-  enterDiscoveryNativeCall,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
-import {
   discoveryLibraryLifetime,
   getRustLibSymbols,
   isRustLibraryAvailable,
@@ -16,7 +13,7 @@ import {
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 
 /**
- * Own a data-call's input, native admission and library through decoding/freeing.
+ * Own a data-call's input and library through decoding/freeing.
  * Native work may outlive a close request; its pointer must stay valid until the
  * result has been consumed, even when decoding throws.
  */
@@ -26,31 +23,20 @@ async function callDiscoveryData<T>(
 ): Promise<T> {
   try {
     return await discoveryLibraryLifetime.run(async () => {
-      const release = enterDiscoveryNativeCall();
-      if (release === undefined) {
+      const symbols = getRustLibSymbols();
+      const resultPtr = await symbols.read_discovery_records_ffi(
+        Deno.UnsafePointer.of(inputBuffer),
+      );
+      if (resultPtr === null) {
         throw new DiscoveryError(
-          "Discovery data call refused: worker teardown has begun",
+          "Rust function returned null pointer",
           "FFI_CRASH",
         );
       }
       try {
-        const symbols = getRustLibSymbols();
-        const resultPtr = await symbols.read_discovery_records_ffi(
-          Deno.UnsafePointer.of(inputBuffer),
-        );
-        if (resultPtr === null) {
-          throw new DiscoveryError(
-            "Rust function returned null pointer",
-            "FFI_CRASH",
-          );
-        }
-        try {
-          return decode(resultPtr);
-        } finally {
-          symbols.free_discovery_result(resultPtr);
-        }
+        return decode(resultPtr);
       } finally {
-        release();
+        symbols.free_discovery_result(resultPtr);
       }
     });
   } finally {

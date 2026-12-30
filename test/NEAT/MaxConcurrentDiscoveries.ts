@@ -50,7 +50,7 @@ Deno.test("maxConcurrentDiscoveries accepts string input from CLI", () => {
   assertEquals(config.maxConcurrentDiscoveries, 2);
 });
 
-Deno.test("maxConcurrentDiscoveries: guard allows scheduling when below limit", async () => {
+Deno.test("maxConcurrentDiscoveries: guard allows scheduling when below limit", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -75,7 +75,7 @@ Deno.test("maxConcurrentDiscoveries: guard allows scheduling when below limit", 
   }
 });
 
-Deno.test("maxConcurrentDiscoveries: guard blocks scheduling at limit", async () => {
+Deno.test("maxConcurrentDiscoveries: guard blocks scheduling at limit", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -100,7 +100,7 @@ Deno.test("maxConcurrentDiscoveries: guard blocks scheduling at limit", async ()
   }
 });
 
-Deno.test("maxConcurrentDiscoveries=1 preserves backward-compatible behaviour", async () => {
+Deno.test("maxConcurrentDiscoveries=1 preserves backward-compatible behaviour", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -125,7 +125,7 @@ Deno.test("maxConcurrentDiscoveries=1 preserves backward-compatible behaviour", 
   }
 });
 
-Deno.test("finishUp: handles multiple concurrent discoveries", async () => {
+Deno.test("finishUp: handles multiple concurrent discoveries", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 

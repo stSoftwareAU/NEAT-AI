@@ -3,17 +3,13 @@ import type { NeatConfig } from "@config/NeatConfig.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
-import { discoveryGpuRefusalReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryGpuPolicy.ts";
-import {
-  discoveryNativeLifecycleId,
-  discoveryTeardownReason,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
+import { discoveryGpuDisabledReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryGpuPolicy.ts";
 import { focusNeuronUuids } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryWireIdentity.ts";
 import {
   closeRustLibrary,
   isRustDiscoveryEnabled,
   isRustGpuAvailable,
-  openWorkerDiscoveryGpuLifecycle,
+  openDiscoveryGpuLifecycle,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 import { exportJSON } from "@creature/CreatureSerialization.ts";
 import { cleanOrphanedDiscoveryDirs } from "@discovery/DiscoveryCleanup.ts";
@@ -54,13 +50,9 @@ export async function recordDirectory(
   const ID = CreatureUtil.makeUUID(creature);
   if (!isRustDiscoveryEnabled()) {
     if (config.verbose || config.log > 0) {
-      const teardown = discoveryTeardownReason();
       getLogger().warn(
-        `🔧 Discovery skipped: ${
-          teardown === undefined
-            ? `Rust discovery library not available. ${INSTALL_NEAT_AI}`
-            : `${teardown}.`
-        }`,
+        "🔧 Discovery skipped: Rust discovery library not available. " +
+          INSTALL_NEAT_AI,
       );
     }
     return { ID, analysisOutcome: "skipped-discovery-unavailable" };
@@ -189,20 +181,15 @@ interface Gpu {
   close(): Promise<void>;
 }
 
-/**
- * Finds the process that has the GPU. A worker is given one. Anyone else starts
- * one, which ends with the search.
- */
+/** Starts the process that has the GPU. It ends with the search. */
 async function openGpu(): Promise<Gpu> {
   const close = () => Promise.resolve();
-  const refused = discoveryGpuRefusalReason();
-  if (refused !== undefined) return { reason: refused, close };
+  const disabled = discoveryGpuDisabledReason();
+  if (disabled !== undefined) return { reason: disabled, close };
   if (!(await isRustGpuAvailable())) {
     return { reason: "GPU adapter not available", close };
   }
-  const given = discoveryNativeLifecycleId();
-  if (given !== undefined) return { lifecycle: given, close };
-  const own = openWorkerDiscoveryGpuLifecycle();
+  const own = openDiscoveryGpuLifecycle();
   if (own === undefined) return { reason: "GPU process unavailable", close };
   return {
     lifecycle: own.id,

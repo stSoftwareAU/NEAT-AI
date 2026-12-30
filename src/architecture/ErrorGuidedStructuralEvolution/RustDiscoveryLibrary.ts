@@ -5,7 +5,6 @@
  * closing, and checking availability of both the library and GPU.
  */
 
-import { openTracedDiscoveryLibrary } from "./DiscoveryNativeTrace.ts";
 import { assert } from "@std/assert";
 import { join } from "@std/path/join";
 import { dirname } from "@std/path/dirname";
@@ -13,15 +12,7 @@ import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { getLogger } from "@utils/Logger.ts";
 import { findNeatAiLibrary, INSTALL_NEAT_AI } from "@utils/NeatAiLibrary.ts";
 import { DiscoveryLibraryLifetime } from "./DiscoveryLibraryLifetime.ts";
-import {
-  discoveryGpuDisabledReason,
-  discoveryGpuRefusalReason,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryGpuPolicy.ts";
-import {
-  discoveryNativeLifecycleId,
-  discoveryTeardownReason,
-  enterDiscoveryNativeCall,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
+import { discoveryGpuDisabledReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryGpuPolicy.ts";
 import type {
   RustCheckGpuResult,
   RustGetVersionResult,
@@ -122,15 +113,14 @@ type NativeLifecycleHandle = Deno.DynamicLibrary<typeof GPU_LIFECYCLE_SYMBOLS>;
  */
 export const GPU_LIFECYCLE_DRAIN_TIMEOUT_MS = 5_000;
 
-/** Parent-owned admission lease for a real worker (Discovery #2588). */
-export interface WorkerDiscoveryGpuLifecycle {
+/** The process that has the GPU for one search (Discovery #2588). */
+export interface DiscoveryGpuLifecycle {
   readonly id: number;
   /**
    * Closes native admission synchronously, then dispatches the drain and waits
    * up to `drainTimeoutMS` (default {@link GPU_LIFECYCLE_DRAIN_TIMEOUT_MS}) in
    * native code for admitted initialisations to finish. The native call runs
-   * off the event loop, so neither the persist that follows nor any other
-   * worker's teardown waits behind it. Resolves `true` only when every
+   * off the event loop, so nothing else waits behind it. Resolves `true` only when every
    * admitted initialisation has drained; never rejects. Idempotent: later
    * calls return the first call's promise and ignore their timeout.
    */
@@ -139,7 +129,7 @@ export interface WorkerDiscoveryGpuLifecycle {
   release(safeToUnload: boolean): void;
 }
 
-// Keep the dylib mapped if a worker cannot be joined within the teardown budget.
+// Keep the dylib mapped if what runs has not ended within the teardown budget.
 const retainedGpuLifecycleHandles = new Set<NativeLifecycleHandle>();
 const activeGpuLifecycleHandles = new Set<NativeLifecycleHandle>();
 
@@ -174,16 +164,16 @@ function openNativeProcess(
   return id;
 }
 
-/** Allocate in the parent before the worker can dispatch native GPU work. */
-export function openWorkerDiscoveryGpuLifecycle():
-  | WorkerDiscoveryGpuLifecycle
+/** Starts a process that has the GPU, or says once why there is none. */
+export function openDiscoveryGpuLifecycle():
+  | DiscoveryGpuLifecycle
   | undefined {
   if (discoveryGpuDisabledReason() !== undefined) return undefined;
   const path = findNeatAiLibrary();
   if (path === undefined) return undefined;
   let handle: NativeLifecycleHandle | undefined;
   try {
-    handle = openTracedDiscoveryLibrary(path, GPU_LIFECYCLE_SYMBOLS);
+    handle = Deno.dlopen(path, GPU_LIFECYCLE_SYMBOLS);
     const opened = handle;
     const nativeId = openNativeProcess(opened.symbols, path);
     const id = Number(nativeId);
@@ -255,28 +245,13 @@ export function openWorkerDiscoveryGpuLifecycle():
 }
 
 /** Probe exclusively in an isolated native GPU process. */
-async function checkGpuForCurrentLifecycle(): Promise<Deno.PointerValue> {
+async function probeGpu(): Promise<Deno.PointerValue> {
   assert(
     rustLib !== null && rustLibPath !== undefined,
     "Rust library should be loaded",
   );
-  const id = discoveryNativeLifecycleId();
-  if (id !== undefined) {
-    assert(id > 0, "GPU lifecycle is required");
-    const handle = openTracedDiscoveryLibrary(
-      rustLibPath,
-      GPU_LIFECYCLE_SYMBOLS,
-    );
-    try {
-      return await handle.symbols.check_gpu_available_in_lifecycle(BigInt(id));
-    } finally {
-      handle.close();
-    }
-  }
-
-  // A direct caller owns a short-lived process lifecycle. Keep its handle
-  // mapped through the awaited probe and the bounded native drain.
-  const handle = openTracedDiscoveryLibrary(rustLibPath, GPU_LIFECYCLE_SYMBOLS);
+  // The handle stays mapped through the awaited probe and the bounded native drain.
+  const handle = Deno.dlopen(rustLibPath, GPU_LIFECYCLE_SYMBOLS);
   let temporaryId = 0n;
   try {
     temporaryId = openNativeProcess(handle.symbols, rustLibPath);
@@ -425,12 +400,6 @@ export function loadRustLibrary(): boolean {
     return true; // Already loaded
   }
 
-  // Issue #4200: once this worker's teardown has begun, never map the
-  // Discovery library (and whatever it initialises) into the process.
-  if (discoveryTeardownReason() !== undefined) {
-    return false;
-  }
-
   const libPath = findNeatAiLibrary();
   if (!libPath) {
     return false;
@@ -452,7 +421,7 @@ export function loadRustLibrary(): boolean {
       }
     }
 
-    rustLib = openTracedDiscoveryLibrary(libPath, RUST_DISCOVERY_SYMBOLS);
+    rustLib = Deno.dlopen(libPath, RUST_DISCOVERY_SYMBOLS);
     rustLibPath = libPath;
     return true;
   } catch (error) {
@@ -537,11 +506,10 @@ export function getDiscoveryVersion(): string | undefined {
  * When `NEAT_AI_DISCOVERY_GPU` disables the GPU, the probe is skipped
  * entirely (Issue #4200): `check_gpu_available` is never called, so no wgpu
  * instance is created, and the cache records `{ available: false, reason }`
- * naming the variable. The probe is skipped the same way once this worker's
- * teardown has begun (see `DiscoveryTeardownLatch.ts`).
+ * naming the variable.
  */
 export async function isRustGpuAvailable(): Promise<boolean> {
-  const disabledReason = discoveryGpuRefusalReason();
+  const disabledReason = discoveryGpuDisabledReason();
   if (disabledReason !== undefined) {
     cachedGpuBackendInfo = { available: false, reason: disabledReason };
     if (!rustGpuWarningEmitted) {
@@ -560,20 +528,9 @@ export async function isRustGpuAvailable(): Promise<boolean> {
 
   assert(rustLib !== null, "Rust library should be loaded");
 
-  // Issue #4200: register the probe before re-checking teardown, so the
-  // parent's bounded wait at teardown sees a probe that is already running.
-  const releaseNativeCall = enterDiscoveryNativeCall();
-  if (releaseNativeCall === undefined) {
-    cachedGpuBackendInfo = {
-      available: false,
-      reason: discoveryGpuRefusalReason() ?? "worker teardown has begun",
-    };
-    return false;
-  }
-
   return await discoveryLibraryLifetime.run(async () => {
     try {
-      const resultPtr = await checkGpuForCurrentLifecycle();
+      const resultPtr = await probeGpu();
       if (resultPtr === null) {
         if (!rustGpuWarningEmitted) {
           rustGpuWarningEmitted = true;
@@ -661,8 +618,6 @@ export async function isRustGpuAvailable(): Promise<boolean> {
         );
       }
       return false;
-    } finally {
-      releaseNativeCall();
     }
   });
 }
@@ -751,9 +706,9 @@ export async function getGpuBackendInfo(): Promise<GpuBackendInfo> {
     return cachedGpuBackendInfo;
   }
 
-  // Issue #4200: the GPU is disabled by policy (or teardown has begun), so
+  // Issue #4200: the GPU is disabled by policy, so
   // report that reason without loading the library or probing the GPU.
-  if (discoveryGpuRefusalReason() !== undefined) {
+  if (discoveryGpuDisabledReason() !== undefined) {
     await isRustGpuAvailable();
     return cachedGpuBackendInfo ?? {
       available: false,

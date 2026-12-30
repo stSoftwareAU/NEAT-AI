@@ -36,7 +36,7 @@ function createTestWorkers(dataDir: string): WorkerHandler[] {
   return [new TestWorker(dataDir, "MSE")];
 }
 
-Deno.test("abandonInFlightPastHardDeadline: breaks and abandons in-flight tasks once the cap has passed", async () => {
+Deno.test("abandonInFlightPastHardDeadline: breaks and abandons in-flight tasks once the cap has passed", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -69,7 +69,7 @@ Deno.test("abandonInFlightPastHardDeadline: breaks and abandons in-flight tasks 
   }
 });
 
-Deno.test("abandonInFlightPastHardDeadline: does not break or abandon before the cap", async () => {
+Deno.test("abandonInFlightPastHardDeadline: does not break or abandon before the cap", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -101,7 +101,7 @@ Deno.test("abandonInFlightPastHardDeadline: does not break or abandon before the
   }
 });
 
-Deno.test("abandonInFlightPastHardDeadline: zero deadline disables the cap entirely", async () => {
+Deno.test("abandonInFlightPastHardDeadline: zero deadline disables the cap entirely", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 

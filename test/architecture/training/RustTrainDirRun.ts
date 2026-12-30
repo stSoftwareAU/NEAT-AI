@@ -20,7 +20,6 @@ import { makeDataDir } from "@architecture/DataSet.ts";
 import { trainDir, trainDirAsync } from "@architecture/Training.ts";
 import {
   formatTrainDirPhaseLine,
-  setTrainDirReporter,
 } from "@architecture/training/TrainDirBackendReport.ts";
 import type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
@@ -91,6 +90,18 @@ function run(
   return withData((dir) => runOn(dir, entry, options, { creature, cost }));
 }
 
+/** Puts the `[training-…]` lines of a log in `lines`. */
+function hearing(lines: string[]) {
+  return (line: unknown) => {
+    if (String(line).startsWith("[training-")) lines.push(String(line));
+  };
+}
+
+/** A log line without the task's ID and the milliseconds. */
+function neutral(line: string): string {
+  return line.replace(/ task=\S+/, "").replace(/\d+$/, "N");
+}
+
 async function runOn(
   dir: string,
   entry: Entry,
@@ -103,22 +114,17 @@ async function runOn(
   try {
     setLogger({
       ...logger,
+      info: hearing(lines),
       warn: (...args) => warnings.push(args.join(" ")),
     });
-    setTrainDirReporter((level, line) =>
-      lines.push(
-        `${level} ${line.replace(/ task=\S+/, "").replace(/\d+$/, "N")}`,
-      )
-    );
     const result = await entry(
       creature,
       dir,
       { ...OPTIONS, ...options },
       Costs.find(cost),
     );
-    return { result, creature, lines, warnings };
+    return { result, creature, lines: lines.map(neutral), warnings };
   } finally {
-    setTrainDirReporter(undefined);
     setLogger(logger);
   }
 }
@@ -147,9 +153,9 @@ for (const entry of [trainDir, trainDirAsync]) {
     assert(result.compact, "there is a smaller copy");
     assertEquals(result.compact.neurons.some((n) => n.uuid === "idle"), false);
     assertEquals(lines, [
-      "info [training-backend] backend=ffi deadlineSent=yes",
-      "info [training-phase] phase=native-returned timedOut=no msFromDeadline=-N",
-      "info [training-phase] phase=finalised timedOut=no msFromDeadline=-N",
+      "[training-backend] backend=ffi deadlineSent=yes",
+      "[training-phase] phase=native-returned timedOut=no msFromDeadline=-N",
+      "[training-phase] phase=finalised timedOut=no msFromDeadline=-N",
     ]);
     assertEquals(warnings, []);
   });
@@ -169,9 +175,9 @@ for (const entry of [trainDir, trainDirAsync]) {
     assertEquals(result.compact, undefined);
     assertEquals(creature.exportJSON(), before);
     assertEquals(lines, [
-      "info [training-backend] backend=ffi deadlineSent=yes",
-      "info [training-phase] phase=native-returned timedOut=yes msFromDeadline=N",
-      "info [training-phase] phase=finalised timedOut=yes msFromDeadline=N",
+      "[training-backend] backend=ffi deadlineSent=yes",
+      "[training-phase] phase=native-returned timedOut=yes msFromDeadline=N",
+      "[training-phase] phase=finalised timedOut=yes msFromDeadline=N",
     ]);
     assertEquals(warnings, []);
   });
@@ -183,7 +189,8 @@ for (const entry of [trainDir, trainDirAsync]) {
     await withData(async (dir) => {
       // Half a record.
       await Deno.writeFile(join(dir, "cut.bin"), new Uint8Array(4));
-      setTrainDirReporter((_level, line) => lines.push(line));
+      const logger = getLogger();
+      setLogger({ ...logger, info: hearing(lines) });
       try {
         const error = await assertRejects(
           async () => await entry(creature, dir, OPTIONS, Costs.find("MSE")),
@@ -191,7 +198,7 @@ for (const entry of [trainDir, trainDirAsync]) {
         );
         assertStringIncludes(error.message, "cut.bin");
       } finally {
-        setTrainDirReporter(undefined);
+        setLogger(logger);
       }
     });
     assertEquals(lines.length, 1, "no phase is reported");
@@ -233,9 +240,9 @@ Deno.test("trainDir and trainDirAsync train alike", async () => {
 Deno.test("trainDir without a deadline reports none", async () => {
   const { lines } = await run(trainDir);
   assertEquals(lines, [
-    "info [training-backend] backend=ffi deadlineSent=no",
-    "info [training-phase] phase=native-returned timedOut=no msFromDeadline=none",
-    "info [training-phase] phase=finalised timedOut=no msFromDeadline=none",
+    "[training-backend] backend=ffi deadlineSent=no",
+    "[training-phase] phase=native-returned timedOut=no msFromDeadline=none",
+    "[training-phase] phase=finalised timedOut=no msFromDeadline=none",
   ]);
 });
 
@@ -272,7 +279,8 @@ Deno.test("trainDir returns the best trace", async () => {
 Deno.test("a refused request writes no line (Issue #4241)", async () => {
   const lines: string[] = [];
   await withData((dir) => {
-    setTrainDirReporter((_level, line) => lines.push(line));
+    const logger = getLogger();
+    setLogger({ ...logger, info: hearing(lines) });
     try {
       assertThrows(
         () =>
@@ -285,7 +293,7 @@ Deno.test("a refused request writes no line (Issue #4241)", async () => {
         RustTrainDirError,
       );
     } finally {
-      setTrainDirReporter(undefined);
+      setLogger(logger);
     }
     return Promise.resolve();
   });

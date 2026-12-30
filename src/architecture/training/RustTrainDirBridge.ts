@@ -10,8 +10,7 @@
  * live creature what it learnt.
  *
  * Each run writes the `[training-backend]` and `[training-phase]` lines that
- * `TrainDirBackendReport.ts` describes. A pooled worker relays them to the
- * parent's logger.
+ * `TrainDirBackendReport.ts` describes.
  */
 
 import { resolve } from "@std/path";

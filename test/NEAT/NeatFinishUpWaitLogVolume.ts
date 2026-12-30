@@ -73,7 +73,7 @@ function captureLog(): { lines: string[]; restore: () => void } {
   return { lines, restore: () => setLogger(previous) };
 }
 
-Deno.test("finishUp: the wait logs once per credit, not once per poll (Issue #3823)", async () => {
+Deno.test("finishUp: the wait logs once per credit, not once per poll (Issue #3823)", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
   // Installed AFTER construction: the Neat constructor installs its own logger
@@ -115,7 +115,7 @@ Deno.test("finishUp: the wait logs once per credit, not once per poll (Issue #38
   }
 });
 
-Deno.test("finishUp: a wait with no credits logs nothing at all (Issue #3823)", async () => {
+Deno.test("finishUp: a wait with no credits logs nothing at all (Issue #3823)", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
   let log = { lines: [] as string[], restore: () => {} };
