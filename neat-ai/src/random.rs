@@ -2,7 +2,38 @@
 
 mod seeded;
 
+use std::sync::{Arc, Mutex, PoisonError};
+
 pub(crate) use seeded::SeededRandom;
+
+/// One row of random numbers for all the parts of one job, on any thread.
+#[derive(Debug, Clone)]
+pub(crate) struct Numbers {
+    seeded: Option<Arc<Mutex<SeededRandom>>>,
+}
+
+impl Numbers {
+    /// The numbers that follow from `seed`, or new ones each time without one.
+    pub(crate) fn new(seed: Option<u32>) -> Self {
+        let seeded = seed.map(|seed| Arc::new(Mutex::new(SeededRandom::new(seed))));
+        Self { seeded }
+    }
+
+    /// The next number from 0 up to 1.
+    pub(crate) fn next(&self) -> f64 {
+        match &self.seeded {
+            Some(random) => random.lock().unwrap_or_else(PoisonError::into_inner).next(),
+            None => number(),
+        }
+    }
+
+    /// A seed for one step of the job, from 1 to the highest there is. Without a
+    /// seed for the job there is none for a step.
+    pub(crate) fn step_seed(&self) -> Option<u32> {
+        let seeded = self.seeded.is_some();
+        seeded.then(|| (self.next() * f64::from(u32::MAX)) as u32 + 1)
+    }
+}
 
 fn bytes<const COUNT: usize>() -> [u8; COUNT] {
     let mut bytes = [0; COUNT];
@@ -17,16 +48,28 @@ pub fn number() -> f64 {
 
 /// A new UUID, of version 4.
 pub fn uuid() -> String {
-    write_uuid(bytes())
+    write_uuid(bytes(), 4)
 }
 
-/// The UUID of version 4 that holds `bytes`, but for the parts that say so.
-fn write_uuid(mut bytes: [u8; 16]) -> String {
-    bytes[6] = bytes[6] & 0x0F | 0x40;
+/// The UUID of `version` that holds `bytes`, but for the parts that say so.
+pub(crate) fn write_uuid(mut bytes: [u8; 16], version: u8) -> String {
+    bytes[6] = bytes[6] & 0x0F | version << 4;
     bytes[8] = bytes[8] & 0x3F | 0x80;
     let digits = format!("{:032x}", u128::from_be_bytes(bytes));
     let [a, b, c, d, e] = [0..8, 8..12, 12..16, 16..20, 20..32].map(|part| &digits[part]);
     format!("{a}-{b}-{c}-{d}-{e}")
+}
+
+/// Puts `places` in a random order. `random` gives numbers from 0 up to 1.
+pub(crate) fn shuffle(places: &mut [usize], random: &mut dyn FnMut() -> f64) {
+    for last in (1..places.len()).rev() {
+        places.swap(last, below(last + 1, random));
+    }
+}
+
+/// Draws a whole number below `end`. `random` gives numbers from 0 up to 1.
+pub(crate) fn below(end: usize, random: &mut dyn FnMut() -> f64) -> usize {
+    ((random() * end as f64) as usize).min(end - 1)
 }
 
 #[cfg(test)]

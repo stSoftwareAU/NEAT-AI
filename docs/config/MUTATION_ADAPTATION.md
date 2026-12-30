@@ -563,10 +563,10 @@ entropy moved 4.701 → 4.703 bits, and species diversity was identical at 1.000
 
 > [!NOTE]
 > Species diversity is a blunt instrument here and is reported for completeness.
-> `computeSpeciesDiversity` is `speciesCount / populationSize` over a population
-> the harness builds by cloning one genome, so it sits at the ceiling (1.000) or
-> the floor and cannot resolve a squash-pool narrowing. The squash histogram and
-> its entropy are the readings that can.
+> It is `speciesCount / populationSize` over a population the harness builds by
+> cloning one genome, so it sits at the ceiling (1.000) or the floor and cannot
+> resolve a squash-pool narrowing. The squash histogram and its entropy are the
+> readings that can.
 
 The scan is also not free: when the bias is on, a blocking proposal costs one
 `findSerialChains` pass — the same order as the layer pass #2457's tracker

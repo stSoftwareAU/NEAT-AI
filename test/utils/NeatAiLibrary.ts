@@ -1,9 +1,11 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
+import { nativeLibraryFileName } from "@utils/NativeLibraryFile.ts";
 import {
   callNeatAi,
   closeNeatAiLibrary,
+  findNeatAiLibrary,
   openNeatAiLibrary,
   weightExponent,
 } from "@utils/NeatAiLibrary.ts";
@@ -19,6 +21,22 @@ Deno.test("a missing library is an error that says where it was looked for", asy
     assertEquals(error.reason, "LIBRARY_NOT_FOUND");
   } finally {
     await Deno.remove(empty);
+  }
+});
+
+Deno.test("the first place that has the library wins, a file or its folder", async () => {
+  const folder = await Deno.makeTempDir();
+  const file = `${folder}/${nativeLibraryFileName("neat_ai")}`;
+  try {
+    assertEquals(findNeatAiLibrary([folder]), undefined);
+    await Deno.writeTextFile(file, "");
+    assertEquals(findNeatAiLibrary([`${folder}/nowhere`, folder]), file);
+    assertEquals(
+      findNeatAiLibrary([import.meta.filename!, folder]),
+      import.meta.filename,
+    );
+  } finally {
+    await Deno.remove(folder, { recursive: true });
   }
 });
 

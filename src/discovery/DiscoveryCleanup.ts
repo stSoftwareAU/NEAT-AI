@@ -5,8 +5,9 @@
  * the temporary directory (`.discovery/{creature-uuid}/`) may be left behind.
  * This module provides utilities to detect and clean up stale directories.
  *
- * Lock files (`.discovery.lock`) are created in each temp directory to
- * distinguish between active and orphaned directories.
+ * The search (`neat-ai/src/discovery/search/folder.rs`) puts a lock file
+ * (`.discovery.lock`) in its directory, which tells an active directory from an
+ * orphaned one.
  */
 
 import { getLogger } from "@utils/Logger.ts";
@@ -21,35 +22,6 @@ const DEFAULT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 interface DiscoveryLockData {
   pid: number;
   startedAt: string;
-}
-
-/**
- * Creates a lock file in the given discovery temp directory.
- * The lock file records the current process PID and start time,
- * allowing cleanup logic to distinguish active from orphaned directories.
- */
-export function createDiscoveryLockFile(dir: string): void {
-  const lockPath = `${dir}/${LOCK_FILE_NAME}`;
-  const data: DiscoveryLockData = {
-    pid: Deno.pid,
-    startedAt: Temporal.Now.instant().toString(),
-  };
-  Deno.writeTextFileSync(lockPath, JSON.stringify(data));
-}
-
-/**
- * Removes the lock file from a discovery temp directory.
- * Does not throw if the lock file does not exist.
- */
-export function removeDiscoveryLockFile(dir: string): void {
-  const lockPath = `${dir}/${LOCK_FILE_NAME}`;
-  try {
-    Deno.removeSync(lockPath);
-  } catch (error) {
-    if (!(error instanceof Deno.errors.NotFound)) {
-      throw error;
-    }
-  }
 }
 
 /**

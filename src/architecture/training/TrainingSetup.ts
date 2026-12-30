@@ -17,7 +17,7 @@ import {
   createBackPropagationConfig,
 } from "@propagate/BackPropagation.ts";
 import { generateSyntheticSynapses } from "@propagate/SyntheticSynapses.ts";
-import { computeTimeoutTS } from "@architecture/training/TrainingTimeout.ts";
+import { trainingDeadline } from "@neat/PerTaskTrainingTimeout.ts";
 
 /**
  * Formats a fractional percentage value with colour highlighting.
@@ -122,8 +122,7 @@ export interface TrainingSetupState {
   hardDeadlineTS: number | undefined;
   /**
    * The run's single absolute timeout (epoch ms; 0 = none), computed once by
-   * {@link prepareTraining} as `computeTimeoutTS(now, trainingTimeOutMinutes,
-   * hardDeadlineTS)` (Issue #4119). The Rust trainDir bridge reads this
+   * {@link prepareTraining} with `trainingDeadline` (Issue #4119). The Rust trainDir bridge reads this
    * value, so nothing can restart the budget.
    */
   timeoutTS: number;
@@ -153,10 +152,10 @@ export function prepareTraining(
   const hardDeadlineTS = options.hardDeadlineTS;
   // Issue #4119: the one timeout for this run. Computed here, once, and read
   // by every backend, so backend selection or fallback cannot restart it.
-  const timeoutTS = computeTimeoutTS(
+  const { deadline: timeoutTS } = trainingDeadline(
     Date.now(),
     trainingTimeOutMinutes,
-    hardDeadlineTS,
+    { hard: hardDeadlineTS },
   );
 
   const valuesCount = creature.input + creature.output;

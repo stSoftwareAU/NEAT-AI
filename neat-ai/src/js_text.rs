@@ -12,47 +12,90 @@ pub fn compact(value: &JsonValue) -> String {
 
 /// `JSON.stringify(value, null, 2)`.
 pub fn pretty(value: &JsonValue) -> String {
+    indented(value, 2)
+}
+
+/// `JSON.stringify(value, null, by)`.
+pub fn indented(value: &JsonValue, by: usize) -> String {
     let mut out = String::new();
-    write_pretty(value, 0, &mut out);
+    write_pretty(value, &" ".repeat(by), 0, &mut out);
     out
 }
 
-fn write_pretty(value: &JsonValue, depth: usize, out: &mut String) {
+/// `text.trim()`. JavaScript also trims the byte order mark, and leaves the
+/// next-line character that Rust would trim.
+pub fn trim(text: &str) -> &str {
+    text.trim_matches(|c: char| (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}')
+}
+
+fn write_pretty(value: &JsonValue, by: &str, depth: usize, out: &mut String) {
     match value {
         JsonValue::Array(items) if !items.is_empty() => {
             out.push('[');
             for (index, item) in items.iter().enumerate() {
-                start_line(index, depth + 1, out);
-                write_pretty(item, depth + 1, out);
+                start_line(index, by, depth + 1, out);
+                write_pretty(item, by, depth + 1, out);
             }
-            end_line(depth, out);
+            end_line(by, depth, out);
             out.push(']');
         }
         JsonValue::Object(object) if !object.is_empty() => {
             out.push('{');
             for (index, (key, item)) in object.iter().enumerate() {
-                start_line(index, depth + 1, out);
+                start_line(index, by, depth + 1, out);
                 write_string(key, out);
                 out.push_str(": ");
-                write_pretty(item, depth + 1, out);
+                write_pretty(item, by, depth + 1, out);
             }
-            end_line(depth, out);
+            end_line(by, depth, out);
             out.push('}');
         }
         simple => simple.write(out),
     }
 }
 
-fn start_line(index: usize, depth: usize, out: &mut String) {
+fn start_line(index: usize, by: &str, depth: usize, out: &mut String) {
     if index > 0 {
         out.push(',');
     }
-    end_line(depth, out);
+    end_line(by, depth, out);
 }
 
-fn end_line(depth: usize, out: &mut String) {
+fn end_line(by: &str, depth: usize, out: &mut String) {
     out.push('\n');
-    out.push_str(&"  ".repeat(depth));
+    out.push_str(&by.repeat(depth));
+}
+
+/// `Number.parseFloat(text)`: the number that `text` starts with. One that is
+/// endless is none here.
+pub fn parse_float(text: &str) -> Option<f64> {
+    let text = text.trim_start();
+    let digits = |from: usize| {
+        let rest = text[from..].bytes();
+        from + rest.take_while(u8::is_ascii_digit).count()
+    };
+    let start = usize::from(text.starts_with(['+', '-']));
+    let mut end = digits(start);
+    let mut count = end - start;
+    if text[end..].starts_with('.') {
+        let after = digits(end + 1);
+        count += after - (end + 1);
+        end = after;
+    }
+    if count == 0 {
+        return None;
+    }
+    if text[end..].starts_with(['e', 'E']) {
+        let sign = usize::from(text[end + 1..].starts_with(['+', '-']));
+        let from = end + 1 + sign;
+        if digits(from) > from {
+            end = digits(from);
+        }
+    }
+    text[..end]
+        .parse()
+        .ok()
+        .filter(|value: &f64| value.is_finite())
 }
 
 /// `String(value)`.
@@ -99,8 +142,11 @@ fn exponential(digits: &str, exponent: i32) -> String {
     format!("{}{point}{}e{exponent:+}", &digits[..1], &digits[1..])
 }
 
-/// `value.toPrecision(figures)`, for a finite `value`.
+/// `value.toPrecision(figures)`.
 pub fn to_precision(value: f64, figures: usize) -> String {
+    if !value.is_finite() {
+        return number(value);
+    }
     let sign = if value < 0.0 { "-" } else { "" };
     let (kept, exponent) = rounded(value, figures);
     if exponent < -6 || exponent >= figures as i32 {
@@ -148,6 +194,19 @@ fn round(digits: &[u8], keep: usize) -> String {
     String::from_utf8(kept).expect("the digits are ASCII")
 }
 
+/// `number` with a comma between the thousands.
+pub fn grouped(number: usize) -> String {
+    let digits = number.to_string();
+    let mut out = String::with_capacity(digits.len() * 4 / 3);
+    for (at, digit) in digits.char_indices() {
+        if at > 0 && (digits.len() - at).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -169,6 +228,31 @@ mod tests {
             assert_eq!(to_precision(value, 8), expected, "{value}");
         }
         assert_eq!(to_precision(25.0, 1), "3e+1");
+    }
+
+    #[test]
+    fn parse_float_reads_what_javascript_reads() {
+        for (text, value) in [
+            ("0.25", 0.25),
+            (" -1.5e-3 of all", -0.0015),
+            ("+.5", 0.5),
+            ("5.", 5.0),
+            ("3e", 3.0),
+            ("3e+x", 3.0),
+            ("1.2.3", 1.2),
+            ("0x10", 0.0),
+        ] {
+            assert_eq!(parse_float(text), Some(value), "{text}");
+        }
+        for text in ["", " ", ".", "-", "-.e1", "none", "Infinity", "1e999", "é"] {
+            assert_eq!(parse_float(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn trim_takes_off_what_javascript_takes_off() {
+        assert_eq!(trim(" \t\u{feff}\u{a0}a b\u{2029}\n"), "a b");
+        assert_eq!(trim("\u{85}a"), "\u{85}a");
     }
 
     #[test]

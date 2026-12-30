@@ -20,7 +20,6 @@ import type {
 import { CreatureState } from "@architecture/CreatureState.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
-import type { DiscoverRecord } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import { Neuron } from "@architecture/Neuron.ts";
 import {
   inputNeuronId,
@@ -46,7 +45,6 @@ import type { NeatOptions } from "@config/NeatOptions.ts";
 import type { CostInterface } from "@costs/CostInterface.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 import { wasmCostOutputSquash } from "@wasm/WasmStandaloneFunctions.ts";
-import type { SparseConfigLike } from "@propagate/sparse/SparseConfigLike.ts";
 import type { WasmCreatureActivation } from "@wasm/mod.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
 import { ActivationError } from "@errors/ActivationError.ts";
@@ -561,7 +559,6 @@ export class Creature implements CreatureInternal {
   activateAndTrace(
     input: Float32Array,
     feedbackLoop: boolean,
-    sparseConfig: SparseConfigLike,
   ): Float32Array {
     for (let i = 0; i < input.length; i++) {
       if (!Number.isFinite(input[i])) {
@@ -583,7 +580,6 @@ export class Creature implements CreatureInternal {
       this,
       input,
       effectiveFeedbackLoop,
-      sparseConfig,
     );
   }
 
@@ -1109,10 +1105,6 @@ export class Creature implements CreatureInternal {
   }
 
   // ── Training ───────────────────────────────────────────────────────────
-
-  record(expected: Float32Array): Map<number, DiscoverRecord> {
-    return training.record(this, expected);
-  }
 
   evolveDir(
     dataSetDir: string,

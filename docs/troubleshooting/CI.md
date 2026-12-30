@@ -277,21 +277,21 @@ re-introduced into the shard artifact.
 The commit-pinned Rust engines the native tests load are restored from the
 Actions cache, or built on a miss, by the local composite action
 `.github/actions/native-engine`. It covers the NEW and LEGACY
-`libneat_ai_backpropagation.so` libraries and the NEAT-AI-Discovery target
-directory. The workflows `coverage.yaml`, `native-backprop.yml` and
-`discovery-gpu-off.yml` all call it.
+`libneat_ai_backpropagation.so` libraries. The workflows `coverage.yaml` and
+`native-backprop.yml` call it. NEAT-AI-Discovery is not one of them: it is part
+of `libneat_ai`, which `coverage.yaml` builds once and hands to every shard.
 
 - **Key.**
   `native-<engine>-<rev>-<runner OS>-<ImageOS>-<arch>-<rustc version>-<RUSTFLAGS>-<script hash>`.
   Any change to the pin, the runner image, the compiler, the flags or the build
   script misses the cache.
-- **Pins.** The three commits and the portable `RUSTFLAGS` live in the `prepare`
+- **Pins.** The two commits and the portable `RUSTFLAGS` live in the `prepare`
   step of `.github/actions/native-engine/action.yml`. The build commands live in
   `scripts/native_engine.sh`. The workflows hold no pin of their own.
 - **Who writes.** Only a push to Develop saves. On each Develop push the
-  `seed-native-engines.yml` workflow builds and saves any of the three engines
-  whose key is not cached yet. A pull request restores the Develop cache and
-  never writes one.
+  `seed-native-engines.yml` workflow builds and saves either engine whose key is
+  not cached yet. A pull request restores the Develop cache and never writes
+  one.
 - **Moving a pin.** The pull request that moves a pin misses the cache and
   builds from source. Its build is not saved, so later runs on that branch build
   again. The seed run after the pin merges to Develop saves the new engine.
@@ -315,10 +315,9 @@ The `quality.sh` script runs these steps in order:
 3. `deno lint --fix` — Lint with auto-fix
 4. Bash syntax check — Validates `.sh` files
 5. `deno check` — Type-check
-6. Discovery library check — Builds/validates the optional Rust discovery
-   library
-7. `./build.sh --verify-only` — Sync `wasm_activation/pkg` from the pinned
+6. `./build.sh --verify-only` — Sync `wasm_activation/pkg` from the pinned
    NEAT-AI-core (verify-only; CI never auto-advances `neatCore.rev`)
+7. NEAT-AI's own Rust library — Checks and builds `libneat_ai`
 8. `deno test` — Run all tests with leak detection
 
 ### 🦀 `ScorerStrictError` during `deno test` (Issue #3815)

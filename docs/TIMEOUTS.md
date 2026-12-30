@@ -51,9 +51,10 @@ So the grace never exceeds 15 minutes for long runs, and stays proportionate for
 short ones (a 2-minute run gets at most 2 minutes of grace, not 15). When
 `timeoutMinutes` is `0`/unset there is **no** soft timeout and **no** hard cap —
 the run is bounded only by `iterations`, `targetError`, `SIGTERM`, and the
-external watchdog. The canonical computation lives in
-[`src/NEAT/HardDeadline.ts`](../src/NEAT/HardDeadline.ts)
-(`computeHardDeadlineTS`).
+external watchdog. All of a run's deadlines are worked out in one place,
+`Deadlines::of` in [`neat-ai/src/budget.rs`](../neat-ai/src/budget.rs), which
+TypeScript asks through `runDeadlines` in
+[`src/NEAT/HardDeadline.ts`](../src/NEAT/HardDeadline.ts).
 
 ## 🛑 What each phase does at the hard cap
 
@@ -61,10 +62,9 @@ The cap is enforced cooperatively — each phase checks the absolute
 `hardDeadlineTS` at its own next safe boundary and stops there. None of them
 waits past it, and none of them fires until `Neat.generationsCompleted > 0`
 (Issue #3940; the first-generation bound is the exception for generation 1,
-Issue #4053) — `shouldAbandonInFlight` in
+Issue #4053) — `isPastRunDeadline` in
 [`src/NEAT/HardDeadline.ts`](../src/NEAT/HardDeadline.ts) is the shared
-predicate, applying the same one-generation floor
-`shouldStopStartingGenerations` has always applied to the soft guard.
+predicate, and applies the same one-generation floor to the soft guard.
 
 - **Evolve loop** — `Neat.abandonInFlightPastHardDeadline(hardDeadlineTS)` is
   the first check in the finish-up branch, and the single chokepoint the floor
@@ -160,54 +160,33 @@ next population privately, then publishes it after checking abandonment again. A
 late breeding completion uses the private scored champion snapshot rather than
 reading population members that teardown may already have disposed.
 
-Fine-tune (`FindTunePopulation.make`) uses the same scheduler. It yields on
-entry, and again before each sub-step of each pairing, re-checking admission
-each time (Issue #4316). The sub-steps are: the compaction (both variants are
-computed in one sub-step, whose core call runs in a pool worker); each accepted
-candidate's `fix()`, exact-zero finalisation (only when the candidate carries
-alignment probes), memetic prune and UUID hash; and each `tuneRandomize` attempt
-inside `fineTuneSteps`. The watchdog's operation names the sub-step about to
-run: `operation=fine-tune-compact`, `fine-tune-tune`, `fine-tune-fix`,
-`fine-tune-exact-zero`, `fine-tune-prune` or `fine-tune-uuid`. Once per
-generation, before the pairings, the memetic restore is reported as
-`operation=fine-tune-restore`. Each sub-step on its own is still synchronous: a
-single `fix()` holds the thread for its whole run, and a stall inside one is
-named by its label.
+Fine-tune (`FindTunePopulation.make`) runs in NEAT-AI's Rust library, on another
+thread (Issue #4491), so the event loop turns while a candidate is made. It is a
+series of pairings: the generation's fittest creature beside one other, or a
+creature beside itself as it was before. The watchdog's operation names the
+pairing and how many candidates there are so far:
+`operation=fineTuneImprovement … progress=n/size` or `operation=retry …`. Before
+the first it is `operation=fine-tune-start`. What holds the main thread is
+writing the creature of a pairing as JSON and loading each candidate, and the
+run yields before each candidate that it loads.
 
-The compaction's core call runs in a pool worker (Issue #4316), chosen from the
-workers with no long task and no discovery in flight. `fine-tune-compact` covers
-building the request and, after the answer, loading the candidates; when no
-worker can take it, it covers the whole compaction, inline on the main thread.
-While fine-tune waits for the worker the operation reads
-`operation=fine-tune-yield`, and the wait ends when the generation is abandoned
-or the end time passes (the worker's late answer is dropped). A failed worker
-compaction is logged at error level and that fine-tune goes on without
-compaction candidates.
+Fine-tune starts no other pairing once the generation is abandoned past the hard
+deadline, or once the run's soft end time (`timeoutMinutes`, `endTimeTS`) has
+passed. A pairing under way is told to stop within about 250 ms, and Rust looks
+before each candidate. Candidates already finished are kept and the generation
+finishes. At the end time, fine-tune logs
+`[Neat] fine-tune reached the run's end time` with the number of candidates
+kept. On abandonment the generation returns straight after fine-tune, before
+parent selection and breeding, and its uncommitted changes are discarded.
 
-Fine-tune stops admitting sub-steps once the generation is abandoned past the
-hard deadline, or once the run's soft end time (`timeoutMinutes`, `endTimeTS`)
-has passed. Candidates already accepted are kept and the generation finishes. At
-the end time, fine-tune logs `[Neat] fine-tune reached the run's end time` with
-the number of candidates kept. On abandonment the generation returns straight
-after fine-tune, before parent selection and breeding, and its uncommitted
-changes are discarded. The pairings of the generation's fittest creature share
-one compaction of it, so `fine-tune-compact` costs time only at the first of
-those pairings. While the thread is yielded the operation reads
-`operation=fine-tune-yield`. Waiting for a worker holds nothing, so a stall line
-naming it means that something else held the thread, or the structured clone of
-a compaction request or answer. That clone runs on the main thread under this
-label, and it is short.
-
-The fine-tune of a training result (backtracked then forward, popSize 1) yields
-before each sub-step in the same way and shares one compaction, run in a pool
-worker in the same way (Issue #4316). Its operations are reported as
-`training-fine-tune-…` (including `training-fine-tune-yield`) under whatever
-phase the run is in; when the fine-tune ends, the operation the run had last
+The fine-tune of a training result (backtracked then forward, one candidate
+each) runs in the same way. It is reported as `operation=training-fine-tune`
+under whatever phase the run is in; when it ends, the operation the run had last
 reported is published again, so a wait such as `await-breeding` keeps its name.
-It stops admitting sub-steps by the same rule, on abandonment or once the run's
-end time has passed. At the end time the training result is still recorded, with
-whichever variants were made; if the fine-tune was cut short and made none, a
-higher training error is not counted as a regression.
+It stops by the same rule, on abandonment or once the run's end time has passed.
+At the end time the training result is still recorded, with whichever variants
+were made; if the fine-tune was cut short and made none, a higher training error
+is not counted as a regression.
 
 At these boundaries, a run-scoped scheduler yields on entry and once 10 ms have
 elapsed since its last task turn; short operations share a task turn.
@@ -440,15 +419,15 @@ normal runs:
   `scheduleTraining` computes each task's effective budget
   (`min(relative budget, endTimeTS, hardDeadlineTS) − now`, the earliest of the
   run's wall-clock end and hard deadline) up front. When that budget is below
-  `MIN_TRAINING_BUDGET_MS` (1 s) the task is **skipped and flagged** with a
-  warning rather than dispatched to a worker that could only "time out" in
-  milliseconds. This surfaces mis-scaled budgets (the GRQ-16 run saw 16–93 ms
-  budgets) and stops burning a worker slot near the hard deadline on a no-op.
-  That deadline is the task's single, immutable deadline (Issue #4118): it is
-  the value handed to the worker as `hardDeadlineTS` and the value the
-  stuck-task watchdog records, so time spent queueing or setting up cannot renew
-  the budget. The pure helpers `computeEffectiveTrainingBudgetMs` and
-  `isTrainingBudgetTooSmall` live in
+  one second the task is **skipped and flagged** with a warning rather than
+  dispatched to a worker that could only "time out" in milliseconds. This
+  surfaces mis-scaled budgets (the GRQ-16 run saw 16–93 ms budgets) and stops
+  burning a worker slot near the hard deadline on a no-op. That deadline is the
+  task's single, immutable deadline (Issue #4118): it is the value handed to the
+  worker as `hardDeadlineTS` and the value the stuck-task watchdog records, so
+  time spent queueing or setting up cannot renew the budget. The rules are in
+  [`neat-ai/src/budget.rs`](../neat-ai/src/budget.rs), which TypeScript asks
+  through
   [`src/NEAT/PerTaskTrainingTimeout.ts`](../src/NEAT/PerTaskTrainingTimeout.ts).
 
 ## 🧟 Abandoning a task means cancelling it (GRQ #4489)
@@ -814,32 +793,32 @@ armed. For a loop launched with `timeoutMinutes` = T, kill it at:
 start + T + min(15, max(1, T)) + min(60, 4×T) + margin   (minutes)
 ```
 
-| Term                 | Source                                                                                                                                           |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `T`                  | The soft timeout, `timeoutMinutes`                                                                                                               |
-| `min(15, max(1, T))` | The grace clamp in `computeHardDeadlineTS` (`HARD_DEADLINE_GRACE_MINUTES`); `start + T + grace` is the hard cap                                  |
-| `min(60, 4×T)`       | Generation 1's extra allowance in `computeFirstGenerationDeadlineTS` (`FIRST_GENERATION_MAX_EXTRA_MINUTES`, `FIRST_GENERATION_TIMEOUT_MULTIPLE`) |
-| `margin`             | At least `DEFAULT_WATCHDOG_MARGIN_MS`, 5 minutes, the margin the in-process watchdog adds                                                        |
+| Term                 | Source                                                                                    |
+| -------------------- | ----------------------------------------------------------------------------------------- |
+| `T`                  | The soft timeout, `timeoutMinutes`                                                        |
+| `min(15, max(1, T))` | The grace in `Deadlines::of`; `start + T + grace` is the hard cap                         |
+| `min(60, 4×T)`       | Generation 1's extra allowance in `Deadlines::of`                                         |
+| `margin`             | At least `DEFAULT_WATCHDOG_MARGIN_MS`, 5 minutes, the margin the in-process watchdog adds |
 
-These constants and helpers all live in
-[`src/NEAT/HardDeadline.ts`](../src/NEAT/HardDeadline.ts). Worked example, T = 6
-with a 5-minute margin: the hard cap is 6 + 6 = 12 minutes, the first-generation
-bound is 12 + min(60, 24) = 36 minutes, and the per-loop kill lands at 36 + 5 =
-**41 minutes** after `start`. Once generation 1 completes, the in-process
-watchdog re-arms at max(hard cap, the moment generation 1 completes) + margin.
-For T = 6 that is 17 minutes only when generation 1 finishes within 12 minutes;
-otherwise it is 5 minutes after generation 1 completes (generation 1 finishing
-at minute 20 re-arms to minute 25, and its breach line reads
-`Run wedged after 1500s`). The 41-minute kill still bounds every loop in which
-generation 1 completes by minute 36, its own bound. The in-process watchdog
-measures from the start `evolve*` itself records, which comes after the process
-launches. A caller that measures `start` from the launch should therefore round
-the margin up to cover start-up. That way the in-process watchdog fires first
-and its breach line is printed. That holds for a generation 1 that completes
-within its bound. A generation 1 that completes later (a blocked loop that
-unblocks between minute 36 and minute 41) re-arms the watchdog as late as minute
-46, after the caller's 41-minute kill, so the caller's kill fires first and no
-breach line is printed.
+The first three come from [`neat-ai/src/budget.rs`](../neat-ai/src/budget.rs),
+and the margin is in [`src/NEAT/HardDeadline.ts`](../src/NEAT/HardDeadline.ts).
+Worked example, T = 6 with a 5-minute margin: the hard cap is 6 + 6 = 12
+minutes, the first-generation bound is 12 + min(60, 24) = 36 minutes, and the
+per-loop kill lands at 36 + 5 = **41 minutes** after `start`. Once generation 1
+completes, the in-process watchdog re-arms at max(hard cap, the moment
+generation 1 completes) + margin. For T = 6 that is 17 minutes only when
+generation 1 finishes within 12 minutes; otherwise it is 5 minutes after
+generation 1 completes (generation 1 finishing at minute 20 re-arms to minute
+25, and its breach line reads `Run wedged after 1500s`). The 41-minute kill
+still bounds every loop in which generation 1 completes by minute 36, its own
+bound. The in-process watchdog measures from the start `evolve*` itself records,
+which comes after the process launches. A caller that measures `start` from the
+launch should therefore round the margin up to cover start-up. That way the
+in-process watchdog fires first and its breach line is printed. That holds for a
+generation 1 that completes within its bound. A generation 1 that completes
+later (a blocked loop that unblocks between minute 36 and minute 41) re-arms the
+watchdog as late as minute 46, after the caller's 41-minute kill, so the
+caller's kill fires first and no breach line is printed.
 
 ## 🐕 The event-loop watchdog primitive (Issue #4066)
 
@@ -948,21 +927,21 @@ measurement that tells the two apart.
   between generations), `fitness`, `sort`, `write-scores`, `fine-tune`,
   `parent-selection`, `result-processing`, `breeding`, `mutation`, `pre-warm` or
   `deduplication`. `fine-tune` covers the fine-tune population
-  (`FindTunePopulation.make`, which calls `fineTuneImprovementCooperatively`)
-  that runs between write-scores and parent selection, yielding before each
-  sub-step (Issue #4316). `parent-selection` covers ranking, breeding-quota
-  allocation and, with a worker pool, each worker's first pair (selection,
-  father copy and request export). That first pair is dispatched without waiting
-  for a timer turn so the workers breed while result processing runs, as before.
-  Every later pair yields to the event loop first and is selected under
-  `breeding`, with `activeOperation` naming the step (`parent-selection`, then
-  the father copy and request export). The main-thread fallback with no worker
-  pool is the one behaviour change: every pair, the first included, is selected
-  under `breeding`. `result-processing` covers merging the completed training
-  and discovery results (`processCompletedResults`) while the workers breed.
+  (`FindTunePopulation.make`) that runs between write-scores and parent
+  selection, in the Rust library on another thread (Issue #4491).
+  `parent-selection` covers ranking, breeding-quota allocation and, with a
+  worker pool, each worker's first pair (selection, father copy and request
+  export). That first pair is dispatched without waiting for a timer turn so the
+  workers breed while result processing runs, as before. Every later pair yields
+  to the event loop first and is selected under `breeding`, with
+  `activeOperation` naming the step (`parent-selection`, then the father copy
+  and request export). The main-thread fallback with no worker pool is the one
+  behaviour change: every pair, the first included, is selected under
+  `breeding`. `result-processing` covers merging the completed training and
+  discovery results (`processCompletedResults`) while the workers breed.
   `breeding` covers the wait for worker breeding: in it the main thread
-  configures the mutator, selects every later pair and builds its father copy
-  (`selectParent`, `findFather`, `createCompatibleFatherFromCreatures`,
+  configures the mutator, takes every later pair and builds its father copy
+  (`ParentPairs.next`: a call to Rust, `createCompatibleFatherFromCreatures`,
   `Creature.fromJSON`), and handles each offspring a worker returns
   (`Creature.fromJSON`, memetic `discover`, and exporting the next pair). A
   stall under `breeding` can therefore be pair selection or father
@@ -978,14 +957,14 @@ measurement that tells the two apart.
   garbage collection (Issue #4281). An `await-breeding` stall that follows a
   `[DiscoveryReplayRunner] Worker init failed` line was, on releases before the
   replay-worker retry (Issue #4281), discovery replay scoring running directly
-  on the main thread; in a pool of two or more, replay workers are now retried
-  on a fresh worker thread rather than run there. `NeatEvolution` sets the phase
-  per generation through `neat.markPhase`, and `RunWatchdog.setPhase` forwards
-  it. A marker is cleared back to `untracked` when its work returns, so spans
-  between tracked phases (speciation, population assembly) read `untracked`.
-  Dedup and write-scores can overlap other work in time, so the field names the
-  most recently entered phase, not necessarily the one that is stuck. The list
-  is `EVENT_LOOP_WATCHDOG_PHASES` in
+  on the main thread. Replay now scores in threads of the Rust library (Issue
+  #4473). `NeatEvolution` sets the phase per generation through
+  `neat.markPhase`, and `RunWatchdog.setPhase` forwards it. A marker is cleared
+  back to `untracked` when its work returns, so spans between tracked phases
+  (speciation, population assembly) read `untracked`. Dedup and write-scores can
+  overlap other work in time, so the field names the most recently entered
+  phase, not necessarily the one that is stuck. The list is
+  `EVENT_LOOP_WATCHDOG_PHASES` in
   [`src/NEAT/EventLoopWatchdog.ts`](../src/NEAT/EventLoopWatchdog.ts).
 - **`heartbeatIntervalMS`** is the interval in force, so the age can be read
   against it.
@@ -1395,10 +1374,9 @@ one idle aarch64 Linux host running Deno 2.9.8 (a shared host, not a gate;
   A second run on the same host measured 537 ms / 1.7 s / 1.3 s / 5.5 s for the
   same four cases (indicative, shared host).
 
-From Issue #4231, fine-tune yields to the event loop, and from Issue #4316 it
-does so before each sub-step rather than only between candidates, so this block
-is no longer one synchronous stretch. Each sub-step remains synchronous, except
-that the compaction's core call runs in a pool worker when one can take it (see
+From Issue #4491 the candidates are made in the Rust library on another thread,
+so this block is gone from the main thread. The bench now measures that whole
+round trip (see
 [cooperative generation construction](#cooperative-generation-construction)).
 
 The 7.1.41 log cannot say how much of each generation's unitemised time is the
@@ -1448,9 +1426,9 @@ instant as the watchdog fired, and nothing ties the two together.
 
 **Reproduced.** `test/creature/EvolveRunWatchdogSuspension_test.ts` arms the
 real run watchdog past generation 2, enters `fitness` and runs a main-thread
-poll like `awaitWithinHardDeadline`'s: the real `shouldAbandonInFlight`
-predicate, on the real `HARD_DEADLINE_WATCHDOG_INTERVAL_MS`, against the same
-hard cap as the watchdog. It runs in a child process:
+poll like `awaitWithinHardDeadline`'s: the real `isPastRunDeadline` predicate,
+on the real `HARD_DEADLINE_WATCHDOG_INTERVAL_MS`, against the same hard cap as
+the watchdog. It runs in a child process:
 
 - A synchronous main-thread loop past the hard cap is killed with the breach
   line, and the poll never prints.
@@ -1557,10 +1535,9 @@ checks that each entry point arms, re-arms and disarms, including on error.
 
 ## 🔗 Related
 
-- [`src/NEAT/HardDeadline.ts`](../src/NEAT/HardDeadline.ts) — the pure
-  `computeHardDeadlineTS` helper, `HARD_DEADLINE_GRACE_MINUTES`, the abandon
-  predicate `shouldAbandonInFlight`, and the over-run helpers
-  (`hasTrainingOverrun`, `shouldStopStartingGenerations`).
+- [`src/NEAT/HardDeadline.ts`](../src/NEAT/HardDeadline.ts) — `runDeadlines`,
+  which asks [`neat-ai/src/budget.rs`](../neat-ai/src/budget.rs) for the
+  deadlines of a run, and `isPastRunDeadline`.
 - [`src/discovery/DiscoveryTimeout.ts`](../src/discovery/DiscoveryTimeout.ts) —
   `remainingTaskBudgetMinutes` honours `GRQ_TASK_DEADLINE_EPOCH` /
   `GRQ_TASK_MAX_SECONDS` when GRQ's `run_core.sh` exported them, and

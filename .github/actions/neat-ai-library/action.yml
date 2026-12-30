@@ -1,0 +1,34 @@
+name: Build NEAT-AI's own library
+description: >-
+  Builds libneat_ai from this checkout and points NEAT_AI_LIB_PATH at it for the
+  rest of the job.
+
+# Evolution, scoring and discovery all call this library (Issue #4494), so every
+# job that runs one of them needs this step first. The checkout stays in the
+# job: a local action is read from it.
+#
+# `.cargo/config.toml` builds for the CPU at hand, but the coverage shards run the
+# library on other runners, where such a build can die with SIGILL (exit 132). An
+# exported RUSTFLAGS replaces that config, so build for any x86-64-v2 CPU.
+
+outputs:
+  library-dir:
+    description: The folder that holds libneat_ai.so.
+    value: ${{ steps.build.outputs.library-dir }}
+
+runs:
+  using: composite
+  steps:
+    - id: build
+      name: Build the library
+      shell: bash
+      env:
+        RUSTFLAGS: "-C target-cpu=x86-64-v2"
+      run: |
+        set -euo pipefail
+        rustup toolchain install
+        cargo build --release --locked
+        library_dir="${GITHUB_WORKSPACE}/target/release"
+        test -f "${library_dir}/libneat_ai.so"
+        echo "library-dir=${library_dir}" >> "${GITHUB_OUTPUT}"
+        echo "NEAT_AI_LIB_PATH=${library_dir}" >> "${GITHUB_ENV}"

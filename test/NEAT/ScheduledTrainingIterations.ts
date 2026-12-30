@@ -36,7 +36,6 @@ class CapturingWorker {
 function createStubNeat(worker: CapturingWorker): Neat {
   const pool = {
     selectWorker: () => worker,
-    selectShortTaskWorker: () => undefined,
     getIdleWorkers: () => [],
   };
   return {

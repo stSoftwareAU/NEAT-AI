@@ -1,5 +1,6 @@
-import { assertEquals, assertStringIncludes } from "@std/assert";
-import { fromFileUrl } from "@std/path";
+import { assertEquals, assertExists, assertStringIncludes } from "@std/assert";
+import { dirname, fromFileUrl } from "@std/path";
+import { findNeatAiLibrary } from "@utils/NeatAiLibrary.ts";
 import { nativeProcessFixture, REPO_ROOT } from "./_nativeProcessFixture.ts";
 
 for (const failure of [false, true]) {
@@ -151,10 +152,7 @@ Deno.test({
 for (
   const symbol of [
     "check_gpu_available_in_lifecycle",
-    "rank_focus_neurons",
     "read_discovery_records_ffi",
-    "merge_discovery_parquet",
-    "record_discovery",
   ]
 ) {
   Deno.test({
@@ -167,6 +165,8 @@ for (
       });
       try {
         const fixture = await nativeProcessFixture(dir);
+        const realLibrary = findNeatAiLibrary();
+        assertExists(realLibrary);
         const library = `${dir}/discovery.${
           Deno.build.os === "darwin" ? "dylib" : "so"
         }`;
@@ -180,6 +180,12 @@ for (
             fromFileUrl(
               new URL("fixtures/DiscoveryProbeBlocker.c", import.meta.url),
             ),
+            // The calls that the fixture does not stand in for, such as those
+            // that read the options, go on to the real library.
+            Deno.build.os === "darwin"
+              ? `-Wl,-rpath,${dirname(realLibrary)}`
+              : "-Wl,--no-as-needed",
+            realLibrary,
           ],
           stdin: "null",
           stderr: "piped",
@@ -204,7 +210,7 @@ for (
           env: {
             ...fixture.env,
             NEAT_TEST_NO_WAIT: "1",
-            NEAT_AI_DISCOVERY_LIB_PATH: library,
+            NEAT_AI_LIB_PATH: library,
             NEAT_TEST_DISCOVERY_SYMBOL: symbol,
           },
           stdin: "null",

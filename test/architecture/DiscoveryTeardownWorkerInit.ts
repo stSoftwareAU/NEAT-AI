@@ -14,6 +14,8 @@
  * and the parent reads the child's combined output. The child script is an
  * inline string, as in `test/architecture/DiscoveryGpuOffProcess.ts`.
  */
+import { findNeatAiLibrary } from "@utils/NeatAiLibrary.ts";
+import { makeDataDir } from "@architecture/DataSet.ts";
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl } from "@std/path/from-file-url";
 
@@ -89,7 +91,7 @@ Deno.exit(0);
       NEAT_SCORER_GPU: "off",
     };
     for (
-      const key of ["PATH", "HOME", "DENO_DIR", "NEAT_AI_DISCOVERY_LIB_PATH"]
+      const key of ["PATH", "HOME", "DENO_DIR", "NEAT_AI_LIB_PATH"]
     ) {
       const value = Deno.env.get(key);
       if (value !== undefined) env[key] = value;
@@ -237,10 +239,10 @@ Deno.test({
     const workDir = await Deno.makeTempDir({ prefix: "teardown-lifecycle-" });
     try {
       const source = `${workDir}/fixture.rs`;
-      const library = `${workDir}/libneat_ai_discovery.so`;
+      const library = `${workDir}/libneat_ai.so`;
       await Deno.writeTextFile(source, stalledLifecycleFixture);
       // The controlled FFI fixture does not spawn a real executable.
-      await Deno.writeTextFile(`${workDir}/neat_ai_discovery`, "");
+      await Deno.writeTextFile(`${workDir}/neat_ai`, "");
       const compile = await new Deno.Command("rustc", {
         args: [
           "--crate-type",
@@ -333,7 +335,7 @@ try {
         const env: Record<string, string> = {
           NEAT_AI_DISCOVERY_GPU: "on",
           NEAT_SCORER_GPU: "off",
-          NEAT_AI_DISCOVERY_LIB_PATH: library,
+          NEAT_AI_LIB_PATH: library,
         };
         for (const key of ["PATH", "HOME", "DENO_DIR"]) {
           const value = Deno.env.get(key);
@@ -370,7 +372,7 @@ Deno.test({
   ignore: Deno.build.os !== "linux" ||
     Deno.env.get("NEAT_AI_DISCOVERY_REQUIRE_LIB") !== "1",
   async fn() {
-    const library = Deno.env.get("NEAT_AI_DISCOVERY_LIB_PATH");
+    const library = findNeatAiLibrary();
     assert(library, "the required-library lane supplies the real cdylib");
     const workDir = await Deno.makeTempDir({ prefix: "discovery-child-rss-" });
     const executable = `${workDir}/worker`;
@@ -387,6 +389,11 @@ Deno.test({
         free_discovery_result: { parameters: ["pointer"], result: "void" },
       } as const,
     );
+    const samples = Array.from({ length: 20 }, (_, i) => ({
+      input: new Float32Array([i / 20]),
+      output: new Float32Array([i / 10]),
+    }));
+    const dataDir = makeDataDir(samples, samples.length);
     let id = 0n;
     let worker: Worker | undefined;
     let drained = false;
@@ -419,47 +426,57 @@ const { adoptDiscoveryTeardownLatch } = await import(${
             "architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts",
           ))
         });
-const { runAnalysisUnderMemoryGuard } = await import(${
-          JSON.stringify(moduleUrl(
-            "architecture/ErrorGuidedStructuralEvolution/DiscoveryAnalysisMemory.ts",
-          ))
+const { callNeatAi, callNeatAiAsync } = await import(${
+          JSON.stringify(moduleUrl("utils/NeatAiLibrary.ts"))
         });
-const { analyzeParallel } = await import(${
-          JSON.stringify(moduleUrl(
-            "architecture/ErrorGuidedStructuralEvolution/RustDiscoveryOperations.ts",
-          ))
-        });
-const { DEFAULT_MEMORY_CONFIG } = await import(${
-          JSON.stringify(moduleUrl("config/MemoryConfig.ts"))
+const { usualConfig } = await import(${
+          JSON.stringify(moduleUrl("config/NeatConfig.ts"))
         });
 self.onmessage = async ({ data }) => {
   adoptDiscoveryTeardownLatch(data.buffer, data.id);
   const mb = 1024 * 1024;
-  const result = await runAnalysisUnderMemoryGuard(
-    { ...DEFAULT_MEMORY_CONFIG, nativeBudgetBytes: 1000 * mb },
-    () => analyzeParallel({
-      requireGpu: false,
-      parquetFile: "/nonexistent/child-memory.parquet",
-      creature: {
-        neurons: [{ uuid: "output-0", type: "output", squash: "IDENTITY", bias: 0 }],
-        synapses: [{ from_uuid: "input-0", to_uuid: "output-0", weight: 0.4 }],
-        input: 1,
-        output: 1,
-      },
-      focusNeurons: ["output-0"],
-    }),
-    {
-      intervalMs: 20,
-      provider: () => ({
-        rss: 400 * mb,
-        heapUsed: 10 * mb,
-        heapTotal: 100 * mb,
-        external: 0,
-        heapLimit: 1000 * mb,
-      }),
+  const run = crypto.randomUUID();
+  const found = await callNeatAiAsync("discovery.discover", {
+    run,
+    id: "child-memory",
+    creature: {
+      neurons: [{ uuid: "output-0", type: "output", squash: "IDENTITY", bias: 0 }],
+      synapses: [{ fromUUID: "input-0", toUUID: "output-0", weight: 0.4 }],
+      input: 1,
+      output: 1,
     },
-  );
-  self.postMessage(result);
+    data: data.dataDir,
+    folder: data.folder,
+    keepFiles: false,
+    reuseRecording: false,
+    sampleRate: 1,
+    batchSize: 10,
+    recordsPerChunk: 100,
+    bytesPerChunk: 100_000,
+    minimumCoverage: 0,
+    recordingTime: 60_000,
+    analysisTime: 60_000,
+    neurons: 1,
+    neuronsAtATime: 1,
+    timePerAnalysis: 60_000,
+    neuronsFirst: [],
+    costOfGrowth: 1e-7,
+    costName: "MSE",
+    memory: { ...usualConfig().memory, nativeBudgetBytes: 1000 * mb },
+    usage: {
+      rss: 400 * mb,
+      heapUsed: 10 * mb,
+      heapTotal: 100 * mb,
+      external: 0,
+      heapLimit: 1000 * mb,
+      machine: 0,
+    },
+    gpuLifecycle: data.id,
+    verbose: true,
+    seed: 1,
+  });
+  const { lines } = callNeatAi("discovery.look", { run, end: true });
+  self.postMessage({ found, lines: lines.map(({ text }) => text) });
 };
 // A module worker with top-level await may not see a message posted before
 // its imports settle, so announce readiness and let the parent reply.
@@ -471,19 +488,20 @@ self.postMessage({ ready: true });
       });
       const activeWorker = worker;
       const result = await new Promise<{
-        cancelled: boolean;
-        value: {
-          memoryPressureCancelled?: boolean;
-          cancelled?: boolean;
-          helpfulSynapses?: unknown[];
-          helpfulNeurons?: unknown[];
-        } | null;
+        found: {
+          analysisOutcome: string;
+          addHelpfulSynapses?: unknown[];
+          addHelpfulNeurons?: unknown[];
+        };
+        lines: string[];
       }>((resolve, reject) => {
         activeWorker.onmessage = ({ data }) => {
           if (data?.ready === true) {
             activeWorker.postMessage({
               buffer: latch.buffer,
               id: Number(id),
+              dataDir,
+              folder: `${workDir}/runs`,
             });
           } else {
             resolve(data);
@@ -502,15 +520,16 @@ self.postMessage({ ready: true });
           15_000,
         );
       });
-      assertEquals(
-        result.cancelled,
-        true,
+      const log = result.lines.join("\n");
+      assertStringIncludes(
+        log,
+        "cancelled in-flight discovery analysis",
         "combined RSS must cancel the live pass",
       );
-      assertEquals(result.value?.memoryPressureCancelled, true);
-      assertEquals(result.value?.cancelled, true);
-      assertEquals(result.value?.helpfulSynapses?.length ?? 0, 0);
-      assertEquals(result.value?.helpfulNeurons?.length ?? 0, 0);
+      assertStringIncludes(log, "analysis cancelled by memory pressure");
+      assertEquals(result.found.analysisOutcome, "native-analysis-unavailable");
+      assertEquals(result.found.addHelpfulSynapses, undefined);
+      assertEquals(result.found.addHelpfulNeurons, undefined);
     } finally {
       clearTimeout(watchdog);
       try {
@@ -532,6 +551,7 @@ self.postMessage({ ready: true });
         worker?.terminate();
         if (id === 0n || drained) handle.close();
         await Deno.remove(workDir, { recursive: true });
+        await Deno.remove(dataDir, { recursive: true });
       }
     }
   },

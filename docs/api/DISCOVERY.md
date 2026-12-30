@@ -1,16 +1,17 @@
 # 🔬 Discovery API
 
 Programmatic entry points for error-pattern-driven structural growth via the
-NEAT-AI-Discovery FFI (Foreign Function Interface) extension.
+NEAT-AI-Discovery, which NEAT-AI's Rust library calls through FFI (Foreign
+Function Interface).
 
 > **Acronyms:** API (Application Programming Interface), FFI (Foreign Function
 > Interface), GPU (Graphics Processing Unit), MB (Megabyte), JSON (JavaScript
 > Object Notation).
 
-Discovery uses the Rust FFI extension
-([NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery)) for
-GPU-accelerated structural analysis. It analyses error patterns and suggests
-neurons/synapses to add.
+Discovery uses
+[NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery), which is
+built into NEAT-AI's Rust library, for GPU-accelerated structural analysis. It
+analyses error patterns and suggests neurons/synapses to add.
 
 ## 📦 Exports documented here
 
@@ -20,7 +21,7 @@ neurons/synapses to add.
 - `checkDiskSpace`, `estimateRequiredDiskSpaceMB`, `getAvailableDiskSpaceMB`,
   `logDiscoveryDiskUsage`, `measureDirectorySize`, `preFlightDiskSpaceCheck`
 - `DirectorySizeResult`, `DiskSpaceCheckResult`
-- `DiskSpaceConfig`, `RequiredDiskSpaceConfig`, `DEFAULT_DISK_SPACE_CONFIG`
+- `DiskSpaceConfig`, `RequiredDiskSpaceConfig`
 
 ```typescript
 import {
@@ -46,15 +47,15 @@ Discovery is configured via `NeatOptions` fields (full definitions in the
 [Configuration reference](CONFIGURATION.md#-discovery-fields)):
 
 > [!NOTE]
-> The Discovery API requires the optional
-> [NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) Rust
-> FFI extension. Without it, the discovery phase is skipped gracefully and
-> evolution continues normally.
+> The Discovery API requires NEAT-AI's Rust library, `libneat_ai`
+> ([how to install it](../troubleshooting/DISCOVERY.md#-installing-libneat_ai)).
+> Evolution needs that library too, and stops without it.
 
 - `discoverySampleRate` (default `0.2`) — fraction of training data used.
 - `discoveryRecordTimeOutMinutes` (default `5`) — recording phase timeout.
 - `discoveryAnalysisTimeoutMinutes` (default `10`) — analysis phase timeout.
-- `discoveryBatchSize` (default `128`) — samples per batch.
+- `discoveryBatchSize` (default `128`) — samples read between two looks at the
+  chunk's size.
 - `discoveryMaxNeurons` (default `6`) — max neurons per iteration.
 
 ## 📊 DiscoveryEvaluationSummary
@@ -126,8 +127,6 @@ import type {
   DiskSpaceConfig,
   RequiredDiskSpaceConfig,
 } from "@stsoftware/neat-ai";
-
-import { DEFAULT_DISK_SPACE_CONFIG } from "@stsoftware/neat-ai";
 ```
 
 | Function                                                                                 | Purpose                                                                                      |
@@ -141,8 +140,8 @@ import { DEFAULT_DISK_SPACE_CONFIG } from "@stsoftware/neat-ai";
 
 Every threshold is a **plain number of megabytes** — these functions take
 scalars, not a config object. `DiskSpaceConfig` is the shape used by
-`NeatOptions` to carry those thresholds, and its defaults are exposed as
-`DEFAULT_DISK_SPACE_CONFIG`.
+`NeatOptions` to carry those thresholds, and its defaults are in
+[EVOLVE_OPTIONS.md](../EVOLVE_OPTIONS.md#discoverydiskspace).
 
 For a full guide, see [`docs/DISCOVERY_GUIDE.md`](../DISCOVERY_GUIDE.md) and
 [`docs/GPU_ACCELERATION.md`](../GPU_ACCELERATION.md).
@@ -155,7 +154,7 @@ For a full guide, see [`docs/DISCOVERY_GUIDE.md`](../DISCOVERY_GUIDE.md) and
   `discoveryDiskSpace` sub-config.
 - [Compute / multithreading](COMPUTE.md) — WASM (WebAssembly) cache controls
   referenced when discovery proposes new topology.
-- [Errors](ERRORS.md) — discovery operations may surface `BreedExhaustionError`.
+- [Errors](ERRORS.md) — what discovery operations may throw.
 - [`docs/DISCOVERY_GUIDE.md`](../DISCOVERY_GUIDE.md) — operator workflow.
 - [`docs/DISCOVERY_DIR.md`](../DISCOVERY_DIR.md) — `Creature.discoveryDir()`
   contract and on-disk layout.

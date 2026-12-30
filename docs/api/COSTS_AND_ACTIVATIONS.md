@@ -123,9 +123,9 @@ The same file also compares the `score` field `rust_scorer` returns — which
 `Score.ts`'s `calculate` over the scorer's own error (Issue #3867). Given the
 same error and the same growth cost the two formulae agree **bit-for-bit**, so
 the only thing separating `record.score` from `creature.score` is the growth
-cost: `rust_scorer` hardcodes it at `DEFAULT_COST_OF_GROWTH` and offers no flag,
-while `Fitness` passes whatever the run configured. Both facts are pinned as
-assertions, so a formula move on either side fails the lane.
+cost: `rust_scorer` hardcodes it at the default `costOfGrowth` and offers no
+flag, while `Fitness` passes whatever the run configured. Both facts are pinned
+as assertions, so a formula move on either side fails the lane.
 
 ### 🦀 Training costs (`trainDir`, Issue #4241)
 
@@ -237,36 +237,17 @@ interface TaskDescriptor {
 `OTHER_COST_NAME` is `"OTHER"`; `OTHER_TASK_DESCRIPTOR` is the fully-`unknown`
 descriptor returned for any unrecognised cost.
 
-#### FFI wire shape (Issue #3012)
+#### How discovery uses it (Issue #3012)
 
-The `TaskDescriptor` above uses snake_case **internal** names. NEAT-AI-Discovery
-(the Rust consumer) deserialises a different, PascalCase shape, so every
-descriptor crossing the FFI boundary is mapped through
-`taskDescriptorToRustWire(descriptor, numOutputs)` first. Forwarding the
-internal shape unchanged makes Rust fail with `unknown variant 'unbounded'`.
-
-```typescript
-interface RustWireTaskDescriptor {
-  readonly targetTopology: RustWireTopology; // "Independent" | "Simplex" | …
-  readonly targetRange: RustWireRange; // "Unbounded" | "Positive" | …
-  readonly outputSquashFamily: RustWireSquashFamily; // "BoundedUnipolar" | …
-  readonly numOutputs: number; // from the creature export
-}
-```
-
-| Internal field       | Wire field           | Example mapping                        |
-| -------------------- | -------------------- | -------------------------------------- |
-| `topology`           | `targetTopology`     | `independent` → `Independent`          |
-| `range`              | `targetRange`        | `signed_unit` → `SignedUnit`           |
-| `outputSquashFamily` | `outputSquashFamily` | `bounded_unipolar` → `BoundedUnipolar` |
-| _(none)_             | `numOutputs`         | output neuron count                    |
-| `costName`           | _(dropped)_          | never sent on the wire                 |
+Discovery's analysis is given the cost's name alone. The `neat-ai` crate looks
+up core's descriptor and hands NEAT-AI-Discovery its own `TaskDescriptor`, with
+the number of outputs. A cost that core does not know, a custom one included,
+counts as `OTHER`, and its name goes no further.
 
 ```mermaid
 flowchart LR
-  A["costNameToTaskDescriptor<br/>(snake_case internal)"] --> B["taskDescriptorToRustWire<br/>(PascalCase wire)"]
-  B --> C["recordDiscovery /<br/>analyzeParallel FFI"]
-  C --> D["NEAT-AI-Discovery (Rust)"]
+  A["cost's name"] --> B["core's descriptor<br/>(neat-ai crate)"]
+  B --> C["NEAT-AI-Discovery<br/>TaskDescriptor"]
 ```
 
 ---

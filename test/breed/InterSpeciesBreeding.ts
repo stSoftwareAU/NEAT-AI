@@ -9,7 +9,6 @@
 import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import { Creature, CreatureUtil } from "../../mod.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
-import { geneticCompatibility } from "@breed/GeneticCompatibility.ts";
 import { Offspring } from "@architecture/Offspring.ts";
 import { inputWeightCrossover } from "./BetweenSpecies.ts";
 
@@ -22,23 +21,6 @@ function loadSampleCreature(name: string): Creature {
   );
   return Creature.fromJSON(json);
 }
-
-// ─── 1. Genetic compatibility verification ─────────────────────────────
-
-Deno.test(
-  "GRQ-25-1 and Europa have near-zero genetic compatibility",
-  () => {
-    const grq = loadSampleCreature("grq-25-1");
-    const europa = loadSampleCreature("europa");
-
-    const compat = geneticCompatibility(grq, europa);
-    assertEquals(
-      compat,
-      0,
-      "GRQ-25-1 and Europa share no hidden neuron UUIDs — compatibility should be 0",
-    );
-  },
-);
 
 Deno.test(
   "Both sample creatures have valid UUIDs",

@@ -1,6 +1,6 @@
 import { assert } from "@std/assert";
 import { Creature } from "@creature";
-import { fineTuneImprovementCooperatively } from "@blackbox/FineTune.ts";
+import { tune } from "./tune.ts";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 
 Deno.test(
@@ -73,14 +73,7 @@ Deno.test(
     fittest.score = 10;
     previous.score = 9;
 
-    const tunedPopulation = await fineTuneImprovementCooperatively(
-      undefined,
-      fittest,
-      previous,
-      false, // feedbackLoop=false => forward-only run
-      3,
-      false,
-    );
+    const tunedPopulation = await tune(fittest, previous, 3);
 
     assert(
       tunedPopulation.length > 0,

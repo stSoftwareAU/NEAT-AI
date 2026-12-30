@@ -40,7 +40,7 @@ Deno.test({
           return ".dylib";
       }
     })();
-    const fakeLibPath = join("/virtual", `libneat_ai_discovery${extension}`);
+    const fakeLibPath = join("/virtual", `libneat_ai${extension}`);
 
     const fakeFileInfo: Deno.FileInfo = {
       isFile: true,
@@ -94,9 +94,6 @@ Deno.test({
 
     const fakeLib = {
       symbols: {
-        record_discovery: () => {
-          throw new Error("record_discovery should not be called");
-        },
         analyze_synapses: () => {
           throw new Error("analyze_synapses should not be called");
         },
@@ -104,22 +101,17 @@ Deno.test({
           throw new Error("analyze_neurons should not be called");
         },
         read_discovery_records_ffi: () => resultPtr,
-        merge_discovery_parquet: () => {
-          throw new Error("merge_discovery_parquet should not be called");
-        },
         free_discovery_result: () => {},
       },
       close: () => {},
     } as unknown as Deno.DynamicLibrary<
       {
-        record_discovery: { parameters: ["pointer"]; result: "pointer" };
         analyze_synapses: { parameters: ["pointer"]; result: "pointer" };
         analyze_neurons: { parameters: ["pointer"]; result: "pointer" };
         read_discovery_records_ffi: {
           parameters: ["pointer"];
           result: "pointer";
         };
-        merge_discovery_parquet: { parameters: ["pointer"]; result: "pointer" };
         free_discovery_result: { parameters: ["pointer"]; result: "void" };
       }
     >;
@@ -141,8 +133,7 @@ Deno.test({
     const envGetStub = stub(
       Deno.env,
       "get",
-      (key: string) =>
-        key === "NEAT_AI_DISCOVERY_LIB_PATH" ? fakeLibPath : undefined,
+      (key: string) => key === "NEAT_AI_LIB_PATH" ? fakeLibPath : undefined,
     );
     const envSetStub = stub(Deno.env, "set");
 

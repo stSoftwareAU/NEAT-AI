@@ -1,6 +1,6 @@
 //! Taking a synapse or a neuron away.
 
-use neat_ai::discovery::construction::{Reason, log::LIMIT};
+use neat_ai::discovery::construction::{LIMIT, Reason};
 use neat_core::Creature;
 
 use super::*;
@@ -285,5 +285,54 @@ fn what_is_remembered_of_the_neuron_goes_with_it() {
             memory.to_string(),
             r#"{"generation":3,"score":-0.5,"biases":{"b":0.2},"weights":[{"fromUUID":"b","toUUID":"output-0","weight":0.35}],"ancestry":[{"generation":2,"score":-0.6,"biases":{"b":0.21},"weights":[]}]}"#
         );
+    }
+}
+
+/// Without its constant every branch of the `IF` would say something else.
+#[test]
+fn a_constant_that_an_if_hears_stays() {
+    let mut base: serde_json::Value = serde_json::from_str(
+        &network(
+            1,
+            "limit 1, yes 1, no 1, if 0 IF, output-0 0",
+            "input-0>if 1 condition, limit>if -0.4 condition, yes>if 0.65 positive, \
+             no>if -0.45 negative, if>output-0 1",
+        )
+        .to_json()
+        .expect("text"),
+    )
+    .expect("JSON");
+    for neuron in base["neurons"]
+        .as_array_mut()
+        .expect("neurons")
+        .iter_mut()
+        .take(3)
+    {
+        neuron["type"] = "constant".into();
+        neuron.as_object_mut().expect("a neuron").remove("squash");
+    }
+    let base = creature(&base.to_string());
+    assert_valid(&base);
+    for constant in ["limit", "yes", "no"] {
+        assert_nothing(|shop| {
+            shop.remove_neuron(&base, &weak_saying(constant, 1.0), Reason::LowImpact)
+        });
+    }
+}
+
+#[test]
+fn a_removal_keeps_the_tags() {
+    let mut base = pair();
+    base.tags_mut().set("ancestor", "seed");
+    base.synapse_tags_mut("b", "output-0", SynapseType::Standard)
+        .expect("a synapse")
+        .set("path", "old");
+    for left in [
+        cut(&base, "input-0", "a"),
+        made(|shop| shop.remove_neuron(&base, &weak_saying("a", 0.1), Reason::LowImpact)),
+    ] {
+        let read = creature(&left.to_json().expect("text"));
+        assert_eq!(creature_tag(&read, "ancestor"), Some("seed"));
+        assert_eq!(synapse_tag(&read, "b", "output-0", "path"), Some("old"));
     }
 }

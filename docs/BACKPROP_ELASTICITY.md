@@ -86,8 +86,8 @@ There are two related flows:
 
 - **Training back propagation** (the Rust trainer,
   `libneat_ai_backpropagation`): decides how to adjust weights/biases.
-- **Recording/backprop attribution** (`Creature.record()`, computed by
-  neat-core's `ErrorRecorder` since Issue #4417): records per-neuron error
+- **Recording/backprop attribution** (neat-core's `ErrorRecorder`, which the
+  recording in `libneat_ai` runs over every sample): records per-neuron error
   signals for Explorer visualisation and for discovery.
 
 Both flows now apply the same core idea:
@@ -229,10 +229,8 @@ back to.
 
 - Training bridge to the Rust trainer:
   [`src/architecture/training/RustTrainDirBridge.ts`](../src/architecture/training/RustTrainDirBridge.ts)
-- Elastic distribution adapter, a TypeScript shim around the WASM
-  `distribute_elastic_error` kernel, which fails with a `WasmError` when the
-  bundle cannot be loaded (Issue #2416):
-  [`src/propagate/ElasticDistribution.ts`](../src/propagate/ElasticDistribution.ts)
+- Discovery's error recorder, which shares errors out the same way inside core:
+  [`neat-ai/src/discovery/recording/recorder.rs`](../neat-ai/src/discovery/recording/recorder.rs)
 - Example saturating squash:
   [`src/methods/activations/types/ArcTan.ts`](../src/methods/activations/types/ArcTan.ts)
 - WASM artefacts (vendored from the pinned NEAT-AI-core revision):

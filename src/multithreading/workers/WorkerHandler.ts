@@ -16,6 +16,7 @@
  * problems: a worker that fails to initialise rejects its pending work with the
  * captured error rather than hanging or reporting an empty result.
  */
+import type { CrossoverOptions } from "@breed/CrossoverOptions.ts";
 import { assert } from "@std/assert";
 import { seedForElsewhere } from "@utils/RandomNumberGenerator.ts";
 import { addTag, getTag } from "@stsoftware/tags/mod";
@@ -38,7 +39,7 @@ import type {
   CandidateNeuron,
   CandidateSquash,
   CandidateSynapse,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
+} from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
 import type { BreedingSubPhaseTiming } from "@config/TrainingEvent.ts";
 import type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
 import type { NeatConfig } from "@config/NeatConfig.ts";
@@ -50,11 +51,6 @@ import type { RecordCoverageReport } from "@architecture/ErrorGuidedStructuralEv
 import { getLogger } from "@utils/Logger.ts";
 import { openWorkerDiscoveryGpuLifecycle } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 import { clearForGc } from "@utils/ReleasableRef.ts";
-import type {
-  CoreCompactRefusal,
-  CoreCompactVariantsRequest,
-  CoreCompactVariantsSuccess,
-} from "@wasm/WasmCompactCreature.ts";
 import {
   getInitTimeoutMs,
   WorkerHandlerBase,
@@ -201,20 +197,12 @@ export interface RequestData {
     seed?: number;
     /** Mother creature export object (passed directly, no JSON serialisation) */
     mother: CreatureExport;
+    /** The mother's score, which her export does not hold. */
+    motherScore?: number;
     /** Father creature export object (passed directly, no JSON serialisation) */
     father: CreatureExport;
-    /** Genetic compatibility threshold for crossover */
-    geneticCompatibilityThreshold: number;
-    /** Whether to create forward-only offspring */
-    forwardOnly: boolean;
-  };
-  /**
-   * Both compaction variants of one creature (Issue #4316). The main thread
-   * builds the request and turns the answer into Creatures.
-   */
-  compactVariants?: {
-    /** Core's `compact_creature` variants request */
-    request: CoreCompactVariantsRequest;
+    /** How to cross them. */
+    options: CrossoverOptions;
   };
 }
 
@@ -327,7 +315,7 @@ export interface ResponseData {
     resultCheckpointPath?: string;
     /** Optional candidate activation functions */
     candidateSquashes?: CandidateSquash[];
-    /** Time spent re-scoring candidates (ms) - set by DiscoveryRunner after evaluation */
+    /** Time spent re-scoring candidates (ms) */
     reScoringTime?: number;
     /**
      * Issue #1020: Improved creature JSON for direct addition to population.
@@ -387,11 +375,6 @@ export interface ResponseData {
      * Only present when breeding succeeded and the worker captured timing.
      */
     subPhaseTiming?: BreedingSubPhaseTiming;
-  };
-  /** Compaction variants response (Issue #4316) */
-  compactVariants?: {
-    /** Core's answer: both variants, or its refusal */
-    answer: CoreCompactVariantsSuccess | CoreCompactRefusal;
   };
 }
 
@@ -719,16 +702,10 @@ export class WorkerHandler
    *
    * @param mother - The mother creature
    * @param father - The father creature
-   * @param geneticCompatibilityThreshold - Threshold for genetic compatibility
-   * @param forwardOnly - Whether to create forward-only offspring
+   * @param options - How to cross them
    * @returns Promise resolving to the response data
    */
-  breed(
-    mother: Creature,
-    father: Creature,
-    geneticCompatibilityThreshold: number,
-    forwardOnly: boolean,
-  ) {
+  breed(mother: Creature, father: Creature, options: CrossoverOptions) {
     // Allocate before dispatch so worker scheduling cannot choose the seed.
     const seed = seedForElsewhere();
     const data: RequestData = {
@@ -736,9 +713,9 @@ export class WorkerHandler
       breed: {
         seed,
         mother: mother.exportJSON(),
+        motherScore: mother.score,
         father: father.exportJSON(),
-        geneticCompatibilityThreshold,
-        forwardOnly,
+        options,
       },
     };
 
@@ -746,26 +723,6 @@ export class WorkerHandler
       // Clear large creature data after structured clone completes.
       clearForGc(data.breed!, "mother");
       clearForGc(data.breed!, "father");
-    });
-  }
-
-  /**
-   * Run core's variants compaction in the worker (Issue #4316): one synchronous
-   * call which would otherwise hold the main thread.
-   *
-   * @param request - The request built by `compactVariantsRequest`; the caller
-   *   keeps its own reference for reading the answer
-   * @returns Promise resolving to the response data
-   */
-  compactVariants(request: CoreCompactVariantsRequest) {
-    const data: RequestData = {
-      taskID: this.taskID++,
-      compactVariants: { request },
-    };
-
-    return this.makePromiseDeferred(data, () => {
-      // Release the message's reference after the structured clone.
-      clearForGc(data.compactVariants!, "request");
     });
   }
 }

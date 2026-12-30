@@ -64,7 +64,6 @@
 
 import { Creature } from "@creature";
 import { Offspring } from "@architecture/Offspring.ts";
-import { geneticCompatibility } from "@breed/GeneticCompatibility.ts";
 import { describe } from "@utils/Statistics.ts";
 
 const DEFAULT_N = 200;
@@ -89,7 +88,7 @@ export interface OffspringSample {
 export interface BaselineResult {
   /** Sample size actually produced (offspring that breeding returned). */
   readonly n: number;
-  /** `geneticCompatibility(mother, father)` recorded once at start. */
+  /** How alike the parents are, recorded once at start. */
   readonly baselineCompatibility: number;
   /** Per-offspring measurements. */
   readonly samples: OffspringSample[];
@@ -98,8 +97,7 @@ export interface BaselineResult {
 /**
  * Computes the proportion of `child`'s hidden-neuron wire keys that also
  * appear in `parent`'s hidden-neuron wire keys. Returns `1` when the
- * child has no hidden neurons (vacuous match — same convention as
- * `geneticCompatibility`).
+ * child has no hidden neurons (vacuous match).
  */
 export function sharedNeuronProportion(
   child: Creature,
@@ -129,7 +127,12 @@ export function runBaseline(
   father: Creature,
   n: number = DEFAULT_N,
 ): BaselineResult {
-  const baselineCompatibility = geneticCompatibility(mother, father);
+  // The share of the smaller one's hidden neurons that the other has too, as
+  // NEAT-AI-core's `genetic_compatibility` has it.
+  const baselineCompatibility = Math.max(
+    sharedNeuronProportion(mother, father),
+    sharedNeuronProportion(father, mother),
+  );
   const samples: OffspringSample[] = [];
   let attempts = 0;
   // Cap attempts at 4N so a high failure rate does not produce an

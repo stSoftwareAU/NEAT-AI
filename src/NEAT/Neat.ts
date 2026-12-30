@@ -14,7 +14,6 @@ import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { DeDuplicator } from "@architecture/DeDuplicator.ts";
 import { Fitness } from "@architecture/Fitness.ts";
-import { AdaptiveFineTuneTracker } from "@blackbox/AdaptiveFineTuneTracker.ts";
 import { Breed } from "@breed/Breed.ts";
 import { createNeatConfig, type NeatConfig } from "@config/NeatConfig.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
@@ -26,9 +25,9 @@ import { WorkerPool } from "@multithreading/WorkerPool.ts";
 import type { CrisprInterface } from "@reconstruct/CRISPR.ts";
 import { Genus } from "@neat/Genus.ts";
 import {
-  computeHardDeadlineTS,
   type EvolveTerminationReason,
-  shouldAbandonInFlight,
+  isPastRunDeadline,
+  runDeadlines,
 } from "@neat/HardDeadline.ts";
 import type { EventLoopWatchdogPhase } from "@neat/EventLoopWatchdog.ts";
 import {
@@ -51,7 +50,7 @@ import {
 import { getLogger } from "@utils/Logger.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
 import {
-  isPastTrainingDeadline,
+  overdueTraining,
   TRAINING_TASK_WATCHDOG_GRACE_MS,
 } from "@neat/PerTaskTrainingTimeout.ts";
 import { configureSubnetworkIndex } from "@discovery/SubnetworkHashIndex.ts";
@@ -198,8 +197,11 @@ export class Neat {
   readonly mutationOperatorTelemetry: MutationOperatorTelemetry;
 
   /**
-  /** Adaptive fine-tune population tracker (Issue #1323) */
-  readonly fineTuneTracker: AdaptiveFineTuneTracker;
+  /**
+   * Whether fine tuning made each of the latest fittest creatures. It decides how
+   * many candidates the next generation tunes (Issue #1323).
+   */
+  readonly fineTuneOutcomes: boolean[] = [];
 
   /**
    * Discovery replay queue for non-blocking background replay of cached
@@ -457,16 +459,13 @@ export class Neat {
 
     this.injectedNow = clock?.now;
     this.runNow = clock?.now ?? Date.now;
-    const startTS = clock?.startMS ?? Date.now();
-    this.endTimeTS = options.timeoutMinutes
-      ? startTS + Math.max(1, options.timeoutMinutes) * 60_000
-      : 0;
-    // Issue #2895: shared absolute hard cap (endTimeTS + clamped grace). 0 when
-    // no timeout is configured, mirroring endTimeTS.
-    this.hardDeadlineTS = computeHardDeadlineTS(
-      startTS,
-      options.timeoutMinutes ?? 0,
-    ) ?? 0;
+    const deadlines = runDeadlines(
+      clock?.startMS ?? Date.now(),
+      options.timeoutMinutes,
+    );
+    this.endTimeTS = deadlines.end;
+    // Issue #2895: the hard cap that every phase shares.
+    this.hardDeadlineTS = deadlines.hard;
     this.CRISPRs = Neat.deepCloneAndShuffle(this.config.CRISPRs);
 
     this.plateauDetector = new PlateauDetector(this.config.plateauDetection);
@@ -489,10 +488,6 @@ export class Neat {
     // offspring's evaluation cost is attributed to the operators that made it.
     this.mutationOperatorTelemetry = new MutationOperatorTelemetry();
     this.fitness.setMutationTelemetry(this.mutationOperatorTelemetry);
-
-    this.fineTuneTracker = new AdaptiveFineTuneTracker(
-      this.config.fineTunePopulation,
-    );
 
     this.discoveryReplayQueue = new DiscoveryReplayQueue();
 
@@ -795,24 +790,15 @@ export class Neat {
         // kept too: it waits on no worker, its fine-tune is bounded work that
         // records the result, and the hard deadline guard still applies.
         // Tasks with no recorded deadline, or a recorded `0` ("no per-task
-        // deadline", which `isPastTrainingDeadline` never reports as past), are
+        // deadline", which `overdueTraining` never reports as past), are
         // abandoned as before: nothing else would ever end the wait for them
         // (Issue #2871).
         const keep = new Set<string>();
         if (!(this.hardDeadlineTS > 0 && nowTS >= this.hardDeadlineTS)) {
-          for (const uuid of this.trainingInProgress.keys()) {
-            const deadlineTS = this.trainingDeadlines.get(uuid);
-            if (
-              deadlineTS !== undefined &&
-              deadlineTS > 0 &&
-              !isPastTrainingDeadline(
-                deadlineTS,
-                nowTS,
-                TRAINING_TASK_WATCHDOG_GRACE_MS,
-              )
-            ) {
-              keep.add(uuid);
-            }
+          for (
+            const { uuid, deadlineTS, overdue } of this.listTraining(nowTS)
+          ) {
+            if (deadlineTS > 0 && !overdue) keep.add(uuid);
           }
         }
 
@@ -921,6 +907,22 @@ export class Neat {
     return true;
   }
 
+  /** The training tasks with their deadlines, and whether they are past those. */
+  private listTraining(
+    nowTS: number,
+    graceMS?: number,
+  ): { uuid: string; deadlineTS: number; overdue: boolean }[] {
+    const tasks = [...this.trainingDeadlines];
+    if (tasks.length === 0) return [];
+    const deadlines = tasks.map(([, deadlineTS]) => deadlineTS);
+    const overdue = overdueTraining(deadlines, nowTS, graceMS);
+    return tasks.map(([uuid, deadlineTS], at) => ({
+      uuid,
+      deadlineTS,
+      overdue: overdue[at],
+    }));
+  }
+
   /**
    * Issue #3053: incremental stuck-task watchdog.
    *
@@ -945,8 +947,8 @@ export class Neat {
     graceMS: number = TRAINING_TASK_WATCHDOG_GRACE_MS,
   ): string[] {
     const abandoned: string[] = [];
-    for (const [uuid, deadlineTS] of this.trainingDeadlines) {
-      if (isPastTrainingDeadline(deadlineTS, nowTS, graceMS)) {
+    for (const { uuid, overdue } of this.listTraining(nowTS, graceMS)) {
+      if (overdue) {
         this.trainingInProgress.delete(uuid);
         this.trainingDeadlines.delete(uuid);
         abandoned.push(uuid);
@@ -1150,7 +1152,7 @@ export class Neat {
    *
    * Issue #3940: the cap is floored at one completed generation
    * ({@link generationsCompleted}) — the same floor
-   * {@link shouldStopStartingGenerations} applies. This is the single
+   * {@link isPastRunDeadline} applies. This is the single
    * chokepoint every enforcement path goes through (the evolve loops, the
    * in-fitness watchdog via {@link pollHardDeadlineWatchdog}), so a run whose
    * first generation is slower than `timeoutMinutes + grace` finishes that
@@ -1166,7 +1168,7 @@ export class Neat {
     nowTS: number = Date.now(),
   ): boolean {
     if (
-      !shouldAbandonInFlight(this.generationsCompleted, hardDeadlineMS, nowTS)
+      !isPastRunDeadline(this.generationsCompleted, hardDeadlineMS, nowTS)
     ) {
       return false;
     }
@@ -1213,7 +1215,7 @@ export class Neat {
 
   /**
    * Issue #4053: abandon a first generation that outlived
-   * `computeFirstGenerationDeadlineTS`. Called by evolveDir. Unlike the
+   * its deadline in `runDeadlines`. Called by evolveDir. Unlike the
    * hard-deadline path it does not require a completed generation. Cancelled
    * training tasks keep their schedule-time captures because cancelled tasks
    * skip capture removal (GRQ #4794 in NeatScheduling).

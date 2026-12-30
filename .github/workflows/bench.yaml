@@ -45,8 +45,6 @@ jobs:
     runs-on: ubuntu-latest
     # The smoke subset is fast; keep a generous cap purely as a wedge guard.
     timeout-minutes: 20
-    env:
-      NEAT_RUST_DISCOVERY_OPTIONAL: "true"
     steps:
       - name: Checkout Code
         # `persist-credentials: false` (Issue #3349) — the default `true`
@@ -86,8 +84,6 @@ jobs:
     if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      NEAT_RUST_DISCOVERY_OPTIONAL: "true"
     steps:
       - name: Checkout Code
         # `persist-credentials: false` (Issue #3349) — this job only reads the
@@ -99,6 +95,10 @@ jobs:
       # Shared preamble — Deno 2.x plus the WASM pin check (Issue #3608).
       - name: Setup Deno and sync WASM package
         uses: ./.github/actions/setup-neat
+
+      # The harness evolves, which needs this repository's own library.
+      - name: Build libneat_ai
+        uses: ./.github/actions/neat-ai-library
 
       - name: Run score-per-hour harness against the baseline trajectory
         # Same seeded config as bench/baseline_score_trajectory.json. The gate

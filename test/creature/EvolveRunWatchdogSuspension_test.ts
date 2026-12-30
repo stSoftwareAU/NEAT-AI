@@ -12,7 +12,7 @@
  * already decided to kill.
  *
  * These cases run a child `deno run` that arms the real run watchdog past
- * generation 2 and runs a poll like that one (the real `shouldAbandonInFlight`
+ * generation 2 and runs a poll like that one (the real `isPastRunDeadline`
  * predicate on the real interval, against the watchdog's hard cap), then stalls
  * in one of two ways:
  *
@@ -93,7 +93,7 @@ function fixture(stall: string): string {
 import { armRunWatchdog } from "${WATCHDOG_MODULE_URL}";
 import {
   HARD_DEADLINE_WATCHDOG_INTERVAL_MS,
-  shouldAbandonInFlight,
+  isPastRunDeadline,
 } from "${HARD_DEADLINE_MODULE_URL}";
 Deno.addSignalListener("SIGTERM", () => {});
 const hard = Date.now() + 2_500;
@@ -112,7 +112,7 @@ w.setPhase("fitness");
 let polled = false;
 setInterval(() => {
   const now = Date.now();
-  if (!polled && shouldAbandonInFlight(2, hard, now)) {
+  if (!polled && isPastRunDeadline(2, hard, now)) {
     polled = true;
     console.warn("${POLL_LINE} — stalled in fitness; late=" + (now - hard) + "ms");
   }

@@ -13,7 +13,7 @@
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { getTag } from "@stsoftware/tags/mod";
 import { Fitness } from "@architecture/Fitness.ts";
-import { makeElitists } from "@architecture/ElitismUtils.ts";
+import { rankGeneration } from "@architecture/ElitismUtils.ts";
 import { makeDataDir } from "@architecture/DataSet.ts";
 import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
@@ -26,7 +26,7 @@ import {
   __setRacingSessionRunnerForTests,
   type RacingSessionRequest,
 } from "../../src/score/RacingScorerSession.ts";
-import { resolveRacingConfig } from "@config/RacingConfig.ts";
+import { createNeatConfig } from "@config/NeatConfig.ts";
 import { RACING_ABANDON_RANK_GAP } from "../../src/score/RacingRanking.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 import {
@@ -54,7 +54,7 @@ function makeFitness(
     "MSE",
     undefined,
     undefined,
-    racing ? resolveRacingConfig(racing) : undefined,
+    racing ? createNeatConfig({ racing }).racing : undefined,
   );
 }
 
@@ -233,10 +233,9 @@ Deno.test("Racing: abandoned creatures rank below every fully-scored creature", 
       RACING_ABANDON_RANK_GAP * 1e-6,
     );
 
-    // What elitism actually picks — via the production `makeElitists`, on the
-    // production sort order — is fully-scored, never abandoned.
-    const sorted = [...second].sort((a, b) => b.score! - a.score!);
-    const { elitists } = makeElitists(sorted, 2, false);
+    // What elitism actually picks, with the production `rankGeneration`, is
+    // fully-scored, never abandoned.
+    const { elitists } = rankGeneration([...second], { elitism: 2 });
     for (const elite of elitists) {
       assert(
         !getTag(elite, "racing"),

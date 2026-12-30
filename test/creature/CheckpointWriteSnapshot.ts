@@ -1,7 +1,7 @@
 /**
  * Issue #4052 — a checkpoint write must snapshot the population membership at
  * entry. After a hard-deadline abandonment, the background `evolve()` can
- * reorder `neat.population` in place (sortCreaturesByScore) while the writer
+ * reorder `neat.population` in place (rankGeneration) while the writer
  * awaits batches; iterating the live array then duplicates some members and
  * silently drops others.
  */

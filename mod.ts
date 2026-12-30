@@ -164,7 +164,6 @@ export type {
   OutputRange,
   RequiredOutputRange,
 } from "@config/OutputRangeConfig.ts";
-export { DEFAULT_OUTPUT_RANGE_PENALTY_WEIGHT } from "@config/OutputRangeConfig.ts";
 export { calculateOutputRangePenalty } from "@architecture/OutputRangePenalty.ts";
 
 /**
@@ -198,12 +197,6 @@ export type {
   RequiredRacingConfig,
 } from "@config/RacingConfig.ts";
 
-/**
- * The per-generation training rule's candidates, each with the rank it was
- * chosen at among the finite-score creatures of the score-sorted population.
- */
-export type { RankedTrainingCandidate } from "@neat/TrainingCandidates.ts";
-export { selectRankedTrainingCandidates } from "@neat/TrainingCandidates.ts";
 export {
   assertExactScore,
   EXACT_SCORE_FIDELITY,
@@ -234,10 +227,6 @@ export type {
   RequiredDiversityAwareMCMCConfig,
   RequiredMCMCConfig,
 } from "@config/MCMCConfig.ts";
-export {
-  DEFAULT_DIVERSITY_AWARE_MCMC_CONFIG,
-  DEFAULT_MCMC_CONFIG,
-} from "@config/MCMCConfig.ts";
 
 /**
  * Selection-pressure configuration (Issue #2929)
@@ -253,7 +242,6 @@ export type {
   RequiredSelectionPressureConfig,
   SelectionPressureConfig,
 } from "@config/SelectionPressureConfig.ts";
-export { DEFAULT_SELECTION_PRESSURE_CONFIG } from "@config/SelectionPressureConfig.ts";
 
 /**
  * Parallel Batch Creature Evaluation
@@ -268,7 +256,6 @@ export type {
   ParallelEvaluationConfig,
   RequiredParallelEvaluationConfig,
 } from "@config/ParallelEvaluationConfig.ts";
-export { DEFAULT_PARALLEL_EVALUATION_CONFIG } from "@config/ParallelEvaluationConfig.ts";
 
 /**
  * Cost Interface
@@ -357,8 +344,6 @@ export {
 } from "@reconstruct/CRISPR.ts";
 export { CrisprError } from "@errors/CrisprError.ts";
 export type { CrisprErrorCode } from "@errors/CrisprError.ts";
-export { BreedExhaustionError } from "@errors/BreedExhaustionError.ts";
-export type { BreedExhaustionReason } from "@errors/BreedExhaustionError.ts";
 export { DatasetError } from "@errors/DatasetError.ts";
 export type { DatasetErrorReason } from "@errors/DatasetError.ts";
 
@@ -526,7 +511,7 @@ export type { WasmErrorReason } from "@errors/WasmError.ts";
 export {
   formatErrorDelta,
   formatPercentWithSignificantDigits,
-} from "@discovery/DiscoveryRunner.ts";
+} from "@discovery/DiscoveryFormatting.ts";
 
 /**
  * Discovery evaluation summary type
@@ -588,8 +573,6 @@ export type {
   RequiredDiskSpaceConfig,
 } from "@config/DiskSpaceConfig.ts";
 
-export { DEFAULT_DISK_SPACE_CONFIG } from "@config/DiskSpaceConfig.ts";
-
 /**
  * Intelligent Design Module
  *
@@ -604,7 +587,7 @@ export {
   // The Issue #3827 structural gate, reachable from the package root. A
   // downstream application that applies its own squash substitution — keyed by
   // neuron uuid, because the integer id is not stable across generations —
-  // cannot call the copy of the gate applied inside `makeModifiedCreature*`,
+  // cannot call the copy of the gate applied inside `makeModifiedCreature`,
   // and so rebuilds the very `IF` neurons this library's validator refuses.
   // One rule, exported once.
   canAdoptSquash,
@@ -614,14 +597,11 @@ export {
   getNeuronsToTest,
   getValidNeuronSquashes,
   makeModifiedCreature,
-  makeModifiedCreatureWithPrevious,
   safeWriteJson,
   safeWriteJsonSync,
   scanForSquashImprovements,
-  shuffle,
   squashSubstitutionBlockedReason,
   STRUCTURALLY_CONSTRAINED_SQUASHES,
-  WorkerHandler as IntelligentDesignWorkerHandler,
 } from "@intelligentDesign/mod.ts";
 export type {
   BestNeuronSquash,

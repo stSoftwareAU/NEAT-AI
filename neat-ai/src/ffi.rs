@@ -10,9 +10,10 @@
 //!
 //! [`neat_ai_call`] takes and gives JSON in UTF-8, with explicit lengths. It is
 //! laid out like NEAT-AI-Backpropagation's library, so one way of calling suits
-//! both. When it returns anything but [`NEAT_AI_OK`], the answer is an object
-//! with a `kind` (`invalid`, `file` or `panic`), a `message` and, for `file`,
-//! the `path`.
+//! both. The creatures of a call can be on lines of their own: see `calls.rs`.
+//! When it returns anything but [`NEAT_AI_OK`], the answer is an object
+//! with a `kind` (`invalid`, `file`, `option`, `analysis` or `panic`), a
+//! `message` and, for `file`, the `path`.
 
 use std::any::Any;
 use std::ffi::c_char;
@@ -160,26 +161,27 @@ fn call(request: &[u8]) -> Result<String, Error> {
 
 fn describe(error: &Error) -> String {
     match error {
-        Error::Invalid(_) => failure("invalid", &error.to_string(), None),
+        Error::Invalid(reason) => failure("invalid", reason, None),
+        Error::Option { why, message } => failure("option", message, Some(("why", why.code()))),
         Error::File { path, .. } => {
-            failure("file", &error.to_string(), Some(&path.to_string_lossy()))
+            let path = path.to_string_lossy();
+            failure("file", &error.to_string(), Some(("path", &path)))
         }
+        Error::Analysis(_) => failure("analysis", &error.to_string(), None),
     }
 }
 
-fn failure(kind: &str, message: &str, path: Option<&str>) -> String {
-    let fields = [
-        ("kind", Some(kind)),
-        ("message", Some(message)),
-        ("path", path),
-    ];
+fn failure(kind: &str, message: &str, detail: Option<(&str, &str)>) -> String {
+    let fields = [("kind", kind), ("message", message)];
     let fields = fields
         .into_iter()
-        .filter_map(|(name, text)| Some((name.to_string(), JsonValue::String(text?.to_string()))));
+        .chain(detail)
+        .map(|(name, text)| (name.to_string(), JsonValue::String(text.to_string())));
     compact(&JsonValue::Object(JsonObject::from_pairs(fields)))
 }
 
-fn panic_message(panic: &(dyn Any + Send)) -> &str {
+/// What a panic said.
+pub(crate) fn panic_message(panic: &(dyn Any + Send)) -> &str {
     panic
         .downcast_ref::<String>()
         .map(String::as_str)

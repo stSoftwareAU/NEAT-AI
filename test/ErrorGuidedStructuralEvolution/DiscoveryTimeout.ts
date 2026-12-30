@@ -14,15 +14,6 @@ import { TANH } from "@methods/activations/types/TANH.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
 /**
- * Await the recorder's cleanup so no temp-dir removal outlives the test (it
- * would leak). Injected rather than set on the process, whose environment
- * every file under `deno test --parallel` shares (Issue #4034).
- */
-const awaitCleanupEnv = {
-  get: (key: string) => key === "DENO_TEST" ? "true" : undefined,
-};
-
-/**
  * Tests for discovery timeout handling and partial result recovery.
  * Uses fast timeouts (1-3 seconds) with small datasets for CI/CD.
  */
@@ -217,7 +208,8 @@ Deno.test({
       const creature128 = makeTestCreature(10);
       CreatureUtil.makeUUID(creature128);
       creature128.clearState();
-      const recordCount = 5000;
+      // More than any machine records in 60 ms.
+      const recordCount = 50_000;
       await createTestBinaryFile(
         creature128,
         recordCount,
@@ -252,7 +244,6 @@ Deno.test({
         creature128,
         tmpDir128,
         config128,
-        { env: awaitCleanupEnv },
       );
 
       const config512 = createNeatConfig({
@@ -270,7 +261,6 @@ Deno.test({
         creature512,
         tmpDir512,
         config512,
-        { env: awaitCleanupEnv },
       );
 
       // Both should return results (not throw) - this tests timeout handling and FFI integration.
@@ -339,7 +329,7 @@ Deno.test({
 
     try {
       // Create larger dataset to ensure timeout is triggered
-      const recordCount = 5000;
+      const recordCount = 50_000;
       await createTestBinaryFile(creature, recordCount, tmpDir, "test.bin");
 
       // Short timeout to test timeout handling - should trigger partial results
@@ -354,9 +344,7 @@ Deno.test({
         log: 0,
       });
 
-      const result = await recordDirectory(creature, tmpDir, config, {
-        env: awaitCleanupEnv,
-      });
+      const result = await recordDirectory(creature, tmpDir, config);
 
       // Should return result (not throw)
       assertExists(result, "Should return result even with timeout");
@@ -416,9 +404,7 @@ Deno.test({
         log: 0,
       });
 
-      const result = await recordDirectory(creature, tmpDir, config, {
-        env: awaitCleanupEnv,
-      });
+      const result = await recordDirectory(creature, tmpDir, config);
 
       // Should complete without throwing
       assertExists(result, "Should return result despite timeout");
@@ -475,9 +461,7 @@ Deno.test({
         log: 0,
       });
 
-      const result = await recordDirectory(creature, tmpDir, config, {
-        env: awaitCleanupEnv,
-      });
+      const result = await recordDirectory(creature, tmpDir, config);
 
       // Should complete successfully
       assertExists(result, "Should return result");

@@ -2,8 +2,8 @@
  * Shared base class for worker handler implementations.
  *
  * Provides the common lifecycle management, task tracking, promise-based
- * communication, and idle-listener infrastructure shared by both the
- * multithreading and intelligentDesign worker handlers.
+ * communication, and idle-listener infrastructure shared by the training and
+ * episode worker handlers.
  *
  * Issue #1600: Extracted as single source of truth for worker lifecycle.
  *
@@ -463,7 +463,7 @@ export abstract class WorkerHandlerBase<
   /**
    * Creates a real Deno Worker or MockWorker and attaches error listeners.
    *
-   * Shared between multithreading and intelligentDesign constructors to reduce
+   * Shared between the training and episode constructors to reduce
    * duplicated worker-creation and error-capture boilerplate.
    */
   protected static createWorkerOrMock<TReq extends BaseRequestData>(

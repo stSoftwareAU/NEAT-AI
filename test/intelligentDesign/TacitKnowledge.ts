@@ -5,10 +5,17 @@
  * public identifier, not runtime integer id.
  */
 
-import { assertEquals, assertExists } from "@std/assert";
+import {
+  assertAlmostEquals,
+  assertEquals,
+  assertExists,
+  assertThrows,
+} from "@std/assert";
 import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
 import { Creature } from "@creature";
+import { TopologyError } from "@errors/TopologyError.ts";
 import {
+  applyNeuronChanges,
   cleanKnowledge,
   combineKnowledge,
   getNeuronsToTest,
@@ -16,6 +23,7 @@ import {
   makeModifiedCreature,
 } from "@intelligentDesign/TacitKnowledge.ts";
 import type { TacitKnowledgeMap } from "@intelligentDesign/TacitKnowledge.ts";
+import { twoHidden, withGeluData } from "./fixtures/GeluData.ts";
 
 // Test creature with hidden neurons
 const testCreatureJson: CreatureInternal = {
@@ -141,6 +149,28 @@ Deno.test("getNeuronsToTest returns empty when knowledge matches current squash 
   assertEquals(neuronsToTest.length, 0);
 });
 
+Deno.test("getNeuronsToTest leaves out a frozen neuron and another name for the same squash", () => {
+  const exported = twoHidden("ReLU");
+  const known = (knowledge: TacitKnowledgeMap) =>
+    getNeuronsToTest(exported, knowledge).map(({ uuid }) => uuid);
+  assertEquals(known({ "hidden-0": "RELU", "hidden-1": "Mish" }), ["hidden-1"]);
+  exported.neurons[1].frozen = true;
+  assertEquals(known({ "hidden-0": "RELU", "hidden-1": "Mish" }), []);
+  assertEquals(known({ "hidden-0": "Mish", "hidden-1": "Mish" }), ["hidden-0"]);
+});
+
+Deno.test("a squash that the hive has as null is not known", () => {
+  // It comes from a JSON file, where anything can be.
+  const hive: TacitKnowledgeMap = JSON.parse('{"hidden-0": null}');
+  const exported = twoHidden("TANH");
+  assertEquals(getNeuronsToTest(exported, hive), []);
+  const neurons = getValidNeuronSquashes(exported);
+  assertEquals(cleanKnowledge(neurons, {}, hive).hiveKnowledge, {
+    "hidden-0": "TANH",
+    "hidden-1": "GELU",
+  });
+});
+
 Deno.test("makeModifiedCreature accepts UUID string and changes neuron squash", () => {
   const creature = Creature.fromJSON(testCreatureJson);
   const exported = creature.exportJSON();
@@ -167,3 +197,57 @@ Deno.test("makeModifiedCreature accepts UUID string and changes neuron squash", 
   assertExists(tag);
   assertEquals(tag.value, `TANH -> ${newSquash}`);
 });
+
+Deno.test("makeModifiedCreature refuses a squash that the neuron has", () => {
+  assertThrows(
+    () =>
+      makeModifiedCreature(
+        "neuron-hidden-1",
+        Creature.fromJSON(testCreatureJson).exportJSON(),
+        "TANH",
+      ),
+    TopologyError,
+    "neuron-hidden-1",
+  );
+});
+
+Deno.test("applyNeuronChanges leaves a frozen neuron as it is", () =>
+  withGeluData(async (dataDir) => {
+    const exported = twoHidden("TANH");
+    exported.neurons[0].frozen = true;
+    const { creature } = await applyNeuronChanges(
+      exported,
+      new Map([["hidden-0", { squash: "Swish" }], ["hidden-1", {
+        squash: "Mish",
+      }]]),
+      dataDir,
+      {},
+    );
+    const squashes = creature.neurons.map(({ squash }) => squash);
+    assertEquals(squashes, ["TANH", "Mish", "IDENTITY"]);
+  }));
+
+Deno.test("applyNeuronChanges gives each neuron its squash and scores the outcome", () =>
+  withGeluData(async (dataDir) => {
+    const { creature, score, error } = await applyNeuronChanges(
+      twoHidden("TANH"),
+      new Map([
+        ["hidden-0", { squash: "Swish" }],
+        ["hidden-1", { squash: "GELU" }], // It has that already
+      ]),
+      dataDir,
+      {},
+    );
+    assertEquals(creature.neurons.map(({ squash, tags }) => [squash, tags]), [
+      ["Swish", [{ name: "intelligentDesign", value: "TANH -> Swish" }]],
+      ["GELU", undefined],
+      ["IDENTITY", undefined],
+    ]);
+    assertEquals(creature.tags, [
+      { name: "score", value: `${score}` },
+      { name: "error", value: `${error}` },
+    ]);
+    const again = await Creature.fromJSON(creature).scoreDir(dataDir, {});
+    assertAlmostEquals(score, again.score, 1e-6);
+    assertAlmostEquals(error, again.error, 1e-6);
+  }));

@@ -11,22 +11,20 @@ page lists every field plus the optional sub-configuration objects.
 
 For prose-level guidance on choosing values, see the long-form
 [Configuration Guide](../CONFIGURATION_GUIDE.md). This page is the
-field-by-field reference.
+field-by-field reference to the TypeScript types. Every option with its default
+and limits is in [EVOLVE_OPTIONS.md](../EVOLVE_OPTIONS.md).
 
 ## 📦 Exports documented here
 
 - `NeatOptions`, `NeatOptionsInput`
-- `OutputRange`, `RequiredOutputRange`, `DEFAULT_OUTPUT_RANGE_PENALTY_WEIGHT`,
-  `calculateOutputRangePenalty`
+- `OutputRange`, `RequiredOutputRange`, `calculateOutputRangePenalty`
 - MCMC: `MCMCConfig`, `RequiredMCMCConfig`, `DiversityAwareMCMCConfig`,
-  `RequiredDiversityAwareMCMCConfig`, `DEFAULT_MCMC_CONFIG`,
-  `DEFAULT_DIVERSITY_AWARE_MCMC_CONFIG`
+  `RequiredDiversityAwareMCMCConfig`
 - Selection pressure: `SelectionPressureConfig`,
-  `RequiredSelectionPressureConfig`, `DEFAULT_SELECTION_PRESSURE_CONFIG`
+  `RequiredSelectionPressureConfig`
 - Parallel evaluation: `ParallelEvaluationConfig`,
-  `RequiredParallelEvaluationConfig`, `DEFAULT_PARALLEL_EVALUATION_CONFIG`
-- Disk space: `DiskSpaceConfig`, `RequiredDiskSpaceConfig`,
-  `DEFAULT_DISK_SPACE_CONFIG`
+  `RequiredParallelEvaluationConfig`
+- Disk space: `DiskSpaceConfig`, `RequiredDiskSpaceConfig`
 - Training events: `TrainingEvent`, `TrainingEventCallback`,
   `GenerationCompleteEvent`, `PlateauDetectedEvent`, `DiscoveryCompleteEvent`,
   `MemoryPressureEvent`, `SpeciesAdjustedEvent`
@@ -130,7 +128,7 @@ skips so a recovered population can reopen it. Every skip is reported as a
 | `discoveryRecordTimeOutMinutes`   | `number` | `5`     | Minutes for discovery recording phase              |
 | `discoveryMinRecordCoverage`      | `number` | `0.5`   | Min recorded coverage before analysis on a timeout |
 | `discoveryAnalysisTimeoutMinutes` | `number` | `10`    | Minutes for discovery analysis                     |
-| `discoveryBatchSize`              | `number` | `128`   | Samples per discovery analysis batch               |
+| `discoveryBatchSize`              | `number` | `128`   | Samples read between looks at the chunk's size     |
 | `discoveryMaxNeurons`             | `number` | `6`     | Max neurons analysed per discovery iteration       |
 
 ### 🧬 Evolution fields
@@ -224,8 +222,6 @@ probability that decreases as temperature cools, helping the population escape
 local optima early and converge later.
 
 ```typescript
-import { DEFAULT_MCMC_CONFIG } from "@stsoftware/neat-ai";
-
 import type { MCMCConfig, RequiredMCMCConfig } from "@stsoftware/neat-ai";
 
 const options: NeatOptions = {
@@ -255,16 +251,7 @@ comparison — including the `groupRelative` cohort knobs (`minCohortSize`,
 `advantageEps`, `advantageClip`) and measured convergence numbers — is in
 [Mutation adaptation → what the temperature actually means](../config/MUTATION_ADAPTATION.md#-what-the-temperature-actually-means).
 
-`DEFAULT_MCMC_CONFIG` is a fully-populated `RequiredMCMCConfig`. Spread it and
-override individual fields:
-
-```typescript
-const myConfig: MCMCConfig = {
-  ...DEFAULT_MCMC_CONFIG,
-  enabled: true,
-  coolingRate: 0.99, // faster cooling
-};
-```
+Give only the fields to change: each one left out takes its default.
 
 **Acceptance behaviour:**
 
@@ -276,8 +263,8 @@ const myConfig: MCMCConfig = {
 - **Adaptive tuning** (Issue #2201): temperature automatically adjusts toward
   the target acceptance rate each generation.
 
-`DiversityAwareMCMCConfig` and `DEFAULT_DIVERSITY_AWARE_MCMC_CONFIG` extend MCMC
-acceptance with population-diversity-aware temperature scaling.
+`DiversityAwareMCMCConfig` extends MCMC acceptance with
+population-diversity-aware temperature scaling.
 
 ### `outputRanges` — OutputRange / RequiredOutputRange
 
@@ -285,25 +272,24 @@ Issue #1620: per-output range constraints. Creatures producing outputs outside
 these ranges receive a fitness penalty proportional to the excess. Use
 `calculateOutputRangePenalty(outputs, ranges)` to compute the penalty manually —
 `outputs` is one record's output values (`Float32Array | number[]`), not a
-creature. `DEFAULT_OUTPUT_RANGE_PENALTY_WEIGHT` is the internal weighting
-applied during evolution.
+creature. A range without a `penaltyWeight` weighs `1`.
 
 ### `parallelEvaluation` — ParallelEvaluationConfig
 
 Issue #1862: controls topology-aware grouping for population fitness evaluation.
 Topology grouping clusters same-structure creatures to maximise WASM
-(WebAssembly) cache hits. Defaults via `DEFAULT_PARALLEL_EVALUATION_CONFIG`.
+(WebAssembly) cache hits, and is on unless turned off.
 
 ### `discoveryDiskSpace` — DiskSpaceConfig
 
-Issue #1703: pre-flight disk-space check during discovery. Defaults via
-`DEFAULT_DISK_SPACE_CONFIG`.
+Issue #1703: pre-flight disk-space check during discovery. It is on by default,
+warns below 500 MB and stops below 100 MB.
 
 ### `selectionPressure` — SelectionPressureConfig
 
 Issue #2929: exposes the previously-hardcoded selection-pressure knobs through
 the standard config surface. Every default reproduces the prior behaviour
-exactly. Defaults via `DEFAULT_SELECTION_PRESSURE_CONFIG`.
+exactly.
 
 | Field                            | Type      | Default | Description                                      |
 | -------------------------------- | --------- | ------- | ------------------------------------------------ |

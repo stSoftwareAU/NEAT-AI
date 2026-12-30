@@ -372,7 +372,7 @@ fn refuse_synapse(creature: &Creature, from: &str, to: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::discovery::construction::log::Log;
+    use crate::discovery::log::Log;
 
     fn base() -> Creature {
         Creature::from_json(

@@ -2,7 +2,7 @@
  * Issue #3695 — fact-check guard for the symbols, paths and signatures cited by
  * the Discovery reference documents.
  *
- * The audit found four families of dead reference:
+ * The audit found these families of dead reference:
  *
  *   1. `docs/DISCOVERY_DIR.md` cited `Creature.toJSON()`; the export API is
  *      `exportJSON()` / `exportSnapshotJSON()`.
@@ -10,9 +10,7 @@
  *      `focus-analysis/<discoveryID>/<timestamp>-focus-selection…json`; they are
  *      written as `focus-selection[-retry-N].json` inside the creature's temp
  *      directory (`.discovery/<creatureUuid>/`), with no timestamp prefix.
- *   3. `docs/DISCOVERY_ARCHITECTURE.md` named `getSuccessfulRemovalNeuronUUIDs()`;
- *      the real export is `getSuccessfulRemovalNeuronIds()`.
- *   4. `docs/api/DISCOVERY.md` documented four disk-space signatures that take
+ *   3. `docs/api/DISCOVERY.md` documented four disk-space signatures that take
  *      neither the parameters nor the arity of the real functions.
  *
  * Plus a broken shell sample in `docs/DISCOVERY_GUIDE.md` whose continuations
@@ -23,7 +21,7 @@
  * assertions fail if the corrected prose is reverted.
  */
 
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertMatch } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { Creature } from "../../mod.ts";
 import {
@@ -32,21 +30,16 @@ import {
   logDiscoveryDiskUsage,
   preFlightDiskSpaceCheck,
 } from "../../mod.ts";
-import { getSuccessfulRemovalNeuronIds } from "@discovery/SuccessCache.ts";
-import { writeFocusSelectionAnalysis } from "@architecture/ErrorGuidedStructuralEvolution/FocusSelectionWeighting.ts";
-import type { NeuronErrorInfo } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
+import { recordDirectory } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts";
+import { makeDataDir } from "@architecture/DataSet.ts";
+import { createNeatConfig } from "@config/NeatConfig.ts";
+import { closeNeatAiLibrary } from "@utils/NeatAiLibrary.ts";
 
 const REPO_ROOT = fromFileUrl(new URL("../../", import.meta.url));
 const DIR_DOC = join(REPO_ROOT, "docs", "DISCOVERY_DIR.md");
 const ARCH_DOC = join(REPO_ROOT, "docs", "DISCOVERY_ARCHITECTURE.md");
 const GUIDE_DOC = join(REPO_ROOT, "docs", "DISCOVERY_GUIDE.md");
 const API_DOC = join(REPO_ROOT, "docs", "api", "DISCOVERY.md");
-
-const noopLog = (
-  _level: "debug" | "info" | "warn" | "error",
-  _message: string,
-  _details?: unknown,
-): void => {};
 
 /**
  * Folds the table row (or bullet) documenting `symbol` onto one line so the
@@ -97,47 +90,42 @@ Deno.test("DISCOVERY_DIR.md: creature samples cite the real export API", async (
 
 Deno.test("DISCOVERY_DIR.md: focus-selection traces are documented where they are written", async () => {
   const tempDir = await Deno.makeTempDir({ prefix: "focus-trace-doc-" });
+  const samples = Array.from({ length: 40 }, (_, i) => ({
+    input: new Float32Array([i / 40, 1 - i / 40]),
+    output: new Float32Array([(i % 4) / 4]),
+  }));
+  const dataDir = makeDataDir(samples, samples.length);
   try {
-    const neuronErrors: NeuronErrorInfo[] = [
-      { id: 0, totalError: 1, impact: 0.5 },
-      { id: 1, totalError: 0.5, impact: 0.25 },
-    ];
-
-    // Behaviour anchor: the first trace and a retry trace, both unprefixed.
-    writeFocusSelectionAnalysis(
-      tempDir,
-      "discovery-id",
-      false,
-      neuronErrors,
-      new Set([0]),
-      1.5,
-      "weighted",
-      0.05,
-      noopLog,
+    // Behaviour anchor: a search that keeps its files leaves the trace there.
+    // The crate's tests cover the names of the traces of later passes.
+    const creature = new Creature(2, 1, { layers: [{ count: 2 }] });
+    const { ID } = await recordDirectory(
+      creature,
+      dataDir,
+      createNeatConfig({
+        discoveryBaseDirectory: tempDir,
+        discoveryDisableCleanup: true,
+        discoverySampleRate: 1,
+        discoveryRecordTimeOutMinutes: 0.5,
+        discoveryAnalysisTimeoutMinutes: 0.05,
+        log: 0,
+      }),
     );
-    writeFocusSelectionAnalysis(
-      tempDir,
-      "discovery-id",
-      false,
-      neuronErrors,
-      new Set([1]),
-      1.5,
-      "weighted",
-      0.05,
-      noopLog,
-      2,
-    );
-
     const written: string[] = [];
-    for await (const entry of Deno.readDir(tempDir)) written.push(entry.name);
-    written.sort();
-    assertEquals(
-      written,
-      ["focus-selection-retry-2.json", "focus-selection.json"],
-      "trace filenames carry no timestamp prefix",
+    for await (const entry of Deno.readDir(join(tempDir, ID))) {
+      if (entry.name.includes("focus")) written.push(entry.name);
+    }
+    assert(
+      written.includes("focus-selection.json"),
+      `the trace is in the folder of the search, found: ${written}`,
     );
+    for (const name of written) {
+      assertMatch(name, /^focus-selection(-retry-\d+)?\.json$/);
+    }
   } finally {
+    closeNeatAiLibrary();
     await Deno.remove(tempDir, { recursive: true });
+    await Deno.remove(dataDir, { recursive: true });
   }
 
   const dirDoc = await Deno.readTextFile(DIR_DOC);
@@ -160,27 +148,6 @@ Deno.test("DISCOVERY_DIR.md: focus-selection traces are documented where they ar
   assert(
     !/\{timestamp\}-focus-selection/.test(dirDoc),
     "DISCOVERY_DIR.md must not document a timestamp-prefixed trace filename",
-  );
-});
-
-Deno.test("DISCOVERY_ARCHITECTURE.md: success-cache query method exists under the documented name", () => {
-  // Behaviour anchor: the real export, called on a missing cache directory.
-  assertEquals(
-    getSuccessfulRemovalNeuronIds("/tmp/neat-ai-no-such-success-cache").size,
-    0,
-    "getSuccessfulRemovalNeuronIds() returns an empty set for a missing cache",
-  );
-});
-
-Deno.test("DISCOVERY_ARCHITECTURE.md: success-cache query is documented by its real name", async () => {
-  const doc = await Deno.readTextFile(ARCH_DOC);
-  assert(
-    doc.includes("getSuccessfulRemovalNeuronIds()"),
-    "architecture doc must name getSuccessfulRemovalNeuronIds()",
-  );
-  assert(
-    !doc.includes("getSuccessfulRemovalNeuronUUIDs"),
-    "architecture doc must not name the non-existent …NeuronUUIDs symbol",
   );
 });
 

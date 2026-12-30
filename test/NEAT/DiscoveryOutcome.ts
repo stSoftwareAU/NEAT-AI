@@ -44,7 +44,7 @@ Deno.test(
 Deno.test(
   "chooseDiscoveryCompleteOutcome: heap abort wins over improvedCreature → heap_critical_skip",
   () => {
-    // In practice DataRecorder will not set both fields, but the helper
+    // In practice a search does not set both fields, but the helper
     // must defend the precedence so a stale `improvedCreature` from a
     // previous run cannot mask a memory-pressure skip.
     assertEquals(

@@ -1,0 +1,1987 @@
+[
+  {
+    "name": "a tiny weight gets next to nothing",
+    "creature": {
+      "input": 2,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "parent-tiny",
+          "bias": 0,
+          "squash": "IDENTITY"
+        },
+        {
+          "type": "hidden",
+          "uuid": "parent-big",
+          "bias": 0,
+          "squash": "IDENTITY"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0,
+          "squash": "IDENTITY"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1000,
+          "fromUUID": "input-0",
+          "toUUID": "parent-tiny"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "input-1",
+          "toUUID": "parent-big"
+        },
+        {
+          "weight": 1e-06,
+          "fromUUID": "parent-tiny",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "parent-big",
+          "toUUID": "output-0"
+        }
+      ]
+    },
+    "input": [
+      1,
+      1
+    ],
+    "expected": [
+      0
+    ],
+    "records": {
+      "parent-tiny": [
+        1000,
+        1000,
+        [
+          0
+        ]
+      ],
+      "parent-big": [
+        1,
+        1,
+        [
+          -1.0010000467300415
+        ]
+      ],
+      "output-0": [
+        1.0010000467300415,
+        1.001,
+        [
+          -1.0010000467300415
+        ]
+      ]
+    }
+  },
+  {
+    "name": "MAXIMUM",
+    "creature": {
+      "input": 2,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "hidden-a",
+          "bias": 0,
+          "squash": "IDENTITY"
+        },
+        {
+          "type": "hidden",
+          "uuid": "hidden-b",
+          "bias": 0,
+          "squash": "IDENTITY"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0,
+          "squash": "MAXIMUM"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1,
+          "fromUUID": "input-0",
+          "toUUID": "hidden-a"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "input-1",
+          "toUUID": "hidden-b"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "hidden-a",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "hidden-b",
+          "toUUID": "output-0"
+        }
+      ]
+    },
+    "input": [
+      1,
+      0.5
+    ],
+    "expected": [
+      0
+    ],
+    "records": {
+      "hidden-a": [
+        1,
+        1,
+        [
+          -1
+        ]
+      ],
+      "hidden-b": [
+        0.5,
+        0.5,
+        []
+      ],
+      "output-0": [
+        1,
+        1,
+        [
+          -1
+        ]
+      ]
+    }
+  },
+  {
+    "name": "MINIMUM",
+    "creature": {
+      "input": 2,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "hidden-a",
+          "bias": 0,
+          "squash": "IDENTITY"
+        },
+        {
+          "type": "hidden",
+          "uuid": "hidden-b",
+          "bias": 0,
+          "squash": "IDENTITY"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0,
+          "squash": "MINIMUM"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1,
+          "fromUUID": "input-0",
+          "toUUID": "hidden-a"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "input-1",
+          "toUUID": "hidden-b"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "hidden-a",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "hidden-b",
+          "toUUID": "output-0"
+        }
+      ]
+    },
+    "input": [
+      1,
+      0.5
+    ],
+    "expected": [
+      0
+    ],
+    "records": {
+      "hidden-a": [
+        1,
+        1,
+        []
+      ],
+      "hidden-b": [
+        0.5,
+        0.5,
+        [
+          -0.5
+        ]
+      ],
+      "output-0": [
+        0.5,
+        0.5,
+        [
+          -0.5
+        ]
+      ]
+    }
+  },
+  {
+    "name": "IF",
+    "creature": {
+      "input": 2,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "hidden-a",
+          "bias": 0,
+          "squash": "IDENTITY"
+        },
+        {
+          "type": "hidden",
+          "uuid": "hidden-b",
+          "bias": 0,
+          "squash": "IDENTITY"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0,
+          "squash": "IF"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1,
+          "fromUUID": "input-0",
+          "toUUID": "hidden-a"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "input-1",
+          "toUUID": "hidden-b"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "input-1",
+          "toUUID": "output-0",
+          "type": "condition"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "hidden-a",
+          "toUUID": "output-0",
+          "type": "positive"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "hidden-b",
+          "toUUID": "output-0",
+          "type": "negative"
+        }
+      ]
+    },
+    "input": [
+      1,
+      1
+    ],
+    "expected": [
+      0
+    ],
+    "records": {
+      "hidden-a": [
+        1,
+        1,
+        [
+          -1
+        ]
+      ],
+      "output-0": [
+        1,
+        1,
+        [
+          -1
+        ]
+      ]
+    }
+  },
+  {
+    "name": "MAXIMUM that hears inputs alone",
+    "creature": {
+      "input": 2,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0,
+          "squash": "MAXIMUM"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1,
+          "fromUUID": "input-0",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "input-1",
+          "toUUID": "output-0"
+        }
+      ]
+    },
+    "input": [
+      1,
+      0.5
+    ],
+    "expected": [
+      0
+    ],
+    "records": {
+      "output-0": [
+        1,
+        1,
+        [
+          -1
+        ]
+      ]
+    }
+  },
+  {
+    "name": "IF without the branch that it needs",
+    "creature": {
+      "input": 2,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "hidden-b",
+          "bias": 0,
+          "squash": "IDENTITY"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0,
+          "squash": "IF"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1,
+          "fromUUID": "input-0",
+          "toUUID": "output-0",
+          "type": "condition"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "input-1",
+          "toUUID": "hidden-b"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "hidden-b",
+          "toUUID": "output-0",
+          "type": "negative"
+        }
+      ]
+    },
+    "input": [
+      1,
+      1
+    ],
+    "expected": [
+      0
+    ],
+    "records": {
+      "output-0": [
+        0,
+        0,
+        [
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "name": "Swish is not asked for less than zero, and the rest goes elsewhere",
+    "creature": {
+      "input": 1,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "swish-hidden",
+          "bias": 0,
+          "squash": "Swish"
+        },
+        {
+          "type": "hidden",
+          "uuid": "id-hidden",
+          "bias": 0,
+          "squash": "IDENTITY"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0,
+          "squash": "IDENTITY"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1,
+          "fromUUID": "input-0",
+          "toUUID": "swish-hidden"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "input-0",
+          "toUUID": "id-hidden"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "swish-hidden",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "id-hidden",
+          "toUUID": "output-0"
+        }
+      ]
+    },
+    "input": [
+      1
+    ],
+    "expected": [
+      -10
+    ],
+    "records": {
+      "swish-hidden": [
+        0.7310585975646973,
+        1,
+        [
+          -0.7880584597587585
+        ]
+      ],
+      "id-hidden": [
+        1,
+        1,
+        [
+          -11
+        ]
+      ],
+      "output-0": [
+        1.7310585975646973,
+        1.7310585975646973,
+        [
+          -11.731058120727539
+        ]
+      ]
+    }
+  },
+  {
+    "name": "ArcTan is saturated, and is asked for more than it can give",
+    "creature": {
+      "input": 1,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0,
+          "squash": "ArcTan"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1000000,
+          "fromUUID": "input-0",
+          "toUUID": "output-0"
+        }
+      ]
+    },
+    "input": [
+      1
+    ],
+    "expected": [
+      3.1415927410125732
+    ],
+    "records": {
+      "output-0": [
+        1.5707952976226807,
+        1000000,
+        [
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "name": "IDENTITY",
+    "creature": {
+      "input": 1,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0,
+          "squash": "IDENTITY"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1,
+          "fromUUID": "input-0",
+          "toUUID": "output-0"
+        }
+      ]
+    },
+    "input": [
+      0.5
+    ],
+    "expected": [
+      0
+    ],
+    "records": {
+      "output-0": [
+        0.5,
+        0.5,
+        [
+          -0.5
+        ]
+      ]
+    }
+  },
+  {
+    "name": "ReLU is not asked for less than zero",
+    "creature": {
+      "input": 1,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "relu-hidden",
+          "bias": 0,
+          "squash": "ReLU"
+        },
+        {
+          "type": "hidden",
+          "uuid": "id-hidden",
+          "bias": 0,
+          "squash": "IDENTITY"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0,
+          "squash": "IDENTITY"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 10,
+          "fromUUID": "input-0",
+          "toUUID": "relu-hidden"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "input-0",
+          "toUUID": "id-hidden"
+        },
+        {
+          "weight": 0.1,
+          "fromUUID": "relu-hidden",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "id-hidden",
+          "toUUID": "output-0"
+        }
+      ]
+    },
+    "input": [
+      1
+    ],
+    "expected": [
+      -100
+    ],
+    "records": {
+      "relu-hidden": [
+        10,
+        10,
+        [
+          -0.9990005493164062
+        ]
+      ],
+      "id-hidden": [
+        1,
+        1,
+        [
+          -99.90010070800781
+        ]
+      ],
+      "output-0": [
+        2,
+        2,
+        [
+          -100
+        ]
+      ]
+    }
+  },
+  {
+    "name": "ReLU6 is not asked for less than zero",
+    "creature": {
+      "input": 1,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "relu6-hidden",
+          "bias": 0,
+          "squash": "ReLU6"
+        },
+        {
+          "type": "hidden",
+          "uuid": "id-hidden",
+          "bias": 0,
+          "squash": "IDENTITY"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0,
+          "squash": "IDENTITY"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 10,
+          "fromUUID": "input-0",
+          "toUUID": "relu6-hidden"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "input-0",
+          "toUUID": "id-hidden"
+        },
+        {
+          "weight": 0.1,
+          "fromUUID": "relu6-hidden",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "id-hidden",
+          "toUUID": "output-0"
+        }
+      ]
+    },
+    "input": [
+      1
+    ],
+    "expected": [
+      -100
+    ],
+    "records": {
+      "relu6-hidden": [
+        6,
+        10,
+        [
+          -4.9990010261535645
+        ]
+      ],
+      "id-hidden": [
+        1,
+        1,
+        [
+          -99.90010070800781
+        ]
+      ],
+      "output-0": [
+        1.600000023841858,
+        1.6,
+        [
+          -100
+        ]
+      ]
+    }
+  },
+  {
+    "name": "what one ABSOLUTE cannot take does not go to another that cannot either",
+    "creature": {
+      "input": 1,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "abs-victim",
+          "bias": 0,
+          "squash": "ABSOLUTE"
+        },
+        {
+          "type": "hidden",
+          "uuid": "abs-blocker",
+          "bias": 0,
+          "squash": "ABSOLUTE"
+        },
+        {
+          "type": "hidden",
+          "uuid": "id-alt",
+          "bias": 0,
+          "squash": "IDENTITY"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0,
+          "squash": "IDENTITY"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 0.5,
+          "fromUUID": "input-0",
+          "toUUID": "abs-victim"
+        },
+        {
+          "weight": 3,
+          "fromUUID": "input-0",
+          "toUUID": "abs-blocker"
+        },
+        {
+          "weight": 0.001,
+          "fromUUID": "input-0",
+          "toUUID": "id-alt"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "abs-victim",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": 0.2,
+          "fromUUID": "abs-blocker",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "id-alt",
+          "toUUID": "output-0"
+        }
+      ]
+    },
+    "input": [
+      1
+    ],
+    "expected": [
+      0
+    ],
+    "records": {
+      "abs-victim": [
+        0.5,
+        0.5,
+        [
+          -0.5
+        ]
+      ],
+      "abs-blocker": [
+        3,
+        3,
+        [
+          -0.11557698249816895
+        ]
+      ],
+      "id-alt": [
+        0.0010000000474974513,
+        0.001,
+        [
+          -0.5778846740722656
+        ]
+      ],
+      "output-0": [
+        1.1010000705718994,
+        1.1010000000474975,
+        [
+          -1.1010000705718994
+        ]
+      ]
+    }
+  },
+  {
+    "name": "MAXIMUM of ReLUs, with a bias",
+    "creature": {
+      "input": 2,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "hidden-a",
+          "bias": 0.25,
+          "squash": "ReLU"
+        },
+        {
+          "type": "hidden",
+          "uuid": "hidden-b",
+          "bias": -0.1,
+          "squash": "ReLU"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0.5,
+          "squash": "MAXIMUM"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 0.8,
+          "fromUUID": "input-0",
+          "toUUID": "hidden-a"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "input-0",
+          "toUUID": "output-0",
+          "type": "condition"
+        },
+        {
+          "weight": 1.2,
+          "fromUUID": "input-1",
+          "toUUID": "hidden-b"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "hidden-a",
+          "toUUID": "output-0",
+          "type": "positive"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "hidden-b",
+          "toUUID": "output-0",
+          "type": "positive"
+        }
+      ]
+    },
+    "input": [
+      0.699999988079071,
+      0.4000000059604645
+    ],
+    "expected": [
+      2.059999942779541
+    ],
+    "records": {
+      "hidden-a": [
+        0.8100000023841858,
+        0.8099999904632569,
+        [
+          0.7499999403953552
+        ]
+      ],
+      "hidden-b": [
+        0.3800000250339508,
+        0.38000000715255733,
+        []
+      ],
+      "output-0": [
+        1.309999942779541,
+        1.309999942779541,
+        [
+          0.75
+        ]
+      ]
+    }
+  },
+  {
+    "name": "MINIMUM of ReLUs, with a bias",
+    "creature": {
+      "input": 2,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "hidden-a",
+          "bias": 0.25,
+          "squash": "ReLU"
+        },
+        {
+          "type": "hidden",
+          "uuid": "hidden-b",
+          "bias": -0.1,
+          "squash": "ReLU"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0.5,
+          "squash": "MINIMUM"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 0.8,
+          "fromUUID": "input-0",
+          "toUUID": "hidden-a"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "input-0",
+          "toUUID": "output-0",
+          "type": "condition"
+        },
+        {
+          "weight": 1.2,
+          "fromUUID": "input-1",
+          "toUUID": "hidden-b"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "hidden-a",
+          "toUUID": "output-0",
+          "type": "positive"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "hidden-b",
+          "toUUID": "output-0",
+          "type": "positive"
+        }
+      ]
+    },
+    "input": [
+      0.699999988079071,
+      0.4000000059604645
+    ],
+    "expected": [
+      1.6299999952316284
+    ],
+    "records": {
+      "hidden-a": [
+        0.8100000023841858,
+        0.8099999904632569,
+        []
+      ],
+      "hidden-b": [
+        0.3800000250339508,
+        0.38000000715255733,
+        [
+          0.75
+        ]
+      ],
+      "output-0": [
+        0.8799999952316284,
+        0.8799999952316284,
+        [
+          0.75
+        ]
+      ]
+    }
+  },
+  {
+    "name": "IF with two positive branches, with a bias",
+    "creature": {
+      "input": 2,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "hidden-a",
+          "bias": 0.25,
+          "squash": "ReLU"
+        },
+        {
+          "type": "hidden",
+          "uuid": "hidden-b",
+          "bias": -0.1,
+          "squash": "ReLU"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0.5,
+          "squash": "IF"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 0.8,
+          "fromUUID": "input-0",
+          "toUUID": "hidden-a"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "input-0",
+          "toUUID": "output-0",
+          "type": "condition"
+        },
+        {
+          "weight": 1.2,
+          "fromUUID": "input-1",
+          "toUUID": "hidden-b"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "hidden-a",
+          "toUUID": "output-0",
+          "type": "positive"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "hidden-b",
+          "toUUID": "output-0",
+          "type": "positive"
+        }
+      ]
+    },
+    "input": [
+      0.699999988079071,
+      0.4000000059604645
+    ],
+    "expected": [
+      2.440000057220459
+    ],
+    "records": {
+      "hidden-a": [
+        0.8100000023841858,
+        0.8099999904632569,
+        [
+          0.3749999403953552
+        ]
+      ],
+      "hidden-b": [
+        0.3800000250339508,
+        0.38000000715255733,
+        [
+          0.3749999701976776
+        ]
+      ],
+      "output-0": [
+        1.690000057220459,
+        1.690000057220459,
+        [
+          0.75
+        ]
+      ]
+    }
+  },
+  {
+    "name": "MINIMUM is right already",
+    "creature": {
+      "input": 2,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "hidden-a",
+          "bias": 0.25,
+          "squash": "ReLU"
+        },
+        {
+          "type": "hidden",
+          "uuid": "hidden-b",
+          "bias": -0.1,
+          "squash": "ReLU"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0.5,
+          "squash": "MINIMUM"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 0.8,
+          "fromUUID": "input-0",
+          "toUUID": "hidden-a"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "input-0",
+          "toUUID": "output-0",
+          "type": "condition"
+        },
+        {
+          "weight": 1.2,
+          "fromUUID": "input-1",
+          "toUUID": "hidden-b"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "hidden-a",
+          "toUUID": "output-0",
+          "type": "positive"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "hidden-b",
+          "toUUID": "output-0",
+          "type": "positive"
+        }
+      ]
+    },
+    "input": [
+      0.699999988079071,
+      0.4000000059604645
+    ],
+    "expected": [
+      0.8799999952316284
+    ],
+    "records": {
+      "hidden-a": [
+        0.8100000023841858,
+        0.8099999904632569,
+        []
+      ],
+      "hidden-b": [
+        0.3800000250339508,
+        0.38000000715255733,
+        [
+          0
+        ]
+      ],
+      "output-0": [
+        0.8799999952316284,
+        0.8799999952316284,
+        [
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "name": "MAXIMUM that two outputs hear",
+    "creature": {
+      "input": 2,
+      "output": 2,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "hidden-max",
+          "bias": 0.1,
+          "squash": "MAXIMUM"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0,
+          "squash": "ReLU"
+        },
+        {
+          "type": "output",
+          "uuid": "output-1",
+          "bias": 0,
+          "squash": "ReLU"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 0.9,
+          "fromUUID": "input-0",
+          "toUUID": "hidden-max"
+        },
+        {
+          "weight": 0.6,
+          "fromUUID": "input-1",
+          "toUUID": "hidden-max"
+        },
+        {
+          "weight": 1.1,
+          "fromUUID": "hidden-max",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": 0.7,
+          "fromUUID": "hidden-max",
+          "toUUID": "output-1"
+        }
+      ]
+    },
+    "input": [
+      0.5,
+      0.30000001192092896
+    ],
+    "expected": [
+      0.8999999761581421,
+      0.20000000298023224
+    ],
+    "records": {
+      "hidden-max": [
+        0.550000011920929,
+        0.550000011920929,
+        [
+          -0.264285683631897
+        ]
+      ],
+      "output-0": [
+        0.6050000190734863,
+        0.6050000131130219,
+        [
+          0.29499995708465576
+        ]
+      ],
+      "output-1": [
+        0.38499999046325684,
+        0.38500000834465026,
+        [
+          -0.1849999874830246
+        ]
+      ]
+    }
+  },
+  {
+    "name": "a saturated ArcTan gets nothing",
+    "creature": {
+      "input": 1,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "hidden-arctan",
+          "bias": 0,
+          "squash": "ArcTan"
+        },
+        {
+          "type": "hidden",
+          "uuid": "hidden-relu",
+          "bias": 0,
+          "squash": "ReLU"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0,
+          "squash": "IDENTITY"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1000000000000,
+          "fromUUID": "input-0",
+          "toUUID": "hidden-arctan"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "input-0",
+          "toUUID": "hidden-relu"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "hidden-arctan",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "hidden-relu",
+          "toUUID": "output-0"
+        }
+      ]
+    },
+    "input": [
+      1
+    ],
+    "expected": [
+      0
+    ],
+    "records": {
+      "hidden-arctan": [
+        1.570796251296997,
+        1000000000000,
+        []
+      ],
+      "hidden-relu": [
+        1,
+        1,
+        [
+          -1
+        ]
+      ],
+      "output-0": [
+        2.570796251296997,
+        2.570796251296997,
+        [
+          -2.570796251296997
+        ]
+      ]
+    }
+  },
+  {
+    "name": "ABSOLUTE is not asked for less than zero",
+    "creature": {
+      "input": 1,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "abs-hidden",
+          "bias": 0,
+          "squash": "ABSOLUTE"
+        },
+        {
+          "type": "hidden",
+          "uuid": "id-hidden",
+          "bias": 0,
+          "squash": "IDENTITY"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0,
+          "squash": "IDENTITY"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 10,
+          "fromUUID": "input-0",
+          "toUUID": "abs-hidden"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "input-0",
+          "toUUID": "id-hidden"
+        },
+        {
+          "weight": 0.1,
+          "fromUUID": "abs-hidden",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "id-hidden",
+          "toUUID": "output-0"
+        }
+      ]
+    },
+    "input": [
+      1
+    ],
+    "expected": [
+      -100
+    ],
+    "records": {
+      "abs-hidden": [
+        10,
+        10,
+        [
+          -0.9990005493164062
+        ]
+      ],
+      "id-hidden": [
+        1,
+        1,
+        [
+          -99.90010070800781
+        ]
+      ],
+      "output-0": [
+        2,
+        2,
+        [
+          -100
+        ]
+      ]
+    }
+  },
+  {
+    "name": "ArcTan is saturated, and is asked for next to its limit",
+    "creature": {
+      "input": 1,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0,
+          "squash": "ArcTan"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1000000,
+          "fromUUID": "input-0",
+          "toUUID": "output-0"
+        }
+      ]
+    },
+    "input": [
+      1
+    ],
+    "expected": [
+      1.5707963705062866
+    ],
+    "records": {
+      "output-0": [
+        1.5707952976226807,
+        1000000,
+        [
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "name": "STEP is asked for a fraction, which counts as 1",
+    "creature": {
+      "input": 1,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": -0.5,
+          "squash": "STEP"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1,
+          "fromUUID": "input-0",
+          "toUUID": "output-0"
+        }
+      ]
+    },
+    "input": [
+      0
+    ],
+    "expected": [
+      0.30000001192092896
+    ],
+    "records": {
+      "output-0": [
+        0,
+        -0.5,
+        [
+          1.5
+        ]
+      ]
+    }
+  },
+  {
+    "name": "STEP is asked for a fraction, and gives 1 already",
+    "creature": {
+      "input": 1,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0.5,
+          "squash": "STEP"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1,
+          "fromUUID": "input-0",
+          "toUUID": "output-0"
+        }
+      ]
+    },
+    "input": [
+      0
+    ],
+    "expected": [
+      0.30000001192092896
+    ],
+    "records": {
+      "output-0": [
+        1,
+        0.5,
+        [
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "name": "ReLU6 is not asked for more than six, and the rest goes elsewhere",
+    "creature": {
+      "input": 1,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "relu6-hidden",
+          "bias": 0,
+          "squash": "ReLU6"
+        },
+        {
+          "type": "hidden",
+          "uuid": "id-hidden",
+          "bias": 0,
+          "squash": "IDENTITY"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0,
+          "squash": "IDENTITY"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1,
+          "fromUUID": "input-0",
+          "toUUID": "relu6-hidden"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "input-0",
+          "toUUID": "id-hidden"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "relu6-hidden",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": 0.2,
+          "fromUUID": "id-hidden",
+          "toUUID": "output-0"
+        }
+      ]
+    },
+    "input": [
+      1
+    ],
+    "expected": [
+      20
+    ],
+    "records": {
+      "relu6-hidden": [
+        1,
+        1,
+        [
+          5
+        ]
+      ],
+      "id-hidden": [
+        1,
+        1,
+        [
+          68.99999237060547
+        ]
+      ],
+      "output-0": [
+        1.2000000476837158,
+        1.2,
+        [
+          18.799999237060547
+        ]
+      ]
+    }
+  },
+  {
+    "name": "IF has a saturated ArcTan in its branch, which gets nothing",
+    "creature": {
+      "input": 2,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "hidden-arctan",
+          "bias": 0,
+          "squash": "ArcTan"
+        },
+        {
+          "type": "hidden",
+          "uuid": "hidden-relu",
+          "bias": 0,
+          "squash": "ReLU"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0,
+          "squash": "IF"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1000000000000,
+          "fromUUID": "input-0",
+          "toUUID": "hidden-arctan"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "input-0",
+          "toUUID": "hidden-relu"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "input-1",
+          "toUUID": "output-0",
+          "type": "condition"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "hidden-arctan",
+          "toUUID": "output-0",
+          "type": "positive"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "hidden-relu",
+          "toUUID": "output-0",
+          "type": "positive"
+        }
+      ]
+    },
+    "input": [
+      1,
+      1
+    ],
+    "expected": [
+      0
+    ],
+    "records": {
+      "hidden-arctan": [
+        1.570796251296997,
+        1000000000000,
+        []
+      ],
+      "hidden-relu": [
+        1,
+        1,
+        [
+          -1
+        ]
+      ],
+      "output-0": [
+        2.570796251296997,
+        2.570796251296997,
+        [
+          -2.570796251296997
+        ]
+      ]
+    }
+  },
+  {
+    "name": "a hidden STEP gets its share",
+    "creature": {
+      "input": 1,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "step-hidden",
+          "bias": 0,
+          "squash": "STEP"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0,
+          "squash": "IDENTITY"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1,
+          "fromUUID": "input-0",
+          "toUUID": "step-hidden"
+        },
+        {
+          "weight": 1,
+          "fromUUID": "step-hidden",
+          "toUUID": "output-0"
+        }
+      ]
+    },
+    "input": [
+      0.5
+    ],
+    "expected": [
+      0
+    ],
+    "records": {
+      "step-hidden": [
+        1,
+        0.5,
+        [
+          -0.5
+        ]
+      ],
+      "output-0": [
+        1,
+        1,
+        [
+          -1
+        ]
+      ]
+    }
+  },
+  {
+    "name": "STEP has to go from 0 to 1",
+    "creature": {
+      "input": 1,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0,
+          "squash": "STEP"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1,
+          "fromUUID": "input-0",
+          "toUUID": "output-0"
+        }
+      ]
+    },
+    "input": [
+      -5
+    ],
+    "expected": [
+      1
+    ],
+    "records": {
+      "output-0": [
+        0,
+        -5,
+        [
+          6
+        ]
+      ]
+    }
+  },
+  {
+    "name": "STEP has to go from 1 to 0",
+    "creature": {
+      "input": 1,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0,
+          "squash": "STEP"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1,
+          "fromUUID": "input-0",
+          "toUUID": "output-0"
+        }
+      ]
+    },
+    "input": [
+      5
+    ],
+    "expected": [
+      0
+    ],
+    "records": {
+      "output-0": [
+        1,
+        5,
+        [
+          -5
+        ]
+      ]
+    }
+  },
+  {
+    "name": "STEP is right already with 1",
+    "creature": {
+      "input": 1,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0,
+          "squash": "STEP"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1,
+          "fromUUID": "input-0",
+          "toUUID": "output-0"
+        }
+      ]
+    },
+    "input": [
+      5
+    ],
+    "expected": [
+      1
+    ],
+    "records": {
+      "output-0": [
+        1,
+        5,
+        [
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "name": "STEP is right already with 0",
+    "creature": {
+      "input": 1,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0,
+          "squash": "STEP"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1,
+          "fromUUID": "input-0",
+          "toUUID": "output-0"
+        }
+      ]
+    },
+    "input": [
+      -5
+    ],
+    "expected": [
+      0
+    ],
+    "records": {
+      "output-0": [
+        0,
+        -5,
+        [
+          0
+        ]
+      ]
+    }
+  },
+  {
+    "name": "STEP is at its threshold",
+    "creature": {
+      "input": 1,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0,
+          "squash": "STEP"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1,
+          "fromUUID": "input-0",
+          "toUUID": "output-0"
+        }
+      ]
+    },
+    "input": [
+      0
+    ],
+    "expected": [
+      1
+    ],
+    "records": {
+      "output-0": [
+        0,
+        0,
+        [
+          1
+        ]
+      ]
+    }
+  },
+  {
+    "name": "STEP is a long way off",
+    "creature": {
+      "input": 1,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0,
+          "squash": "STEP"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1,
+          "fromUUID": "input-0",
+          "toUUID": "output-0"
+        }
+      ]
+    },
+    "input": [
+      -1000
+    ],
+    "expected": [
+      1
+    ],
+    "records": {
+      "output-0": [
+        0,
+        -1000,
+        [
+          100
+        ]
+      ]
+    }
+  },
+  {
+    "name": "BIPOLAR is a long way off",
+    "creature": {
+      "input": 1,
+      "output": 1,
+      "neurons": [
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0,
+          "squash": "BIPOLAR"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1,
+          "fromUUID": "input-0",
+          "toUUID": "output-0"
+        }
+      ]
+    },
+    "input": [
+      10000000000
+    ],
+    "expected": [
+      -1
+    ],
+    "records": {
+      "output-0": [
+        1,
+        10000000000,
+        [
+          -100
+        ]
+      ]
+    }
+  }
+]

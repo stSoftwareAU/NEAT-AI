@@ -99,9 +99,9 @@ diagnostics.
   DirectX 12). Evolution continues, but discovery analysis is **GPU-only**, so
   every analysis pass is refused and no proposals are produced. →
   [No GPU detected](troubleshooting/DISCOVERY.md#-no-gpu-detected).
-- **Library cannot be found at the default locations** — set
-  `NEAT_AI_DISCOVERY_LIB_PATH` to an absolute path. →
-  [Setting NEAT_AI_DISCOVERY_LIB_PATH](troubleshooting/DISCOVERY.md#-setting-neat_ai_discovery_lib_path).
+- **Library cannot be found at the default locations** — set `NEAT_AI_LIB_PATH`
+  to an absolute path. →
+  [Setting NEAT_AI_LIB_PATH](troubleshooting/DISCOVERY.md#-setting-neat_ai_lib_path).
 - **Discovery runs but proposes no useful candidates** — diagnose timeouts,
   `costOfGrowth`, minimum-candidate counts, and dataset coverage. →
   [Discovery not finding improvements](troubleshooting/DISCOVERY.md#-discovery-not-finding-improvements).
@@ -185,7 +185,7 @@ the full surface.
 
 | Variable                          | Default        | Purpose                                                                     |
 | --------------------------------- | -------------- | --------------------------------------------------------------------------- |
-| `NEAT_AI_DISCOVERY_LIB_PATH`      | _(none)_       | Override discovery library location                                         |
+| `NEAT_AI_LIB_PATH`                | _(none)_       | Where NEAT-AI's Rust library is, when not in `~/.cargo/lib`                 |
 | `NEAT_AI_WORKER_INIT_TIMEOUT_MS`  | `60000`        | Worker initialisation timeout (ms); ignored below `1000`                    |
 | `NEAT_AI_DISCOVERY_VERBOSE`       | _(none)_       | Enable verbose discovery logging in workers (`1`)                           |
 | `NEAT_AI_DISCOVERY_DETERMINISTIC` | _(none)_       | Force deterministic discovery for testing (`1` / `true`)                    |

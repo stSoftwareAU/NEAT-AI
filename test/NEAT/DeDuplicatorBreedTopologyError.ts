@@ -7,7 +7,6 @@ import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
 import { DeDuplicator } from "@architecture/DeDuplicator.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
-import type { FitnessRanking } from "@breed/FitnessRanking.ts";
 
 /**
  * Issue #2664: DeDuplicator.replaceDuplicateCreature must not propagate a
@@ -39,7 +38,7 @@ const baseCreature: CreatureInternal = {
 class TopologyErrorBreed extends Breed {
   breedCallCount = 0;
 
-  override breed(_populationRanking?: FitnessRanking): Creature | undefined {
+  override breed(): Creature | undefined {
     this.breedCallCount++;
     throw new TopologyError(
       "[Offspring] Forward-only offspring failed creatureValidate after breed: 564544998) duplicate neuron id: 564544998",

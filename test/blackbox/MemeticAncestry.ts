@@ -2,13 +2,10 @@ import { assert, assertEquals, assertExists } from "@std/assert";
 import type { CreatureExport } from "../../mod.ts";
 import { Creature } from "@creature";
 import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
-import { fineTuneImprovementCooperatively } from "@blackbox/FineTune.ts";
+import { tune } from "./tune.ts";
 import { Offspring } from "@architecture/Offspring.ts";
 import type { MemeticInterface } from "@blackbox/MemeticInterface.ts";
-import {
-  analyseWeightTrajectory,
-  calculateTrajectoryMomentum,
-} from "@blackbox/MemeticTrajectory.ts";
+import { convertMemeticExportToWireJson } from "@creature/MemeticWireExport.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -194,12 +191,10 @@ Deno.test("exportJSON memetic round-trip restores integer memetic for fine-tune"
   const roundTrip = Creature.fromJSON(wire, false);
   roundTrip.validate();
 
-  const { hidden3Id: hidAfter } = getHiddenIds(roundTrip);
-  const m = roundTrip.memetic!;
-  const mom = calculateTrajectoryMomentum(m, 0, hidAfter, false);
-  assertExists(
-    mom,
-    "trajectory momentum should work after UUID export round-trip",
+  assertEquals(
+    convertMemeticExportToWireJson(roundTrip, roundTrip.memetic!),
+    wire.memetic,
+    "fine tuning should be given the same record after a round-trip",
   );
 });
 
@@ -213,12 +208,7 @@ Deno.test("fineTuneImprovement should build ancestry history", async () => {
   previous.score = -0.2;
 
   // First fine-tuning round
-  const population1 = await fineTuneImprovementCooperatively(
-    undefined,
-    fittest,
-    previous,
-    false,
-  );
+  const population1 = await tune(fittest, previous);
   assert(population1.length > 0, "Should produce fine-tuned creatures");
 
   const tunedCreature1 = population1[0];
@@ -236,12 +226,7 @@ Deno.test("fineTuneImprovement should build ancestry history", async () => {
   previous2.synapses[2].weight = tunedCreature1.synapses[2].weight;
   previous2.score = -0.1;
 
-  const population2 = await fineTuneImprovementCooperatively(
-    undefined,
-    tunedCreature1,
-    previous2,
-    false,
-  );
+  const population2 = await tune(tunedCreature1, previous2);
   if (population2.length > 0) {
     const tunedCreature2 = population2[0];
     assertExists(
@@ -311,117 +296,6 @@ Deno.test("ancestry should be preserved during breeding", () => {
   }
 });
 
-Deno.test("analyseWeightTrajectory should identify consistent directions", () => {
-  const { hidden3Id } = getHiddenIds();
-  const INPUT_0_ID = 0;
-
-  // Weights consistently increasing (becoming less negative)
-  const memetic: MemeticInterface = {
-    generation: 3,
-    weights: {
-      [INPUT_0_ID]: [{ toId: hidden3Id, weight: -0.15 }],
-    },
-    biases: {
-      [hidden3Id]: 3.2,
-    },
-    score: -0.05,
-    ancestry: [
-      {
-        generation: 2,
-        weights: {
-          [INPUT_0_ID]: [{ toId: hidden3Id, weight: -0.2 }],
-        },
-        biases: {
-          [hidden3Id]: 3.1,
-        },
-        score: -0.1,
-      },
-      {
-        generation: 1,
-        weights: {
-          [INPUT_0_ID]: [{ toId: hidden3Id, weight: -0.25 }],
-        },
-        biases: {
-          [hidden3Id]: 3.0,
-        },
-        score: -0.15,
-      },
-    ],
-  };
-
-  const trajectory = analyseWeightTrajectory(memetic, INPUT_0_ID, hidden3Id);
-  assertExists(trajectory, "Trajectory should be calculated");
-  assert(trajectory.direction > 0, "Direction should be positive (increasing)");
-  assert(trajectory.consistency > 0.5, "Changes should be consistent");
-});
-
-Deno.test("analyseWeightTrajectory should handle no ancestry", () => {
-  const { hidden3Id } = getHiddenIds();
-  const INPUT_0_ID = 0;
-
-  const memetic: MemeticInterface = {
-    generation: 1,
-    weights: {
-      [INPUT_0_ID]: [{ toId: hidden3Id, weight: -0.2 }],
-    },
-    biases: {},
-    score: -0.1,
-  };
-
-  const trajectory = analyseWeightTrajectory(memetic, INPUT_0_ID, hidden3Id);
-  assertEquals(trajectory, undefined, "No trajectory without ancestry");
-});
-
-Deno.test("calculateTrajectoryMomentum should compute momentum factor", () => {
-  const { hidden3Id } = getHiddenIds();
-  const INPUT_0_ID = 0;
-
-  const memetic: MemeticInterface = {
-    generation: 3,
-    weights: {
-      [INPUT_0_ID]: [{ toId: hidden3Id, weight: -0.15 }],
-    },
-    biases: {
-      [hidden3Id]: 3.2,
-    },
-    score: -0.05,
-    ancestry: [
-      {
-        generation: 2,
-        weights: {
-          [INPUT_0_ID]: [{ toId: hidden3Id, weight: -0.2 }],
-        },
-        biases: {
-          [hidden3Id]: 3.1,
-        },
-        score: -0.1,
-      },
-      {
-        generation: 1,
-        weights: {
-          [INPUT_0_ID]: [{ toId: hidden3Id, weight: -0.25 }],
-        },
-        biases: {
-          [hidden3Id]: 3.0,
-        },
-        score: -0.15,
-      },
-    ],
-  };
-
-  const momentum = calculateTrajectoryMomentum(
-    memetic,
-    INPUT_0_ID,
-    hidden3Id,
-  );
-  assertExists(momentum, "Momentum should be calculated");
-  assert(
-    momentum.factor > 0,
-    "Momentum factor should be positive for consistent improvement",
-  );
-  assert(momentum.factor <= 2, "Momentum factor should be bounded");
-});
-
 Deno.test("ancestry circular buffer should limit depth", async () => {
   const creature = makeCreature();
   creature.score = -0.05;
@@ -445,12 +319,7 @@ Deno.test("ancestry circular buffer should limit depth", async () => {
   previous.neurons[3].bias = 3.1;
   previous.score = -0.06;
 
-  const population = await fineTuneImprovementCooperatively(
-    undefined,
-    creature,
-    previous,
-    false,
-  );
+  const population = await tune(creature, previous);
   if (population.length > 0) {
     const tuned = population[0];
     if (tuned.memetic?.ancestry) {
@@ -460,44 +329,4 @@ Deno.test("ancestry circular buffer should limit depth", async () => {
       );
     }
   }
-});
-
-Deno.test("bias trajectory should be analysed separately", () => {
-  const { hidden3Id } = getHiddenIds();
-
-  const memetic: MemeticInterface = {
-    generation: 3,
-    weights: {},
-    biases: {
-      [hidden3Id]: 3.3,
-    },
-    score: -0.05,
-    ancestry: [
-      {
-        generation: 2,
-        weights: {},
-        biases: {
-          [hidden3Id]: 3.2,
-        },
-        score: -0.1,
-      },
-      {
-        generation: 1,
-        weights: {},
-        biases: {
-          [hidden3Id]: 3.1,
-        },
-        score: -0.15,
-      },
-    ],
-  };
-
-  const biasTrajectory = analyseWeightTrajectory(
-    memetic,
-    hidden3Id,
-    undefined,
-    true,
-  );
-  assertExists(biasTrajectory, "Bias trajectory should be calculated");
-  assert(biasTrajectory.direction > 0, "Bias direction should be positive");
 });

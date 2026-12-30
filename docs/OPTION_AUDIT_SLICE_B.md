@@ -117,11 +117,10 @@ Four keys are referenced there — `discoverySampleRate`,
 also set by a TypeScript consumer, so no verdict turns on the Rust hit alone.
 
 No slice-B key crosses the worker envelope.
-[`src/config/DiscoveryWorkerEnvelope.ts`](../src/config/DiscoveryWorkerEnvelope.ts)
-carries only worker thread-cap and heap fields (`maxMemoryMB`,
-`estimatedMemoryPerWorkerMB`), so the "Rust deserialization test fails on a
-missing envelope field" detection path named in the issue does not apply to any
-key in this slice.
+`src/config/DiscoveryWorkerEnvelope.ts` carries only worker thread-cap and heap
+fields (`maxMemoryMB`, `estimatedMemoryPerWorkerMB`), so the "Rust
+deserialization test fails on a missing envelope field" detection path named in
+the issue does not apply to any key in this slice.
 
 The two FFI-forwarded values that _are_ derived from slice-B options —
 `analysisChunkSize` and `perChunkMaxMs`, passed to Rust from
@@ -176,16 +175,16 @@ Nobody sets these, but the default drives live behaviour, so the knob stays.
 | `discoveryRustFlushBytes`              | `50 MiB`                   | `rustFlushBytesThreshold` — the real payload-size flush trigger.                                                      |
 | `discoveryAnalysisChunkSize`           | `2`                        | Chunk size forwarded to the Rust analysis call; `0` would mean unchunked.                                             |
 | `discoveryAnalysisPerChunkMaxMs`       | `120_000`                  | Live per-chunk deadline that stops one slow Rust call eating the whole budget.                                        |
-| `discoveryFailureCacheBypassOnDrought` | `true`                     | The #3072 drought bypass is **on** by default.                                                                        |
+| `discoveryFailureCacheBypassOnDrought` | `true`                     | The #3072 drought bypass is **on** by default (#4591).                                                                |
 | `discoveryReplayMaxSingles`            | `max(2 × threads, 10)`     | Real cap on single-candidate replays.                                                                                 |
-| `discoveryReplayMaxPairwise`           | `10`                       | Real cap on pairwise combos.                                                                                          |
-| `discoveryReplayMaxTriples`            | `8`                        | Real cap on triple combos.                                                                                            |
-| `discoveryReplayConcurrency`           | `threads` (`8+` on verify) | Sizes the replay worker pool.                                                                                         |
+| `discoveryReplayMaxPairwise`           | `10`                       | Removed by #4592: replay does not try pairs.                                                                          |
+| `discoveryReplayMaxTriples`            | `8`                        | Removed by #4592: replay does not try triples.                                                                        |
+| `discoveryReplayConcurrency`           | `threads` (`8+` on verify) | How many creatures a replay scores at a time when it verifies.                                                        |
 | `discoveryReplayTimeoutMinutes`        | `5`                        | Replay wall-clock cap; `0` would disable it.                                                                          |
 | `discoveryReplayMinTimeMinutes`        | `1`                        | Minimum remaining time before replay is started at all.                                                               |
 | `maxConcurrentDiscoveries`             | `1`                        | Gates scheduling in `NeatScheduling.ts:87` — at `1` it _is_ the pre-#2238 binary guard, and it fires.                 |
 | `discoveryMinCandidatesPerCategory`    | `1/1/1/3`                  | Per-category evaluation floors in the `neat-ai` crate's `candidate_selection.rs`.                                     |
-| `discoveryCache`                       | `10k/50k/30d/7d`           | Live cache eviction limits and TTLs in `DiscoveryRunnerEvaluation.ts:181`.                                            |
+| `discoveryCache`                       | `10k/50k/30d/7d`           | Live cache eviction limits and TTLs in `DiscoveryRunner.ts`.                                                          |
 | `discoveryDiskSpace`                   | `enabled`, `500`/`100` MB  | Disk monitoring is **on** by default and aborts discovery below the critical threshold.                               |
 
 ## `IN USE` — 19 keys

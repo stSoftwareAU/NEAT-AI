@@ -2,7 +2,8 @@
 
 use std::fs;
 
-use neat_ai::discovery::construction::{Workshop, log::Log};
+use neat_ai::discovery::construction::Workshop;
+use neat_ai::discovery::log::Log;
 use neat_core::Creature;
 
 use super::*;

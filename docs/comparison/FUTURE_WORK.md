@@ -61,10 +61,8 @@ end.
 
 **Current state**: **no corpus slice is withheld from every optimiser** — see
 [con 8, evaluation validity under repeated selection](./PROS_AND_CONS.md#-neat-ai--cons).
-Fitness is scored over the whole dataset directory a run is given; the library's
-`HoldoutValidator` (Issue #1308) is opt-in, off by default, and splits that same
-corpus for discovery candidates only, so its reserved slice is still visible to
-the fitness evaluation that later accepts the creature.
+Fitness is scored over the whole dataset directory a run is given, and the
+library has no holdout of its own.
 
 **What's missing**: a slice of the corpus that no optimiser — not NEAT-AI, not
 Discovery, not the sibling Rust optimisers — ever scores against, plus a

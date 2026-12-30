@@ -10,10 +10,8 @@
  * one, and `MemeticWireExport.canonicalBiases` will happily put a stale runtime
  * integer key on the wire (`next[wireKey ?? k]`).
  *
- * The sweep runs the compaction/simplification family, the discovery removals,
- * and `restoreSource` over one fixture, and asserts the property on each. The
- * compaction family is included to prove it *stays* correct, not because it was
- * ever suspect.
+ * The sweep runs the compaction/simplification family over one fixture and
+ * asserts the property on each, to prove it *stays* correct.
  */
 import { assert, assertEquals } from "@std/assert";
 import { addTag, removeTag } from "@stsoftware/tags/mod";
@@ -25,9 +23,7 @@ import { mergeDuplicateSynapses } from "@compact/SynapsePruning.ts";
 import { coreCompactCreature } from "@wasm/WasmCompactCreature.ts";
 import { compactCreature } from "@compact/CompactCreature.ts";
 import { simplify } from "@optimize/Simplify.ts";
-import { restoreSource } from "@blackbox/RestoreSource.ts";
 import { danglingMemeticReferences } from "../_memeticReferences.ts";
-import { removeLowImpactNeuron } from "../discovery/_oneChange.ts";
 
 /**
  * One fixture carrying every shape a pass might act on: an orphan hidden
@@ -88,42 +84,6 @@ function fixtureCreature(): Creature {
     i !== 7 && s.toUUID !== "hidden-2"
   );
   return Creature.fromJSON(json);
-}
-
-/** A neuron id no fixture here carries. */
-const GHOST_NEURON_ID = 987654321;
-
-/**
- * A creature whose ancestor snapshot is keyed by a **runtime integer** for a
- * neuron that is gone. Wire labels that fail to resolve are dropped on import
- * by `NormaliseCreatureExport.convertMapKeys`; a stale integer is copied
- * through as "already a numeric key", so this is the shape that can actually
- * reach the wire.
- */
-function creatureWithStaleAncestry(): Creature {
-  const creature = fixtureCreature();
-  const idOf = (uuid: string) => {
-    const neuron = creature.neurons.find((n) => n.uuid === uuid);
-    assert(neuron, `fixture must carry ${uuid}`);
-    return neuron.id;
-  };
-  creature.memetic = {
-    generation: 4,
-    score: -0.2,
-    biases: { [idOf("hidden-0")]: 0.1 },
-    weights: {
-      [idOf("hidden-0")]: [{ toId: idOf("output-0"), weight: 0.25 }],
-    },
-    ancestry: [{
-      generation: 3,
-      score: -0.3,
-      biases: { [GHOST_NEURON_ID]: 0.7, [idOf("hidden-0")]: 0.11 },
-      weights: {
-        [GHOST_NEURON_ID]: [{ toId: idOf("output-0"), weight: 0.12 }],
-      },
-    }],
-  };
-  return creature;
 }
 
 /** A pass that mutates a `CreatureExport` in place. */
@@ -194,22 +154,6 @@ Deno.test(
     const cases: Array<[string, () => Creature | undefined]> = [
       ["compactCreature", () => compactCreature(fixtureCreature(), false)],
       ["simplify", () => simplify(fixtureCreature())],
-      [
-        "removeLowImpactNeuron",
-        () =>
-          removeLowImpactNeuron(fixtureCreature(), {
-            neuronUuid: "hidden-0",
-            totalError: 1,
-            impact: 0.001,
-            reason: "issue-3844",
-            meanActivation: 0.1,
-          }),
-      ],
-      ["restoreSource", () => restoreSource(fixtureCreature())],
-      [
-        "restoreSource (stale ancestry)",
-        () => restoreSource(creatureWithStaleAncestry()),
-      ],
     ];
 
     let anyChanged = false;

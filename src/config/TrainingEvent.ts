@@ -19,7 +19,7 @@ import type { MutationOperatorReport } from "@neat/MutationOperatorReport.ts";
  * Times are aggregated across all offspring produced in a generation.
  */
 export interface BreedingSubPhaseTiming {
-  /** Time spent selecting parent pairs via FitnessRanking in ms. */
+  /** Time spent selecting parent pairs in ms. */
   readonly parentSelectionMs: number;
   /** Time spent lining up the father and crossing the parents, repairs included, in ms. */
   readonly alignmentCrossoverMs: number;

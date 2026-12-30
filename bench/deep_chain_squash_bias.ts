@@ -11,8 +11,8 @@
  * - **It costs diversity** — a bias that narrows the squash mix has shrunk the
  *   search space, and the score finds that out later than the diagnostics do.
  *   So every run reports the population squash histogram
- *   (`src/NEAT/SquashHistogram.ts`) and species diversity
- *   (`src/NEAT/SpeciesDiversity.ts`) for both arms, on the same seed.
+ *   (`src/NEAT/SquashHistogram.ts`) and species diversity (species per
+ *   creature) for both arms, on the same seed.
  *
  * Both arms mutate the same creature from the same seed; the only difference is
  * `deepChainSquashBias`. `--focus chain` aims every draw at the run, which is
@@ -30,17 +30,15 @@
  * ```
  */
 
+import { createNeatConfig, usualConfig } from "@config/NeatConfig.ts";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { isGradientBlockingSquash } from "@methods/activations/GradientBlocking.ts";
 import { coreSquashOptions } from "@mutate/CoreOptions.ts";
-import { resolveDeepChainSquashOptions } from "@mutate/DeepChainSquashOptions.ts";
 import { takeMutationTurn } from "@mutate/MutationTurn.ts";
-import { DEFAULT_SQUASH_EFFECTIVENESS_CONFIG } from "@config/SquashEffectivenessConfig.ts";
 import { Genus } from "@neat/Genus.ts";
 import { SquashEffectivenessTracker } from "@neat/SquashEffectivenessTracker.ts";
-import { computeSpeciesDiversity } from "@neat/SpeciesDiversity.ts";
 import {
   computeSquashHistogram,
   type SquashHistogram,
@@ -183,7 +181,7 @@ export interface RoleVisibility {
  */
 export function measureRoleVisibility(creature: Creature): RoleVisibility[] {
   const tracker = new SquashEffectivenessTracker(
-    DEFAULT_SQUASH_EFFECTIVENESS_CONFIG,
+    usualConfig().squashEffectiveness,
   );
   const runMembers = new Set(
     longestSerialChain(creature)?.members.map((m) => m.index) ?? [],
@@ -363,7 +361,7 @@ function runArm(
     const runMembers = new Set(
       longestSerialChain(driver)?.members.map((m) => m.index) ?? [],
     );
-    const deepChain = resolveDeepChainSquashOptions({
+    const deepChain = createNeatConfig({
       deepChainSquashBias: bias,
       deepChainMinLength: config.minLength,
     });
@@ -439,10 +437,7 @@ function runArm(
     distinctSquashes: Object.keys(histogram).length,
     entropyBits: histogramEntropyBits(histogram),
     speciesCount: genus.speciesMap.size,
-    speciesDiversity: computeSpeciesDiversity(
-      genus.speciesMap.size,
-      population.length,
-    ),
+    speciesDiversity: genus.speciesMap.size / population.length,
     chainBlockingMembers,
     chainMembers,
   };

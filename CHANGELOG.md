@@ -96,6 +96,90 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4490:** NEAT-AI-core keeps a creature's memetic record: what a child
+  or a mutated creature takes up from its parent, putting a creature back to
+  what its record says, and which way its biases and weights have been heading.
+  The TypeScript that did is deleted. The same creatures and records give the
+  same answers. One thing changes: when a turn's mutations change nothing but
+  its repair does, the creature keeps what still fits of its record.
+
+- **Issue #4500:** Rust, in `libneat_ai`, decides who of a generation lives on,
+  who breeds with whom, and in which order. The same scores and random draws
+  give the same pairs. Two things change. The child that takes the place of a
+  duplicate gets its father by the same rule as the others, so the same random
+  numbers may give it another one. And a generation with an unscored creature
+  has an average of `-Infinity`, where it used to stop the run. Update the
+  library together with the package: `./scripts/runlib.sh`.
+
+- **Issue #4498:** Rust, in `libneat_ai`, shares out a population between its
+  species and between kinds of creature, and says until when a run and each of
+  its training tasks may go on. The same runs get the same numbers. Update the
+  library together with the package: `./scripts/runlib.sh`.
+
+- **Issue #4496:** Rust, in `libneat_ai`, sorts creatures into species, takes
+  the statistics of each, and finds those that have stopped improving. The same
+  creatures get the same species keys, statistics and places. `Genus` and
+  `Species` stay, without `Species.lastCreature`. Update the library together
+  with the package: `./scripts/runlib.sh`.
+
+- **Issue #4492:** Rust, in `libneat_ai`, does Intelligent Design:
+  `scanForSquashImprovements`, `combineImprovements`, `applyNeuronChanges`,
+  `makeModifiedCreature`, `cleanKnowledge` and `getNeuronsToTest`. The
+  TypeScript that did is deleted, and so are the workers that scored for it. The
+  same creature, data and random numbers give the same improvements and files.
+  Update the library together with the package: `./scripts/runlib.sh`.
+
+  These are no longer exported: `IntelligentDesignWorkerHandler`,
+  `makeModifiedCreatureWithPrevious` and `shuffle`. A scan takes no
+  `createWorker`, `writeText`, `writeTextSync` or `remove`.
+
+  Eight things differ:
+
+  - A frozen neuron keeps its squash, and so does an `IF` neuron when leaving
+    `IF` would change a frozen synapse. `getNeuronsToTest` leaves both out.
+  - `makeModifiedCreature` refuses a squash that the neuron already has, under
+    any of its names. `getNeuronsToTest` leaves such a neuron out.
+  - An improvement has to beat the creature as it is, by the same scorer, and
+    not only `bestScore`, which can come from another one.
+  - A folder without training data and a squash that does not exist stop the
+    work before it starts.
+  - A scan tries one neuron per thread, and its alternatives right after it on
+    the same thread. So no alternative is left out because many were waiting.
+  - `onProgress` is told at most every 250 ms.
+  - A failure in `errors` has no `name`.
+  - NEAT-AI-scorer gives all scores, which can differ from `Creature.scoreDir()`
+    after the sixth digit.
+
+- **Issue #4491:** Rust, in `libneat_ai`, makes the fine-tuned candidates: of a
+  whole generation, and of a creature that was trained. The TypeScript that did
+  is deleted. The same creatures and random numbers give the same candidates.
+  The work is on another thread, so it no longer holds the main one, and no pool
+  worker compacts for it. Update the library together with the package:
+  `./scripts/runlib.sh`.
+
+  Five things differ:
+
+  - A generation takes one number from the main random source for all of its
+    fine tuning. So a run with a `seed` goes another way than it did before.
+  - A creature with a score of 0 can be tuned again from its record, like any
+    other. One whose score is not finite can't.
+  - A record that names a neuron the creature does not have is used without that
+    part. Before, it stopped the generation.
+  - A creature in the population that has no score, or a higher one than the
+    fittest, stops the run with a `TopologyError` in place of a
+    `ValidationError`. The message is the same.
+  - The watchdog's operations are `fine-tune-start`, `fineTuneImprovement`,
+    `retry` and `training-fine-tune`. There are none for steps within these.
+
+- **BREAKING — Issue #4471:** NEAT-AI-Discovery is part of NEAT-AI's own Rust
+  library, `libneat_ai`, and `libneat_ai_discovery` is no longer opened. A
+  machine that runs discovery needs one library in place of two. Install it with
+  `./scripts/runlib.sh`, which now also puts the program `neat_ai` in
+  `~/.cargo/bin`: discovery starts it for its GPU work.
+  `NEAT_AI_DISCOVERY_LIB_PATH` is no longer read; `NEAT_AI_LIB_PATH` names the
+  library's place. `./quality.sh --skip-discovery` is gone, because every test
+  run builds the library. See
+  [troubleshooting](docs/troubleshooting/DISCOVERY.md#-installing-libneat_ai).
 - **Issue #4470:** Rust, in `libneat_ai`, builds discovery's candidates: added
   synapses and neurons, changed squashes, removals, coordinated plans, combined
   candidates, and those that the caches supply. It also applies a cached entry
@@ -115,6 +199,161 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   - A neuron that core could not remove no longer changes its neighbours'
     weights.
   - A creature that is not valid after its change is repaired by core.
+
+- **BREAKING — Issue #4471:** NEAT-AI-Discovery is part of NEAT-AI's own Rust
+  library, `libneat_ai`, and `libneat_ai_discovery` is no longer opened. A
+  machine that runs discovery needs one library in place of two. Install it with
+  `./scripts/runlib.sh`, which now also puts the program `neat_ai` in
+  `~/.cargo/bin`: discovery starts it for its GPU work.
+  `NEAT_AI_DISCOVERY_LIB_PATH` is no longer read; `NEAT_AI_LIB_PATH` names the
+  library's place. `./quality.sh --skip-discovery` is gone, because every test
+  run builds the library. See
+  [troubleshooting](docs/troubleshooting/DISCOVERY.md#-installing-libneat_ai).
+- **Issue #4471:** Rust, in `libneat_ai`, looks for better activation functions
+  in what discovery recorded, and for neurons whose error is beyond reason. The
+  TypeScript that did is deleted. The same recordings give the same suggestions.
+  Update the library together with the package: `./scripts/runlib.sh`.
+
+  Five things differ:
+
+  - `SOFTMAX` is no longer suggested, because for one neuron it is `LOGISTIC`.
+  - ReLU is suggested as `RELU`, the name that core writes. It loads as before.
+    A ReLU that the failure cache holds from earlier can be tried once more.
+  - One pass gives both the suggestions and the neurons to remove, so each
+    neuron's records are read once. Its lines in the log come when the pass has
+    finished, one for each neuron, and the separate time for harmful neurons is
+    gone from the performance summary.
+  - Functions are scored within core's limits. Only `Swish` had other ones: its
+    expected gain changes in the fourth digit.
+  - The impact of a neuron in a creature with synapses that go back is exact. It
+    used to depend on where the search began.
+
+- **Issue #4471:** Rust, in `libneat_ai`, chooses the neurons that discovery
+  looks at, and writes down how. The TypeScript that did is deleted. The same
+  random numbers choose the same neurons. Update the library together with the
+  package: `./scripts/runlib.sh`.
+
+  Four things differ:
+
+  - `focus-selection.json` names each neuron by its UUID, as the documentation
+    has always said. It held a number.
+  - `totalWeightedSum` is no longer scaled to the largest output error. The
+    scale was the same for every neuron, so it changed no choice, and it cost a
+    read of all the records of every output.
+  - When the neurons cannot be ranked, the run stops with the reason. It used to
+    rank them itself, by other rules.
+  - `selectionMethod` is never `"round-robin-drought"` or
+    `"random-fallback-nan"`. Nothing outside the tests could ask for the first,
+    and an error that is no number counts as none.
+
+- **Issue #4471:** Rust, in `libneat_ai`, records what a creature does with the
+  training data, for discovery to go by. The TypeScript that did is deleted. The
+  same files give the same recording, and older recordings still load. Update
+  the library together with the package: `./scripts/runlib.sh`.
+
+  Five things differ:
+
+  - `discoveryBufferSize` and `discoveryDrainEveryNBatches` have no effect. They
+    are still accepted.
+  - `discoveryRustFlushBytes` is measured by the memory that the samples take.
+    It used to be an estimate of their JSON, of which there is none any more.
+  - A recording that fails says so in the log, also when discovery is not to
+    log, and its folder is deleted. The folder used to stay.
+  - A data file that ends halfway through a record is an error that names the
+    file. The part of a record used to be left out with a warning.
+  - The "Promise wait" line and `promiseWaitTime` are gone from the performance
+    summary.
+
+- **Issue #4471:** Rust, in `libneat_ai`, analyses the neurons that discovery
+  looks at: it asks NEAT-AI-Discovery and turns the answer into suggestions. The
+  TypeScript that did is deleted. The same recording gives the same suggestions.
+  Update the library together with the package: `./scripts/runlib.sh`.
+
+  Six things differ:
+
+  - When the analysis fails, it is not tried again one kind at a time. The
+    search for better activation functions and for neurons to remove still runs.
+  - Without a usable GPU, or without the library, the log says so in one line
+    per pass, where it had a line each for synapses and for neurons.
+  - The log names a neuron by its UUID, not by the number it has in memory.
+  - The log gives a suggestion's expected gain, and gives all the reasons for
+    which NEAT-AI-Discovery left a neuron out in words.
+  - The performance summary has lost the times for neurons, synapses and harmful
+    synapses, which were always zero.
+  - When a discovery fails, the log names the phase it was in, no longer the
+    analyses that ran side by side.
+
+- **Issue #4472:** Rust, in `libneat_ai`, makes a whole discovery search with
+  one call: it records, chooses the neurons, analyses them pass by pass until
+  the time is up, and deletes its folder. It also watches the memory, the
+  deadlines and the steps that do not end. The TypeScript that did is deleted.
+  The same answers from NEAT-AI-Discovery give the same suggestions and the same
+  outcome. Update the library together with the package: `./scripts/runlib.sh`.
+
+  Eight things differ:
+
+  - The lines of the log have no colours, and come up to a quarter of a second
+    late. They name a neuron by its UUID.
+  - The folder is gone before the search answers. `NEAT_DISCOVERY_AWAIT_CLEANUP`
+    is no longer read. A folder whose last step does not end waits for that step
+    in the background, as before.
+  - The clean-up no longer logs that it was awaited, was scheduled or still
+    runs. When a step holds it up, one line says so.
+  - The GPU is looked for once for each search, not before each group of
+    neurons.
+  - The analysis time is no longer rounded down to whole seconds.
+  - The heap that the search goes by can be a quarter of a second old.
+  - A step that was given up is not mentioned again when it fails later.
+  - The text of an error no longer begins with the name of the call.
+
+- **BREAKING — Issue #4592:** the options `discoveryReplayMaxPairwise` and
+  `discoveryReplayMaxTriples` are gone. They had no effect, because replay does
+  not try changes in pairs or triples. `createNeatConfig()` refuses them with a
+  `ConfigurationError` (`REMOVED_OPTION`). To upgrade, drop them from your
+  options.
+
+- **BREAKING — Issue #4473:** Rust, in `libneat_ai`, runs the whole of
+  `Creature.discoveryReplayDir()`, which tries again what helped other creatures
+  before. The TypeScript that did is deleted. The same cache and errors give the
+  same answer, files and log lines. Update the library together with the
+  package: `./scripts/runlib.sh`.
+
+  What differs:
+
+  - Creatures are scored in threads of the library, not in Deno workers. So a
+    cost written in JavaScript cannot be used, and `WorkerInitFailedError` no
+    longer comes from `discoveryReplayDir()`.
+  - `DiscoveryReplayRunner` takes no dependencies any more.
+
+- **BREAKING — Issue #4472:** Rust, in `libneat_ai`, runs the whole of
+  `Creature.discoveryDir()`: the search, the creatures to try, their scoring by
+  NEAT-AI-scorer, the choice of the best, the caches, the summary and the
+  archive. The TypeScript that did is deleted. The same findings and errors give
+  the same creatures, choices, files and log lines. Update the library together
+  with the package: `./scripts/runlib.sh`.
+
+  What differs:
+
+  - Candidates are scored in threads of the library, not in Deno workers. So a
+    cost written in JavaScript cannot be used, and `WorkerInitFailedError` no
+    longer comes from `discoveryDir()`.
+  - Which candidates are tried follows the `seed` option.
+  - `rustScorer` and `NEAT_AI_RUST_SCORER_*` have no effect on `discoveryDir()`:
+    it scores in its own process, on the CPU. The library is now built for the
+    CPU of the machine that builds it (`.cargo/config.toml`), so don't copy a
+    built one to another machine.
+  - Training data that is missing or damaged is a `DiscoveryError`, not a
+    `DatasetError`.
+  - The heap limits watch the isolate that calls `discoveryDir()`, not a
+    worker's.
+  - `discoveryDir()` no longer leaves a `worker-result-checkpoint.json` in the
+    folder of the run.
+  - `DiscoveryRunner` takes no `workerFactory`, `candidateBuilder` or
+    `rustDiscoveryEnabled`.
+- **BREAKING — Issue #4471:** `Creature.record()` is gone. It shared the error
+  of one sample out over a creature's neurons, for discovery to write down. Rust
+  has done both since discovery's recording moved to `libneat_ai`, and nothing
+  else called it.
 
 - **Issue #4469:** Rust, in `libneat_ai`, chooses which discovery candidates to
   try, and the TypeScript that did is deleted. The same random numbers choose
@@ -338,6 +577,63 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A discovery that adds no synapse no longer counts as failed.** The Rust
+  library answered "no creature" with a line that said `null`, and TypeScript
+  read that line as a creature. `evolveDir` logged "Discovery failed" and lost
+  the synapse removals and new squashes that the discovery had found. It has
+  done so since the creatures of an answer come on lines of their own (Issue
+  #4614).
+- **Issue #4592:** a run of discovery with `discoverySkipRecordPhase` chooses
+  the neurons to look at again. It goes by the recording that an earlier run
+  left there with `discoveryDisableCleanup`, but had no errors to go by, so it
+  looked at no neuron at all. Now the errors are kept beside the recording, in
+  `recorded_errors.json`.
+
+- **Issue #4591:** `discoveryFailureCacheBypassOnDrought`, which is on by
+  default, does what it says. When every change that discovery finds for a
+  creature is in the failure cache, the best of them are tried once more, one
+  for each thread. Before, the option had no effect, and such a run tried
+  nothing.
+
+- **Issue #4588:** the neurons that discovery looks at are chosen by their
+  recorded error again. The rule that keeps one neuron from having nearly every
+  draw had made all the chances about the same since #3074. Now no neuron has
+  more than a quarter of the total weight, and below that more error means a
+  better chance. A pass also no longer draws from the neurons that were looked
+  at already: a search with time left goes on until it has made its 11 passes or
+  every neuron has had its turn. The recorded choices in
+  `test/fixtures/discovery/focus-selection/cases.json` were worked out again for
+  this. Expect other neurons in `focus-selection.json`, and a higher
+  `weightConcentrationRatio`: 0.25 where it was close to one divided by the
+  number of neurons.
+
+- **Issue #4590:** discovery records a neuron that no error gets to for a sample
+  with what it gave for that sample. Before, it had what it gave for the last
+  sample of the chunk, so it could look as if it always gave the same.
+
+- **Issue #4589:** discovery gives every sample of a recording a number of its
+  own when the training data is in more than one file. Before, each chunk of the
+  recording counted from 0, so the analysis took different samples for the same
+  one and mixed up what the neurons did with them. A recording of one file is as
+  it was.
+- **Issue #4617:** combining the discovery candidates that did better is as fast
+  as it was before the move to Rust. Combinations that begin with the same
+  changes share them, instead of each making them again from the creature. Ten
+  successes on a creature of 2,000 hidden neurons take 8 seconds, not 29. A
+  change that cannot be made, or needs a repair, is now said once in the log and
+  not once for each combination that begins with it.
+- **Issue #4607:** ordinary breeding now follows
+  `interSpeciesCrossoverThreshold` (default `0.1`), with workers and without. It
+  was left out, so parents that share almost no neurons were grafted. With the
+  default `syntheticAlignmentThreshold` few parents are that far apart, because
+  the father is matched to the mother first. `0` switches it off, as before.
+- **Issue #4614:** discovery works again on a large creature with many
+  candidates. Since 9.1.148 all the candidates came back from the Rust library
+  in one text, and 128 of a creature with 11,370 hidden neurons are longer than
+  V8 allows ("buffer exceeds maximum length"). Each creature now crosses in a
+  text of its own, also when the successful ones are combined. This needs the
+  library of the same version.
+
 - **Issue #4549:** `createNeatConfig()` works before the WebAssembly is loaded,
   and without it. Since 9.1.122 it stopped with "requires the NEAT-AI-core WASM
   bundle".
@@ -521,6 +817,43 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   existing neuron's identity.
 
 ### Removed
+
+- **Issue #4500 (breaking):** `BreedExhaustionError` and
+  `BreedExhaustionReason`, which only breeding threw and caught, and
+  `selectRankedTrainingCandidates` with its type `RankedTrainingCandidate`. The
+  TypeScript that chose parents is deleted.
+
+- **Issue #4497 (breaking):** `Species.computeStatistics()`,
+  `Species.getArchitectureInfo()` and `Genus.validate()`. Only tests called
+  them, and those are tests of the `neat-ai` crate now.
+  `Genus.updateSpeciesStatistics()` takes the statistics.
+
+- **Issue #4488 (breaking):** the TypeScript that chose neurons for sparse
+  training, followed their paths to the outputs, shared an error between
+  synapses and clamped it is deleted (`src/propagate/sparse/`,
+  `ElasticDistribution.ts`, `ErrorHelper.ts`). Training has run in Rust since
+  #4240, so only tests still called it. `Creature.activateAndTrace` loses its
+  third argument, `sparseConfig`, and always traces every neuron, as discovery
+  already asked it to: delete the argument from your call.
+
+- **Issue #4494 (breaking):** the options of evolution are read and checked in
+  Rust, in the `neat-ai` crate, and the TypeScript parsers, defaults and checks
+  are deleted. `createNeatConfig` needs `libneat_ai` and says how to get it when
+  it is missing. Every option with its default and limits is in
+  `docs/EVOLVE_OPTIONS.md`.
+  - Gone from the API: `DEFAULT_MCMC_CONFIG`,
+    `DEFAULT_DIVERSITY_AWARE_MCMC_CONFIG`, `DEFAULT_SELECTION_PRESSURE_CONFIG`,
+    `DEFAULT_PARALLEL_EVALUATION_CONFIG`, `DEFAULT_DISK_SPACE_CONFIG` and
+    `DEFAULT_OUTPUT_RANGE_PENALTY_WEIGHT`. Leave a field out to get its default,
+    or read it from the result: `createNeatConfig({}).mcmc`.
+  - These answers change on purpose. An on/off option given something else
+    becomes `true` or `false`, and `feedbackLoop` then sets
+    `disableRandomSamples` too. A folder of `null` is no folder.
+    `memory.maxAnalysisMemoryMb: undefined` takes the environment's value, as
+    leaving it out does. An unknown `selection` is refused at once, as is a
+    `costName`, folder, `focusList`, `outputRanges` or `rustScorer.env` of the
+    wrong type. A bad `mcmcAdvantageMode` is a `ConfigurationError`, no longer a
+    plain `Error`.
 
 - **Issue #4477 (breaking):** `geneticCompatibility` now runs in `neat-core`
   (`genetic_compatibility`), and the TypeScript that compared two parents'

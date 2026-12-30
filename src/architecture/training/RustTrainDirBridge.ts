@@ -56,7 +56,10 @@ import type {
 } from "@architecture/CreatureInterfaces.ts";
 import { getLogger } from "@utils/Logger.ts";
 import { getTag } from "@stsoftware/tags/mod";
-import { TRAINING_TASK_WATCHDOG_GRACE_MS } from "@neat/PerTaskTrainingTimeout.ts";
+import {
+  overdueTraining,
+  TRAINING_TASK_WATCHDOG_GRACE_MS,
+} from "@neat/PerTaskTrainingTimeout.ts";
 import {
   finaliseDeadlineStopped,
   finaliseTraining,
@@ -470,7 +473,7 @@ export function isFinalisationWindowSpent(
   timeoutTS: number,
   now: number,
 ): boolean {
-  return timeoutTS > 0 && now > timeoutTS + TRAINING_TASK_WATCHDOG_GRACE_MS;
+  return overdueTraining([timeoutTS], now)[0];
 }
 
 // Isolated clock seam for deterministic finalisation-window tests.

@@ -76,8 +76,6 @@ type NumericOptionKeys =
   | "discoveryAnalysisPerChunkMaxMs"
   | "discoveryDrainEveryNBatches"
   | "discoveryReplayMaxSingles"
-  | "discoveryReplayMaxPairwise"
-  | "discoveryReplayMaxTriples"
   | "discoveryReplayConcurrency"
   | "discoveryReplayTimeoutMinutes"
   | "discoveryReplayMinTimeMinutes"

@@ -1,18 +1,10 @@
 /**
- * PopulationBudget.ts - Assemble the next generation without exceeding the
- * configured population budget.
- *
- * Issue #3508: the next population was built by concatenating five slices
- * (elitists, trained, fine-tuned, bred, DNA) but only the *bred* slice was
- * budgeted. The bred budget is computed before the completed heavy-pool
- * results are drained, so when several training / discovery / replay tasks
- * land in the same generation — each training task can yield up to four
- * creatures — the assembled population grew well past `populationSize`,
- * inflating memory, CPU and the fitness queue depth for the next generation.
+ * Puts the next generation together without going over the population's budget
+ * (Issue #3508). How many of each slice stay is settled in
+ * `neat-ai/src/budget.rs`.
  */
-
-import { assert } from "@std/assert";
 import type { Creature } from "@creature";
+import { callNeatAi } from "@utils/NeatAiLibrary.ts";
 
 /** The five slices that make up the next generation, in population order. */
 export interface PopulationSlices {
@@ -36,16 +28,6 @@ export interface BudgetedPopulation {
   dropped: Creature[];
 }
 
-/**
- * Trim order when the slices overflow the budget — weakest contribution
- * first. The bred slice is trimmed first because its size was budgeted
- * against a stale (smaller) count of completed heavy-pool results; dropping
- * offspring restores the budget the breeder would have been given had the
- * true count been known, without discarding expensive trained or discovered
- * creatures.
- */
-const TRIM_ORDER = ["bred", "trained", "fineTuned", "dna"] as const;
-
 /** Slices in the order they appear in the assembled population. */
 const POPULATION_ORDER = [
   "elitists",
@@ -56,53 +38,22 @@ const POPULATION_ORDER = [
 ] as const;
 
 /**
- * Concatenate the population slices, capped at `budget` creatures.
- *
- * Elitism is a hard guarantee, so the returned population is never shorter
- * than `slices.elitists`: when the elite slice alone exceeds the budget the
- * effective cap becomes `elitists.length` and every other slice is dropped.
- *
- * @param slices - The five population slices.
- * @param budget - The effective population size for this generation.
- * @returns The capped population plus the creatures that were dropped.
+ * The slices one after another, with no more creatures than `budget`. The bred
+ * ones are left out first, and the elitists never.
  */
 export function assemblePopulationWithinBudget(
   slices: PopulationSlices,
   budget: number,
 ): BudgetedPopulation {
-  assert(
-    Number.isFinite(budget),
-    `Population budget must be finite, was ${budget}`,
+  const sizes = POPULATION_ORDER.map((name) => [name, slices[name].length]);
+  const kept = callNeatAi<Record<keyof PopulationSlices, number>>(
+    "budget.generation",
+    { ...Object.fromEntries(sizes), most: budget },
   );
-
-  const keep = new Map<keyof PopulationSlices, number>(
-    POPULATION_ORDER.map((name) => [name, slices[name].length]),
-  );
-
-  const total = POPULATION_ORDER.reduce(
-    (sum, name) => sum + slices[name].length,
-    0,
-  );
-
-  let excess = total - Math.max(Math.floor(budget), slices.elitists.length);
-
-  for (const name of TRIM_ORDER) {
-    if (excess <= 0) break;
-    const available = slices[name].length;
-    const remove = Math.min(excess, available);
-    keep.set(name, available - remove);
-    excess -= remove;
-  }
-
-  const population: Creature[] = [];
-  const dropped: Creature[] = [];
-  for (const name of POPULATION_ORDER) {
-    const slice = slices[name];
-    const keptCount = keep.get(name) ?? slice.length;
-    for (let i = 0; i < slice.length; i++) {
-      (i < keptCount ? population : dropped).push(slice[i]);
-    }
-  }
-
-  return { population, dropped };
+  return {
+    population: POPULATION_ORDER.flatMap((name) =>
+      slices[name].slice(0, kept[name])
+    ),
+    dropped: POPULATION_ORDER.flatMap((name) => slices[name].slice(kept[name])),
+  };
 }

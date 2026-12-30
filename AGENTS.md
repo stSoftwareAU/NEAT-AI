@@ -68,12 +68,10 @@ For deep dives on a single topic, follow the dedicated docs (full index in
   validation against it — changing a validation rule means changing the rule and
   its case together.
 - **Breeding corpora** — the language-neutral JSON cases
-  [`test/fixtures/breed/README.md`](./test/fixtures/breed/README.md); gate tests
-  [`test/breed/RustDistanceParity.ts`](./test/breed/RustDistanceParity.ts) and
+  [`test/fixtures/breed/README.md`](./test/fixtures/breed/README.md); gate test
   [`test/breed/RustAlignmentParity.ts`](./test/breed/RustAlignmentParity.ts)
-  (Issue #4474). They record what the TypeScript does so NEAT-AI-core can port
-  against it — changing that behaviour means recording the cases again in the
-  same change.
+  (Issue #4474). It records how the TypeScript lined a father up with a mother.
+  NEAT-AI-core now does (Issue #4478), so the recorded answers are final.
 - **Weight/bias magnitude penalty** — the language-neutral corpus
   [`test/fixtures/scoring/README.md`](./test/fixtures/scoring/README.md); gate
   test
@@ -101,13 +99,13 @@ For deep dives on a single topic, follow the dedicated docs (full index in
   (Issue #4475). It records the child the TypeScript made from given parents and
   random answers. NEAT-AI-core's `breed` now makes the child (Issue #4479) and
   has to give the same one, so the recorded answers are final.
-- **Parent choice corpus** — the language-neutral JSON cases
-  [`test/fixtures/breed/parents/README.md`](./test/fixtures/breed/parents/README.md);
-  gate test
-  [`test/breed/RustParentChoiceParity.ts`](./test/breed/RustParentChoiceParity.ts)
-  (Issue #4476). It records which parent the TypeScript chose for given scores
-  and draws. NEAT-AI-core now chooses (Issue #4480) and has to choose the same
-  one, so the recorded answers are final.
+- **Breeding schedule corpus** — the language-neutral JSON cases
+  [`test/fixtures/breed/schedule/README.md`](./test/fixtures/breed/schedule/README.md);
+  gate test `neat-ai/src/breeding/tests.rs` (Issue #4500). It records which
+  parents the TypeScript paired, and in which order, for given scores and draws.
+  The `neat-ai` crate now pairs them, so the recorded answers are final. The
+  corpora for one choice and for the distance of two parents went to
+  NEAT-AI-core, in `neat-core/tests/golden`.
 - **Repair contract** — [`docs/REPAIR_CONTRACT.md`](./docs/REPAIR_CONTRACT.md)
   (Issues #3845, #3848). A repair pass may never return a creature worse than
   the one it was given: repair the element the failing rule named, leave
@@ -203,15 +201,15 @@ but replaces unconditional mutation acceptance with MCMC").
 - **TypeScript** on **Deno 2.x** for the core library
 - **WASM** (WebAssembly, required) for activation/scoring — initialised
   automatically, no manual init needed
-- **Rust** FFI (Foreign Function Interface) extension
-  ([NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery)) for
-  GPU (Graphics Processing Unit) accelerated structural analysis
+- **Rust** library `libneat_ai`, called through FFI (Foreign Function
+  Interface), with
+  [NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) in it
+  for GPU (Graphics Processing Unit) accelerated structural analysis
 - **wgpu** for cross-platform GPU compute shaders (Metal on macOS, Vulkan on
   Linux, DX12 (DirectX 12) on Windows). Discovery analysis is **GPU-only** —
-  there is no CPU (Central Processing Unit) path; without an adapter,
-  `analyzeParallel()` returns a failure and discovery yields no proposals while
-  evolution continues (see
-  [`docs/GPU_ACCELERATION.md`](./docs/GPU_ACCELERATION.md))
+  there is no CPU (Central Processing Unit) path; without an adapter, the
+  analysis fails and discovery yields no proposals while evolution continues
+  (see [`docs/GPU_ACCELERATION.md`](./docs/GPU_ACCELERATION.md))
 
 ### 📂 Directory Structure
 
@@ -661,13 +659,13 @@ Before committing, run:
 > individually.
 
 In one step it updates dependencies, formats (`deno fmt`), lints
-(`deno lint --fix`), checks bash syntax, type-checks (`deno check`), builds the
-optional Rust discovery library, syncs `wasm_activation/pkg` from the pinned
-NEAT-AI-core (`./build.sh`), and runs all tests in parallel with leak detection.
+(`deno lint --fix`), checks bash syntax, type-checks (`deno check`), builds
+NEAT-AI's Rust library, syncs `wasm_activation/pkg` from the pinned NEAT-AI-core
+(`./build.sh`), and runs all tests in parallel with leak detection.
 
 Run `./quality.sh --help` for the authoritative list of steps and optional flags
-(`--skip-tests`, `--skip-discovery`, `--skip-wasm`, `--lint-only`,
-`--check-only`, `--dry-run`, combinable). The contributor walkthrough is in
+(`--skip-tests`, `--skip-wasm`, `--lint-only`, `--check-only`, `--dry-run`,
+combinable). The contributor walkthrough is in
 [`CONTRIBUTING.md`](./CONTRIBUTING.md).
 
 ### 🚀 Deployment Checklist
@@ -744,9 +742,9 @@ actionable error pointing at `./build.sh`.
   `src/architecture/training/RustTrainDirBridge.ts`), which refuses any request
   it cannot honour with a `RustTrainDirError`. The TypeScript backprop
   (`Creature.propagate`, `propagateUpdate`, `applyLearnings`) was removed in
-  Issue #4240. Elastic weight redistribution for discovery recording
-  (`src/propagate/ElasticDistribution.ts`) runs inside core; its TypeScript
-  fallback was removed in Issue #2416.
+  Issue #4240. Elastic error distribution for discovery recording happens inside
+  core's error recorder, which `libneat_ai` calls
+  (`neat-ai/src/discovery/recording/recorder.rs`).
 - **Topology export** (DOT / JSON): when available from core (Issue #2417), the
   thin TS wrapper delegates formatting to core; there is no TS re-implementation
   of the DOT or JSON formatter.
@@ -778,10 +776,10 @@ actionable error pointing at `./build.sh`.
   and repairs the result, for a creature's whole turn in one call. The random
   numbers come from here. `Mutator` keeps which operators to use, the telemetry,
   the acceptance and the compile gate.
-- **Genetic distance** (`src/wasm/WasmGeneticCompatibility.ts`, Issue #4477):
-  `geneticCompatibility` sends the two parents' hidden wire UUIDs to core's
-  `genetic_compatibility`. A `legacy-neuron-…` name never counts as a shared
-  neuron.
+- **Choice of parents** (`src/breed/ParentPairs.ts`, Issues #4477, #4480 and
+  #4500): the `neat-ai` crate decides who breeds with whom, with core's
+  arithmetic for scores and distances. It keeps the rankings of a generation, so
+  each is made once. A `legacy-neuron-…` name never counts as a shared neuron.
 - **Father alignment** (`src/wasm/WasmFatherAlignment.ts`, Issue #4478):
   `createCompatibleFatherFromCreatures` sends both parents' names, and their
   synapses as numbers, to core's `father_renames`, and puts the names it answers
@@ -842,9 +840,10 @@ been removed.
 
 ## 🦀 Rust Discovery Module
 
-The Rust FFI extension shipped via
 [NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) provides
-GPU-accelerated structural hints used by `discoveryDir()`.
+GPU-accelerated structural hints used by `discoveryDir()`. It is built into
+NEAT-AI's own Rust library, `libneat_ai`, at the commit that
+`neat-ai/Cargo.toml` names.
 
 **Setup** (clone/build, explicit-path override, validation) lives in
 [`CONTRIBUTING.md`](./CONTRIBUTING.md); the end-to-end workflow is in

@@ -9,7 +9,7 @@ import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
-import { computeHardDeadlineTS } from "@neat/HardDeadline.ts";
+import { runDeadlines } from "@neat/HardDeadline.ts";
 import { evolve } from "../../src/NEAT/NeatEvolution.ts";
 import { getLogger, setLogger } from "@utils/Logger.ts";
 import { initWasmForTests } from "../_initWasm.ts";
@@ -41,7 +41,7 @@ Deno.test({
 
     // Far-future start: only the injected clock drives the hard deadline.
     const start = Date.UTC(3000, 0, 1);
-    const hardDeadline = computeHardDeadlineTS(start, 1)!;
+    const hardDeadline = runDeadlines(start, 1).hard;
     // Stays inside the hard cap until generation 2 is abandoned, then jumps past it.
     const breachMS = hardDeadline + 1_000;
     let clock = start;

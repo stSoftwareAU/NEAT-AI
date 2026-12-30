@@ -1,103 +1,21 @@
-import { assertRejects, assertThrows } from "@std/assert";
+import { assertEquals, assertRejects } from "@std/assert";
 import { ConfigurationError } from "@errors/ConfigurationError.ts";
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
-import { TopologyError } from "@errors/TopologyError.ts";
-import { ValidationError } from "@errors/ValidationError.ts";
-import { DiscoveryRunner } from "@discovery/DiscoveryRunner.ts";
-import { buildCacheKey } from "@discovery/FailureCache.ts";
-import { HoldoutValidator } from "@discovery/HoldoutValidator.ts";
 import { DiscoveryReplayRunner } from "@discovery/DiscoveryReplayRunner.ts";
 import { makeBaseCreature } from "../fixtures/SimpleCreatures.ts";
 
-Deno.test("DiscoveryRunner throws DiscoveryError when Rust library is unavailable", async () => {
-  const runner = new DiscoveryRunner({
-    rustDiscoveryEnabled: () => false,
-  });
-
-  await assertRejects(
-    () =>
-      runner.discoverDir({
-        creature: makeBaseCreature(),
-        dataDir: "/tmp/data",
-        options: {},
-      }),
-    DiscoveryError,
-    "Discovery requires the NEAT-AI-Discovery Rust library",
-  );
-});
-
-Deno.test("DiscoveryRunner throws ConfigurationError for non-positive discoverySampleRate", async () => {
-  const runner = new DiscoveryRunner({
-    rustDiscoveryEnabled: () => true,
-  });
-
-  await assertRejects(
-    () =>
-      runner.discoverDir({
-        creature: makeBaseCreature(),
-        dataDir: "/tmp/data",
-        options: { discoverySampleRate: 0 },
-      }),
-    ConfigurationError,
-    "discoverySampleRate",
-  );
-});
-
-Deno.test("DiscoveryRunner throws ConfigurationError for non-positive discoveryRecordTimeOutMinutes", async () => {
-  const runner = new DiscoveryRunner({
-    rustDiscoveryEnabled: () => true,
-  });
-
-  await assertRejects(
-    () =>
-      runner.discoverDir({
-        creature: makeBaseCreature(),
-        dataDir: "/tmp/data",
-        options: { discoveryRecordTimeOutMinutes: 0 },
-      }),
-    ConfigurationError,
-    "discoveryRecordTimeOutMinutes",
-  );
-});
-
-Deno.test("buildCacheKey throws TopologyError for remove-synapse without synapseDetails", () => {
-  const creature = makeBaseCreature();
-
-  assertThrows(
-    () =>
-      buildCacheKey({
-        creature,
-        change: {
-          type: "remove-synapse",
-          description: "test removal",
-          // synapseDetails intentionally missing
-        },
-      }),
-    TopologyError,
-    "synapseDetails",
-  );
-});
-
-Deno.test("HoldoutValidator throws ValidationError for unknown cost function", () => {
-  const validator = new HoldoutValidator({ costName: "NONEXISTENT_COST" });
-  const creature = makeBaseCreature();
-
-  assertThrows(
-    () => validator.validateCandidate(creature, "/tmp/holdout"),
-    ValidationError,
-    "Unknown cost function",
-  );
-});
-
-Deno.test("HoldoutValidator.validateWithGap throws ValidationError for unknown cost function", () => {
-  const validator = new HoldoutValidator({ costName: "NONEXISTENT_COST" });
-  const creature = makeBaseCreature();
-
-  assertThrows(
-    () => validator.validateWithGap(creature, "/tmp/training", "/tmp/holdout"),
-    ValidationError,
-    "Unknown cost function",
-  );
+Deno.test({
+  name: "discoveryDir says so when the library cannot be used",
+  // The process remembers the answer, so no other test here may need it.
+  permissions: { read: true, write: true, env: true, sys: true, ffi: false },
+  fn: async () => {
+    const error = await assertRejects(
+      () => makeBaseCreature().discoveryDir("/tmp/data", {}),
+      DiscoveryError,
+      "Discovery requires NEAT-AI's Rust library",
+    );
+    assertEquals(error.reason, "LIBRARY_NOT_FOUND");
+  },
 });
 
 Deno.test("DiscoveryReplayRunner throws ConfigurationError when discoverySuccessCacheDir is not set", async () => {

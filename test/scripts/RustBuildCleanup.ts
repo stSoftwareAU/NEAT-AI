@@ -97,7 +97,6 @@ for (
       const result = await new Deno.Command("bash", {
         args: [
           "quality.sh",
-          "--skip-discovery",
           "--skip-wasm",
         ],
         cwd: f.repo,

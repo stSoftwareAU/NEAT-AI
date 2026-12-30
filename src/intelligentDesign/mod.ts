@@ -74,11 +74,7 @@ export {
   getValidNeuronSquashes,
   makeModifiedCreature,
 } from "@intelligentDesign/TacitKnowledge.ts";
-export type {
-  ApplyTacitKnowledgeOptions,
-  TacitKnowledgeMap,
-  TacitKnowledgeResult,
-} from "@intelligentDesign/TacitKnowledge.ts";
+export type { TacitKnowledgeMap } from "@intelligentDesign/TacitKnowledge.ts";
 
 // Squash substitution preconditions (Issue #3827)
 export {
@@ -90,20 +86,9 @@ export {
 // Squash improvement utilities
 export {
   combineImprovements,
-  makeModifiedCreatureWithPrevious,
   scanForSquashImprovements,
-  shuffle,
 } from "@intelligentDesign/ImproveSquash.ts";
 export type {
   ImproveSquashOptions,
   ImproveSquashResult,
 } from "@intelligentDesign/ImproveSquash.ts";
-
-// Worker utilities
-export { WorkerHandler } from "@intelligentDesign/workers/WorkerHandler.ts";
-export type {
-  RequestData,
-  WorkerInterface,
-} from "@intelligentDesign/workers/WorkerHandler.ts";
-export { WorkerProcessor } from "@intelligentDesign/workers/WorkerProcessor.ts";
-export type { ResponseData } from "@intelligentDesign/workers/ResponseData.ts";
