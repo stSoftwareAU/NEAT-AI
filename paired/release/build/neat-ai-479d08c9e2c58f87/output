@@ -1,2 +1,0 @@
-cargo::rerun-if-changed=build.rs
-cargo::rustc-cdylib-link-arg=-Wl,-z,nodelete
