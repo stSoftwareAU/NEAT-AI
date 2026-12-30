@@ -29,7 +29,7 @@ path = "src/main.rs"
 [dependencies]
 neat-core = { git = "https://github.com/stSoftwareAU/NEAT-AI-core", tag = "v0.50.24" }
 neat_ai_discovery = { git = "https://github.com/stSoftwareAU/NEAT-AI-Discovery", rev = "b535c8083f588e61463de876eefd031c011d3b39" }
-rust_scorer = { git = "https://github.com/stSoftwareAU/NEAT-AI-scorer", rev = "9819bb1dc11820d297138ae29a9483dfc360ecee", default-features = false }
+rust_scorer = { git = "https://github.com/stSoftwareAU/NEAT-AI-scorer", rev = "16c93486b72368e8a04a84ddb8476a1a0c2af348", default-features = false }
 # The random numbers of the operating system.
 getrandom = "0.4.4"
 # JavaScript's `localeCompare` is the Unicode collation order. Cache file names
