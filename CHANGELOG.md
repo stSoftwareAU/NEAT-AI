@@ -103,6 +103,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   same answers. One thing changes: when a turn's mutations change nothing but
   its repair does, the creature keeps what still fits of its record.
 
+- **Issue #4496:** Rust, in `libneat_ai`, sorts creatures into species, takes
+  the statistics of each, and finds those that have stopped improving. The same
+  creatures get the same species keys, statistics and places. `Genus` and
+  `Species` stay, without `Species.lastCreature`. Update the library together
+  with the package: `./scripts/runlib.sh`.
+
 - **Issue #4492:** Rust, in `libneat_ai`, does Intelligent Design:
   `scanForSquashImprovements`, `combineImprovements`, `applyNeuronChanges`,
   `makeModifiedCreature`, `cleanKnowledge` and `getNeuronsToTest`. The

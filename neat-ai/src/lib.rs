@@ -11,6 +11,7 @@ pub mod discovery;
 pub mod ffi;
 pub mod identity;
 pub mod options;
+pub mod species;
 pub mod tuning;
 
 mod calls;

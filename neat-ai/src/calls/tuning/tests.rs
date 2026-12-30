@@ -101,7 +101,7 @@ fn a_generation_asks_for_a_creature_and_hands_over_what_it_makes() {
     assert_eq!(none, "this tuning has no candidate left");
 
     ask("end", "whole", "").expect("it ends");
-    assert!(!tunings(|tunings| tunings.contains_key("whole")));
+    assert!(!TUNINGS.has("whole"));
 }
 
 #[test]
@@ -126,7 +126,7 @@ fn a_record_without_a_score_is_passed_over() {
 fn nothing_is_made_beside_creatures_that_are_as_fit() {
     let started = start("equal", ["0.5", "0.5"], r#"["other"]"#).expect("it starts");
     assert_eq!(started.iter().count(), 0);
-    assert!(!tunings(|tunings| tunings.contains_key("equal")));
+    assert!(!TUNINGS.has("equal"));
 }
 
 #[test]

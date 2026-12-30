@@ -201,7 +201,7 @@ Each row records the implementation file that reads the resolved config.
 | ---------------------------- | -----: | ------------------------- | --------------------------------------------------------------------------------------------------- |
 | `selectionPressure`          |      7 | no flag; all fields live  | `ParentSelection.ts:320-341` — POWER exponent and the whole tournament path. **All 7 fields read.** |
 | `fitnessSharing`             |      2 | `enabled: true`           | `NeatEvolution.ts:637`, `Breed.ts:145`, `ParallelBreeding.ts:153` — species breeding quotas.        |
-| `speciesStagnation`          |      3 | `enabled: true`           | `NeatEvolution.ts:650` → `SpeciesPlateauDetector.ts:107-108` — halt/extinction windows.             |
+| `speciesStagnation`          |      3 | `enabled: true`           | `neat-ai/src/species/stagnation.rs`, sent by `SpeciesPlateauDetector.ts` — halt/extinction windows. |
 | `compatibilityGating`        |      3 | `enabled: true`           | `ParentSelection.ts:538` — `gate.enabled && gate.power > 0` soft gate, else legacy pick.            |
 | `adaptiveMutationThresholds` |      3 | no flag; all fields live  | `Mutator.ts:766-786` — destructures all 3 to scale topology mutation by creature size.              |
 | `fineTunePopulation`         |      4 | no flag; all fields live  | `neat-ai/src/tuning/outcomes.rs`, sent by `FineTunePopulation.ts` — all 4 fields read.              |
