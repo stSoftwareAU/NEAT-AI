@@ -30,7 +30,7 @@ import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
 
 /** The exact line the parent must write for the task below. */
 const EXPECTED_LINE =
-  "[training-backend] task=abcd1234 backend=ffi deadlineSent=yes capability=1";
+  "[training-backend] task=abcd1234 backend=ffi deadlineSent=yes";
 
 interface Captured {
   level: string;
@@ -60,7 +60,7 @@ Deno.test("Issue #4146: a worker's training backend line reaches the parent logg
 import { installTrainDirRelay } from "${srcRoot}multithreading/workers/WorkerTrainDirRelay.ts";
 import { reportTrainDirBackend } from "${srcRoot}architecture/training/TrainDirBackendReport.ts";
 installTrainDirRelay((m) => self.postMessage(m));
-reportTrainDirBackend("abcd1234", { backend: "ffi", deadlineSent: true, capability: "1" });
+reportTrainDirBackend("abcd1234", true);
 `;
   const tmpPath = await Deno.makeTempFile({ suffix: ".ts" });
   await Deno.writeTextFile(tmpPath, workerSource);
@@ -188,14 +188,13 @@ Deno.test("Issue #4146: a relayed worker log line reaches the parent logger and 
     worker.emit(
       buildWorkerLogMessage(
         "info",
-        "[training-backend] task=abcd1234 backend=ffi deadlineSent=no capability=none",
+        "[training-backend] task=abcd1234 backend=ffi deadlineSent=no",
       ),
     );
     await pending;
     assertEquals(sink, [{
       level: "info",
-      message:
-        "[training-backend] task=abcd1234 backend=ffi deadlineSent=no capability=none",
+      message: "[training-backend] task=abcd1234 backend=ffi deadlineSent=no",
     }]);
   } finally {
     handler.terminate();

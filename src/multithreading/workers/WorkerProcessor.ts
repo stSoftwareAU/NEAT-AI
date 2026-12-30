@@ -31,7 +31,6 @@ import type {
   RemovalCandidate,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
 import { trainDirAsync } from "@architecture/Training.ts";
-import { buildTrainResponseBody } from "@multithreading/workers/WorkerTrainResponse.ts";
 import { BreedingSubPhaseAccumulator } from "@breed/BreedingSubPhaseAccumulator.ts";
 import { Costs } from "@costs";
 import type { CostInterface } from "@costs/CostInterface.ts";
@@ -302,10 +301,15 @@ export class WorkerProcessor {
       const response = {
         taskID,
         duration: Date.now() - start,
-        train: buildTrainResponseBody(
-          result,
-          exportJSONWithRuntimeIds(creature),
-        ),
+        train: {
+          ID: result.ID,
+          creature: exportJSONWithRuntimeIds(creature),
+          error: result.error,
+          trace: result.trace,
+          compact: result.compact,
+          timedOut: result.timedOut,
+          bestMeasure: result.bestMeasure,
+        },
       };
 
       // Immediately clear large objects to help GC

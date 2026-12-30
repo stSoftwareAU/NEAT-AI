@@ -89,16 +89,13 @@ const result = await creature.evolveDir("./data", {
 Workers handle evaluation, training, discovery, and breeding in parallel.
 
 `evolveDir` uses real workers even with `threads: 1`, because training always
-runs on the native `libneat_ai_backpropagation` (Issue #4241). A worker that
-fails to initialise is retired rather than replaced by in-process execution:
-in-process native work could not be released if its worker were quarantined
-(Issue #4126). With `trainPerGen > 0`, `evolveDir` first refuses any cost other
-than `MSE`, `MAE` or `RMSE` with `RustTrainDirError` (`COST`) (Issue #4309),
-then loads the library once before starting workers and throws
-`RustTrainDirError` (`LIBRARY_MISSING`) naming the searched paths when it cannot
-(Issue #4262). It also stops at start-up when `libneat_ai` cannot be loaded or
-is too old to have the training calls, because training needs both libraries
-(Issue #4489). See
+runs in the native `libneat_ai` (Issue #4241). A worker that fails to initialise
+is retired rather than replaced by in-process execution: in-process native work
+could not be released if its worker were quarantined (Issue #4126). With
+`trainPerGen > 0`, `evolveDir` refuses at start-up, before starting workers, any
+cost other than `MSE`, `MAE` or `RMSE` with `RustTrainDirError` (`COST`) (Issue
+#4309), and a `libneat_ai` that is too old to train with `RustTrainDirError`
+(`LIBRARY_MISSING`) (Issue #4620). See
 [Exiting when a worker cannot be stopped](../config/WORKERS.md#-exiting-when-a-worker-cannot-be-stopped).
 
 ## 🗃️ WASM cache control

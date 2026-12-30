@@ -252,7 +252,6 @@
     "test/ci/CheckerWorkflowNoDefaultBranchPush.ts": 0.008,
     "test/ci/CodeownersPrivilegedJobCoverage.ts": 0.139,
     "test/ci/CodeownersWorkflowsCoverage.ts": 0.008,
-    "test/ci/CoverageBackpropEnv.ts": 0.014,
     "test/ci/CoverageFailsPrOnTestFailure.ts": 0.043,
     "test/ci/CoverageMergeGate.ts": 0.012,
     "test/ci/CoverageMergeStepLeastPrivilege.ts": 0.187,

@@ -18,8 +18,9 @@
 export type RustTrainDirErrorReason =
   /**
    * A cost the Rust trainer does not measure with (it takes MSE, MAE and
-   * RMSE). `evolveDir` also throws it at start-up when `trainPerGen > 0` and the cost is one the Rust
-   * trainer does not take, before the first generation (Issue #4309).
+   * RMSE). `evolveDir` also throws it at start-up when `trainPerGen > 0` and
+   * the cost is one the Rust trainer does not take, before the first generation
+   * (Issue #4309).
    */
   | "COST"
   /** `dropoutRate > 0`. */

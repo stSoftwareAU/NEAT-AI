@@ -229,9 +229,10 @@ fn train(request: &Request) -> Result<Answer, Error> {
     Ok(answer)
 }
 
-/// The runs started and not taken yet, by their number.
-static RUNS: Mutex<(u64, BTreeMap<u64, JoinHandle<Result<Answer, Error>>>)> =
-    Mutex::new((0, BTreeMap::new()));
+type Training = JoinHandle<Result<Answer, Error>>;
+
+/// The number of the last run, and the runs not taken yet by their number.
+static RUNS: Mutex<(u64, BTreeMap<u64, Training>)> = Mutex::new((0, BTreeMap::new()));
 
 /// Starts `training.run` on a thread of its own and answers with its number.
 ///

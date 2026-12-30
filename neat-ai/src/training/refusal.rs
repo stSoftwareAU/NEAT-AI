@@ -143,7 +143,6 @@ mod tests {
             cost: "CROSS_ENTROPY",
             trainer: Some("variational"),
             candidacy: Candidacy::default(),
-            ..fine
         };
         for (ask, reason, message) in [
             (

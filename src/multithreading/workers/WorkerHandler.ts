@@ -261,17 +261,9 @@ export interface ResponseData {
     backtracked?: CreatureExport;
     /** Optional forward creature representation */
     forward?: CreatureExport;
-    /**
-     * `true` when a deadline-capable native trainer stopped the run at its
-     * deadline (Issue #4119). Set only by such a trainer; absent for the
-     * TypeScript loop and legacy engines, whose responses carry no such key.
-     */
+    /** `true` when the trainer stopped the run at its deadline (Issue #4119). */
     timedOut?: TrainingResult["timedOut"];
-    /**
-     * The measure `error` was taken from (Issue #4119). Set only by a
-     * deadline-capable native trainer; absent for the TypeScript loop and
-     * legacy engines, whose responses carry no such key.
-     */
+    /** The measure `error` was taken from (Issue #4119). */
     bestMeasure?: TrainingResult["bestMeasure"];
   };
   /** Echo response */

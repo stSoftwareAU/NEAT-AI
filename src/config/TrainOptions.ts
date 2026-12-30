@@ -68,10 +68,8 @@
  * `hardDeadlineTS` feed one effective deadline, the earlier of `hardDeadlineTS`
  * and now + `trainingTimeOutMinutes` (whichever are set), computed once when
  * training is set up (on the scheduler path `hardDeadlineTS` already is that
- * deadline, Issue #4118) and floored to whole milliseconds. That deadline is
- * what is forwarded as `deadlineEpochMs`, and only when the library advertises
- * the `deadline` capability; otherwise the native trainer does not enforce it.
- * A deadline-capable library stops within an epoch when that deadline passes.
+ * deadline, Issue #4118) and floored to whole milliseconds. The trainer gets
+ * it as `deadlineEpochMs`, and stops within an epoch when it passes.
  */
 import type { BackPropagationArguments } from "@propagate/BackPropagation.ts";
 
@@ -80,10 +78,8 @@ export interface TrainArguments extends BackPropagationArguments {
   targetError: number;
 
   /**
-   * Select the ordinary native trainer explicitly, including bias updates.
-   * Unset: omit `variational` and let the library select its trainer.
-   * Requires variational capability v1 listing ordinary; otherwise trainDir
-   * refuses the request before training with reason `VARIATIONAL`.
+   * Select the ordinary trainer explicitly, including bias updates. Unset,
+   * the library chooses its trainer.
    */
   trainer?: "ordinary";
 
@@ -96,32 +92,25 @@ export interface TrainArguments extends BackPropagationArguments {
   iterations: number;
 
   /**
-   * Directory to store network trace JSON when an iteration makes the error
-   * worse (TypeScript path writes `failed/<uuid>.json`).
-   *
-   * Rust trainer: forwarded as `traceStore` (NEAT-AI-Backpropagation#78).
+   * Directory to store the network's trace JSON in when an iteration makes the
+   * error worse (NEAT-AI-Backpropagation#78).
    */
   traceStore?: string;
 
   /**
    * The percentage of observations that will be used for training. Range 0..1.
    *
-   * TypeScript path: per-file random sample via `selectFileSampleIndexes`
-   * unless `disableRandomSamples` is set.
-   * Rust path: forwarded as `maxRecords` / `--max-records` when this is
-   * `< 1`. Default is a seeded random draw across files; set
-   * `disableRandomSamples: true` for a deterministic per-file prefix
-   * (NEAT-AI-Backpropagation#77).
+   * Below 1 it is a seeded random draw across the files, or the start of each
+   * file with `disableRandomSamples: true` (NEAT-AI-Backpropagation#77).
    */
   trainingSampleRate: number;
 
   /**
    * The maximum number of minutes to train for.
    *
-   * Issue #4119: on the Rust path this is honoured through the task's one
-   * effective deadline, the earlier of {@link hardDeadlineTS} and now +
-   * `trainingTimeOutMinutes` (whichever are set), computed once when training
-   * is set up.
+   * Issue #4119: this is honoured through the task's one effective deadline,
+   * the earlier of {@link hardDeadlineTS} and now + `trainingTimeOutMinutes`
+   * (whichever are set), computed once when training is set up.
    */
   trainingTimeOutMinutes: number;
 

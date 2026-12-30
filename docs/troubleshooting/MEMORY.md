@@ -426,9 +426,11 @@ creature below. It does **not** identify the code that spins.
     --v8-flags=--max-old-space-size=2163,--trace-gc repro_4069_gc_thrash.ts < /dev/null
   ```
 
-- Run A had no `libneat_ai_backpropagation`, so every training task failed at
-  once. Run B set `NEAT_AI_BACKPROP_LIB_PATH` to a release build of
-  NEAT-AI-Backpropagation 0.1.47, so training ran through the FFI.
+- Training still had a library of its own, `libneat_ai_backpropagation`, at the
+  time (it is in `libneat_ai` since Issue #4620). Run A had none, so every
+  training task failed at once. Run B set `NEAT_AI_BACKPROP_LIB_PATH` to a
+  release build of NEAT-AI-Backpropagation 0.1.47, so training ran through the
+  FFI.
 
 ### Evidence
 

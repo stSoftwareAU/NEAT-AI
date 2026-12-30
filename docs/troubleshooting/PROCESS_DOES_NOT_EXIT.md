@@ -26,31 +26,21 @@ warning in
 `threads: 1`. It refuses an in-process fallback if worker initialisation fails,
 because terminating a mock cannot drop the main isolate's pending FFI operation.
 
-The native training call is now awaited on the worker path (Issue #4126):
+Training does not block its worker (Issue #4126):
 
-- FFI training uses a `nonblocking: true` alias of `neat_backprop_train`.
-  Termination releases the worker isolate without waiting for native training.
-  The request and output structure live on the C heap. An additional OS loader
-  reference keeps the native code mapped after Deno closes the worker's library
-  resource. Normal completion frees these resources; an explicit library close
-  during pending calls is deferred until those calls settle. Native workers need
-  FFI permission for the trainer, the system C allocator and the loader
-  (`libc.so.6` / `libdl.so.2` on Linux, `libSystem.B.dylib` on macOS,
-  `msvcrt.dll` / `kernel32.dll` on Windows).
-- Terminating the isolate cannot run its JavaScript cleanup. Its C buffers,
-  loader reference, native result/state and temporary work directory can remain
-  until process exit (the directory remains on disk). They do not keep the
-  process alive, but native computation itself is **not cancelled**. The engine
-  still needs to honour its native deadline. Issue #4146 tracks the remaining
-  field overruns; this change does not establish their cause.
-- CLI training awaits the subprocess. Deno kills the owned child when the worker
-  resources are dropped. Completed and failed calls remove their temporary work
-  directory; termination can leave that directory behind.
+- The run goes on a thread of its own inside `libneat_ai`, and the worker asks
+  for the result between short pauses (Issue #4620). So terminating the worker
+  never waits for training. The library stays mapped until the process ends,
+  because the thread may still be running in it.
+- Terminating the worker does **not** cancel the run. Its thread and its memory
+  remain until it stops at its own deadline or the process exits, and they do
+  not keep the process alive. Issue #4146 tracks the remaining field overruns;
+  this change does not establish their cause.
 
 The synchronous internal `trainDir` entry point still blocks its caller. Worker
-setup, capability probes and packaging also remain synchronous. For backend and
-deadline diagnostics, look for `[training-backend]` and `[training-phase]` in
-the parent log; see
+setup and packaging also remain synchronous. For backend and deadline
+diagnostics, look for `[training-backend]` and `[training-phase]` in the parent
+log; see
 [the native trainer and the per-task deadline](../TIMEOUTS.md#-the-native-trainer-and-the-per-task-deadline-issue-4119).
 
 Discovery analysis was the other native call to pin a worker (until Issue

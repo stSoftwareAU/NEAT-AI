@@ -198,10 +198,10 @@ const config = createNeatConfig({
 ```
 
 The weighted cost is computed **only in Rust**: by `rust_scorer` with
-`--output-weights` when scoring, and by `libneat_ai_backpropagation` (the train
-request's `outputWeights`) when training, including per-generation training.
-There is no TypeScript or WASM implementation and no fallback, so a weighted run
-fails loud rather than silently scoring or training unweighted:
+`--output-weights` when scoring, and by `libneat_ai` when training, including
+per-generation training. There is no TypeScript or WASM implementation and no
+fallback, so a weighted run fails loud rather than silently scoring or training
+unweighted:
 
 - `createNeatConfig()` throws a `ConfigurationError` when the list is empty or
   holds a value that is not finite and greater than zero after Float32
@@ -213,8 +213,6 @@ fails loud rather than silently scoring or training unweighted:
   `rust_scorer` is disabled, missing, or too old to advertise
   `--output-weights`, or when the creature cannot be scored natively (for
   example a recurrent creature with `feedbackLoop: true`).
-- Training throws a `RustTrainDirError` (reason `OUTPUT_WEIGHTS`) when the
-  loaded library does not advertise the `outputWeights` capability for the cost.
 - `evolveEnv` and `evolveRL` have no dataset to weight and refuse the option.
 
 `trainDir` takes the same option on its `TrainOptions`, validated the same way.

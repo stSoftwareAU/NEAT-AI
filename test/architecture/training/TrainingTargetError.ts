@@ -2,10 +2,8 @@
  * `trainDir` stops once it reaches `targetError` (Issue #4241).
  *
  * Restored from the TypeScript-loop test of the same name that Issue #4240
- * deleted with the TypeScript trainer. It now runs on the real Rust trainer
- * (`libneat_ai_backpropagation`), which honours `targetError` from
- * NEAT-AI-Backpropagation 0.1.59 (the `targetError` capability). The old test
- * forced the TypeScript loop with Muon; there is no TypeScript loop any more,
+ * deleted with the TypeScript trainer. It now runs on the Rust trainer. The old
+ * test forced the TypeScript loop with Muon; there is no TypeScript loop any more,
  * so nothing is forced.
  */
 import { assert } from "@std/assert";

@@ -1,6 +1,4 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { Creature } from "@creature";
-import { makeDataDir } from "@architecture/DataSet.ts";
 import { Neat } from "@neat/Neat.ts";
 import { WorkerHandlerBase } from "@workers/WorkerHandlerBase.ts";
 import type {
@@ -10,6 +8,11 @@ import type {
 } from "@multithreading/workers/WorkerHandler.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import { getLogger, setLogger } from "@utils/Logger.ts";
+import {
+  distantCreature,
+  distantData,
+  ENDLESS,
+} from "../../../_endlessTraining.ts";
 import { initWasmForTests } from "../../../_initWasm.ts";
 
 class Handler extends WorkerHandlerBase<RequestData, ResponseData> {
@@ -50,14 +53,8 @@ async function main(): Promise<void> {
   }, () => entered.resolve());
   callback.ref();
   native.symbols.fixture_on_entry(callback.pointer);
-  const input = JSON.parse(
-    await Deno.readTextFile(Deno.env.get("NEAT_TEST_RESPONSE")!),
-  );
-  const creature = Creature.fromJSON(JSON.parse(input.bestCreatureJson));
-  const dir = makeDataDir([{
-    input: new Float32Array([0.5]),
-    output: new Float32Array([1]),
-  }], 1);
+  const creature = distantCreature();
+  const dir = distantData();
   const worker = new Worker(
     new URL("./SharedDiscoveryWorker.ts", import.meta.url).href,
     { type: "module" },
@@ -103,9 +100,8 @@ async function main(): Promise<void> {
       train: {
         creature: creature.exportJSON(),
         options: {
+          ...ENDLESS,
           iterations: 1,
-          disableRandomSamples: true,
-          sparseRatio: 1,
           hardDeadlineTS: deadline,
         },
       },
@@ -133,8 +129,8 @@ async function main(): Promise<void> {
     const delivered = await result;
     clearTimeout(watchdog);
     assert("response" in delivered, JSON.stringify({ delivered, warnings }));
-    assertEquals(delivered.response.train?.error, input.bestMse);
     assertEquals(delivered.response.error, undefined);
+    assertEquals(delivered.response.train?.bestMeasure, "full");
     assertEquals(handler.isHealthy(), true);
     const nativeEntry = infos.filter((line) =>
       line.includes(`symbol=${symbol} `)

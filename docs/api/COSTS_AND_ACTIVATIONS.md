@@ -129,23 +129,15 @@ as assertions, so a formula move on either side fails the lane.
 
 ### 🦀 Training costs (`trainDir`, Issue #4241)
 
-`trainDir` and `trainDirAsync` run only on `libneat_ai_backpropagation`, which
-measures its error with `MSE`, `MAE` or `RMSE`. The cost only decides what
+`trainDir` and `trainDirAsync` run only on the Rust trainer in `libneat_ai`,
+which measures its error with `MSE`, `MAE` or `RMSE`. The cost only decides what
 counts as better (the baseline, which epochs are kept, the best epoch); the
 gradient is the same for all of them. `RMSE` is the square root of the mean
 squared error, as on the scorer.
 
-- `MSE` sends no `cost` field, so any library takes it.
-- `MAE` or `RMSE` is sent as `cost`, and only to a library that lists it in its
-  `cost` capability; an older library is refused with a `RustTrainDirError`
-  (reason `COST`) naming the update, before training.
-- Any other cost, custom costs included, is refused the same way. A library may
-  advertise more costs than these three (it still lists GRQ's `CostFX`); NEAT-AI
-  never sends them.
-- `outputWeights` with `MSE` or `RMSE` is sent as the request's `outputWeights`,
-  only to a library that lists the cost in its `outputWeights` capability, and
-  weights each output's squared error; any other library is refused with a
-  `RustTrainDirError` (reason `OUTPUT_WEIGHTS`), before training.
+- Any other cost, custom costs included, is refused with a `RustTrainDirError`
+  (reason `COST`), before training.
+- `outputWeights` with `MSE` or `RMSE` weights each output's squared error.
 
 ### ⚖️ Per-output weights (`outputWeights`)
 
@@ -153,9 +145,7 @@ squared error, as on the scorer.
 into a weighted cost: each output's squared error is multiplied by its weight
 and the weighted errors are averaged over the outputs. A weighted run is scored
 by `rust_scorer` with `--output-weights 3,1,0.5` (per-creature, batch and worker
-paths alike) and trained by `libneat_ai_backpropagation` with the request's
-`outputWeights` field, sent only to a library that advertises the
-`outputWeights` capability.
+paths alike) and trained by `libneat_ai` with the same weights.
 
 The weighted cost has **no TypeScript or WASM implementation**, so the routes in
 the flowchart above that end at the TypeScript/WASM path throw a

@@ -125,9 +125,8 @@ predicate, and applies the same one-generation floor to the soft guard.
   `min(now + trainingTaskTimeoutMinutes, endTimeTS, hardDeadlineTS)`, computed
   once at scheduling (Issues #2899, #4118). The worker is handed that value and
   does not re-anchor a fresh relative budget when it dequeues the task, so time
-  spent queueing cannot renew it. On the native `trainDir` trainer the deadline
-  is forwarded to the engine only when the engine can enforce it (Issue #4119);
-  see
+  spent queueing cannot renew it. The trainer stops at it by itself (Issue
+  #4119); see
   [the native trainer and the per-task deadline](#-the-native-trainer-and-the-per-task-deadline-issue-4119).
   Predictive coding, which the native trainer never had, was removed from
   NEAT-AI in 9.0.0, so `trainDir` no longer has a predictive-coding refusal.
@@ -479,47 +478,28 @@ escape as an uncaught error.
 
 ## 🧠 The native trainer and the per-task deadline (Issue #4119)
 
-A training task that runs through the native `trainDir` trainer
-(`neat_ai_backpropagation`, from
-[NEAT-AI-Backpropagation](https://github.com/stSoftwareAU/NEAT-AI-Backpropagation))
-receives the same immutable per-task deadline as one that runs on the TypeScript
-loop (see
+Every training task runs in the Rust trainer that is built into `libneat_ai`
+([NEAT-AI-Backpropagation](https://github.com/stSoftwareAU/NEAT-AI-Backpropagation),
+Issue #4620), and gets the task's immutable deadline (see
 [What each phase does at the hard cap](#-what-each-phase-does-at-the-hard-cap)).
-Whether the engine can enforce that deadline depends on its version, so NEAT-AI
-probes the engine before it sends anything.
 
-**The probe.** NEAT-AI asks the library for its capabilities through the FFI
-symbol `neat_backprop_capabilities()`. `trainDir` has no other backend since
-Issue #4241. An engine is **deadline-capable** when it advertises
-`capabilities.deadline.version` `== 1`. That is NEAT-AI-Backpropagation issue
-#214, in crate 0.1.50 or later. The native ABI version stays `1`.
-
-What happens next depends on the probe:
-
-1. **Legacy engine (no `deadline` capability, for example 0.1.49 or earlier).**
-   The task gets no `deadlineEpochMs` field, so the trainer runs to the end. A
-   run that returns after its deadline comes back without a compacted copy, and
-   skips exact-zero finalisation. NEAT-AI logs a warning, once per backend, that
-   the native deadline is **not enforced**. The stuck-task watchdog is the only
-   stop: the task's deadline plus `TRAINING_TASK_WATCHDOG_GRACE_MS` (30 s). A
-   wedged native call still ends in cancellation and quarantine (see
+1. **The deadline.** It is the earlier of `endTimeTS`, `hardDeadlineTS` and
+   now + `trainingTimeOutMinutes`, whichever are set, computed once when
+   training is set up. Queueing never restarts it.
+2. **The stop.** The trainer is cooperative: it stops within an epoch, not only
+   between epochs, and returns OK with `timedOut: true` and the best creature
+   found so far. That is the weights learned from the accepted partial epochs,
+   or the input when no progress was made. A full-measure stop is scored like
+   any other trained result and is **not** guaranteed to beat the incumbent. A
+   running 32-record batch is not interrupted. A call that never comes back
+   still ends with the stuck-task watchdog, at the task's deadline plus
+   `TRAINING_TASK_WATCHDOG_GRACE_MS` (30 s): cancellation and quarantine (see
    [Abandoning a task](#-abandoning-a-task-means-cancelling-it-grq-4489)).
-2. **Deadline-capable engine.** The task's effective deadline (the earlier of
-   `endTimeTS`, `hardDeadlineTS` and now + `trainingTimeOutMinutes`, whichever
-   are set, computed once when training is set up, floored to whole
-   milliseconds) is what is forwarded. Backend selection, queueing and fallback
-   never restart it. The trainer is cooperative: it stops within an epoch, not
-   only between epochs, and returns OK with `timedOut: true` and the best
-   creature found so far. That is the weights learned from the accepted partial
-   epochs, or the input when no progress was made. A full-measure stop is scored
-   like any other trained result and is **not** guaranteed to beat the
-   incumbent. A running 32-record batch or scorer process is not interrupted.
 3. **Measures.** The trainer reports its baseline and best measure as `full`,
    `partial` or `unmeasured`. A `partial` measure is the mean over only the
    first N records, so it is **not** comparable to a full-corpus figure. The
-   `TrainingResult` returned by `trainDir` gains two optional fields, set by the
-   native path only: `timedOut` and `bestMeasure`. Its `error` depends on the
-   measure:
+   `TrainingResult` returned by `trainDir` says so in `timedOut` and
+   `bestMeasure`. Its `error` depends on the measure:
    - `full`: `error` is the trainer's best MSE.
    - `partial` or `unmeasured`: NEAT-AI does **not** invent a score. `error`
      carries forward the creature's own pre-training error (the `error` tag, or
@@ -572,44 +552,22 @@ What happens next depends on the probe:
    unmeasured, with the weights unchanged.
 
 4. **Expired before the request.** A request whose `hardDeadlineTS` has already
-   expired goes to the trainer like any other (Issue #4241). A deadline-capable
-   trainer returns at once as in point 3, so a routine end-of-run timeout is not
-   a worker error.
-5. **Result source.** The result is the FFI response. A deadline-capable engine
-   whose response misses the new fields, or is inconsistent (for example a
-   number for a `partial` measure), is **rejected** with an error that names the
-   field. There is no TypeScript or WASM fallback.
-6. **Preflight.** `scripts/check_native_backprop_train.ts`, run by
-   `./quality.sh` before the tests, reports the deadline capability. A malformed
-   capability payload fails it. A legacy library is a warning.
+   expired is trained like any other (Issue #4241). The trainer returns at once
+   as in point 3, so a routine end-of-run timeout is not a worker error.
 
 ```mermaid
 flowchart TD
-    S["Training task scheduled<br/>hardDeadlineTS fixed once"] --> P{"Engine advertises<br/>deadline capability v1?"}
-    P -- "no: legacy engine" --> L["No deadline field or flag, runs to the end<br/>late return: no compacted copy<br/>warn once per backend: not enforced"]
-    L --> LW["Stuck-task watchdog is the only stop<br/>(deadline + 30 s grace)"]
-    LW --> LC["Wedged call: cancelled, worker quarantined"]
-    P -- "yes" --> F["Forward effective task deadline<br/>deadlineEpochMs"]
-    F --> R{"Result"}
-    R -- "fields missing or inconsistent" --> X["Rejected, error names the field<br/>no TypeScript or WASM fallback"]
+    S["Training task scheduled<br/>hardDeadlineTS fixed once"] --> F["Trainer gets the task's deadline"]
+    F --> R{"The call"}
+    R -- "never comes back" --> LC["Stuck-task watchdog (deadline + 30 s grace):<br/>cancelled, worker quarantined"]
     R -- "OK, timedOut true or false" --> B{"bestMeasure"}
-    B -- "full" --> FE["error = trainer's best MSE"]
+    B -- "full" --> FE["error = trainer's best measure"]
     B -- "partial or unmeasured" --> T{"Finite pre-training<br/>error tag?"}
     T -- "yes" --> TE["error = pre-training tag"]
     T -- "no" --> NE["error = NaN<br/>failed, unusable training result"]
     FE --> V["Normal validation and evaluation"]
     TE --> U["Queue weights unscored for next fitness pass<br/>no fine-tuning or regression-tracker update"]
 ```
-
-The compatibility matrix below records what each engine and request combination
-does. "Deadline sent" means the `deadlineEpochMs` field is passed.
-
-| Engine                                                  | Advertises `deadline` v1 | Deadline sent             | Stop when the deadline passes     | Result read from | Outcome                                                                                                                 |
-| ------------------------------------------------------- | ------------------------ | ------------------------- | --------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Legacy, 0.1.49 or earlier                               | No                       | No                        | Stuck-task watchdog only (+ 30 s) | FFI response     | Runs to the end; if late, no compacted copy. Warns once per backend: not enforced. Wedged call: cancelled, quarantined. |
-| Deadline-capable, 0.1.50 or later                       | Yes                      | Yes, as `deadlineEpochMs` | Trainer stops within an epoch     | FFI response     | OK with `timedOut`, the best creature so far, and `bestMeasure` / `error` as in point 3.                                |
-| Deadline-capable, new fields missing or inconsistent    | Yes                      | Yes                       | Not applicable (result rejected)  | FFI response     | Rejected with an error naming the field. No fallback.                                                                   |
-| Any engine, deadline already expired before the request | As the rows above        | As the rows above         | As the rows above                 | FFI response     | Sent like any other request (Issue #4241). A deadline-capable trainer returns phase `start`, weights unchanged.         |
 
 ## 🧾 Which backend ran, and whether a deadline was sent (Issue #4146)
 
@@ -618,39 +576,32 @@ Every training task writes one `[training-backend]` line at info level,
 log:
 
 ```text
-[training-backend] task=<ID> backend=ffi deadlineSent=<yes|no> capability=<version|none>
+[training-backend] task=<ID> backend=ffi deadlineSent=<yes|no>
 ```
 
 - `task` is the task's `setup.ID`, the 8-character creature id.
-- `backend` is always `ffi`, the in-process `libneat_ai_backpropagation`.
-  `trainDir` has had no other backend since Issue #4241; older logs may show
+- `backend` is always `ffi`, the trainer in `libneat_ai`. Older logs may show
   `cli` (the retired spawned binary) or `wasm` (the retired TypeScript / WASM
-  and predictive-coding paths). A request the library cannot take is refused
+  and predictive-coding paths). A request the trainer cannot take is refused
   before this line, so it writes none.
-- `deadlineSent` is `yes` when the request carried the deadline
-  (`deadlineEpochMs`), and `no` otherwise: a legacy engine or no timeout.
-- `capability` is the `deadline` capability version the engine advertised (`1`
-  for a deadline-capable engine), or `none` when it advertised none.
+- `deadlineSent` is `yes` when the task has a deadline, and `no` when it has no
+  timeout. Older logs also give the `capability` of the separate library that
+  trained before Issue #4620.
 
 A training task runs in a pooled worker, whose console the parent cannot see.
 The worker therefore relays the line to the parent, and the **parent's logger**
-writes it. The once-per-backend `[NEAT-AI] trainDir using ...` lines and the
-legacy-deadline warning take the same route. A `deadlineSent=no` line means the
-engine was never sent a deadline, so only the stuck-task watchdog can stop it.
+writes it.
 
 Each task also writes two `[training-phase]` lines at info level, after the
 backend line.
 
 ```text
-[training-phase] task=<ID> phase=<native-returned|finalised> timedOut=<yes|no|unknown> msFromDeadline=<integer|none>
+[training-phase] task=<ID> phase=<native-returned|finalised> timedOut=<yes|no> msFromDeadline=<integer|none>
 ```
 
-- `native-returned` is written as soon as the native call returns, before the
-  response is parsed or packaged.
-- `timedOut` is the response's outcome. On the `native-returned` line it is
-  `unknown` when the engine did not report it (a legacy library). On the
-  `finalised` line it is always `yes` or `no`, taken from the packaged summary,
-  never `unknown`.
+- `native-returned` is written as soon as the native call returns, before its
+  result is packaged.
+- `timedOut` says whether the trainer stopped the run at its deadline.
 - `finalised` is written when packaging and any compaction finish, just before
   the result is returned.
 - `msFromDeadline` is wall-clock now minus the task deadline, in whole
