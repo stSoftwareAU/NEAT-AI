@@ -104,15 +104,17 @@ impl Workshop<'_> {
         }));
 
         let mut seen = HashSet::new();
-        let mut built = Vec::new();
-        for group in groups {
-            if group.len() < 2 || seen.contains(&group) {
-                continue;
-            }
-            let members: Vec<_> = group.iter().map(|&at| successes[at]).collect();
-            built.extend(self.combine(base, &members));
-            seen.insert(group);
+        groups.retain(|group| group.len() >= 2 && seen.insert(group.clone()));
+
+        // Sorted, those that begin alike are next to each other.
+        let mut order: Vec<_> = (0..groups.len()).collect();
+        order.sort_by_key(|&at| &groups[at]);
+        let mut steps = Vec::new();
+        let mut built: Vec<_> = groups.iter().map(|_| None).collect();
+        for at in order {
+            built[at] = self.combine(base, &successes, &groups[at], &mut steps);
         }
+        let built: Vec<_> = built.into_iter().flatten().collect();
         if !built.is_empty() {
             self.log.info(format!(
                 "[DiscoveryCandidates] Generated {} from {count} successful singles",
@@ -122,21 +124,46 @@ impl Workshop<'_> {
         built
     }
 
-    fn combine(&mut self, base: &Creature, successes: &[&Built]) -> Option<Built> {
-        let mut creature = base.clone();
+    /// `base` with the changes of `group`, when at least two of them can be made.
+    /// `steps` holds how the last group was put together: what this one begins
+    /// with too is not made again, since a large creature takes long to change.
+    fn combine(
+        &mut self,
+        base: &Creature,
+        successes: &[&Built],
+        group: &[usize],
+        steps: &mut Vec<Step>,
+    ) -> Option<Built> {
+        let last = steps.iter().map(|step| step.member);
+        let shared = last.zip(group).take_while(|(a, b)| a == *b).count();
+        steps.truncate(shared);
+        for &member in &group[shared..] {
+            let made = |step: &&Step| step.creature.is_some();
+            let creature = steps.iter().rfind(made).and_then(|s| s.creature.as_ref());
+            let creature = self.transplant(creature.unwrap_or(base), successes[member], base);
+            steps.push(Step { member, creature });
+        }
+
+        let made = steps
+            .iter()
+            .filter_map(|step| Some((step.member, step.creature.as_ref()?)));
+        let (members, creatures): (Vec<_>, Vec<_>) = made.unzip();
         let mut types = Vec::new();
-        let mut applied = 0;
-        for success in successes {
-            if let Some(next) = self.transplant(&creature, success, base) {
-                creature = next;
-                applied += 1;
-                let change_type = text(&success.change, "type");
-                if !types.contains(&change_type) {
-                    types.push(change_type);
-                }
+        for member in &members {
+            let change_type = text(&successes[*member].change, "type");
+            if !types.contains(&change_type) {
+                types.push(change_type);
             }
         }
-        let description = combination(&types, applied);
-        (applied >= 2).then(|| Change::new("combo-successful", description).made(creature))
+        let description = combination(&types, members.len());
+        let creature = creatures.last().filter(|_| members.len() >= 2)?;
+        Some(Change::new("combo-successful", description).made((*creature).clone()))
     }
+}
+
+/// One change of a combination: which success it is of, and the creature once it
+/// is made, or `None` when it could not be.
+struct Step {
+    member: usize,
+    creature: Option<Creature>,
 }

@@ -338,6 +338,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4617:** combining the discovery candidates that did better is as fast
+  as it was before the move to Rust. Combinations that begin with the same
+  changes share them, instead of each making them again from the creature. Ten
+  successes on a creature of 2,000 hidden neurons take 8 seconds, not 29. A
+  change that cannot be made, or needs a repair, is now said once in the log and
+  not once for each combination that begins with it.
 - **Issue #4607:** ordinary breeding now follows
   `interSpeciesCrossoverThreshold` (default `0.1`), with workers and without. It
   was left out, so parents that share almost no neurons were grafted. With the
