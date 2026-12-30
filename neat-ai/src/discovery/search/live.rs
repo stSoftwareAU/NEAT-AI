@@ -1,6 +1,6 @@
 //! The steps of a search, on the recording of a real creature.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -80,6 +80,7 @@ impl Steps for Live<'_> {
 
     fn choose(
         &mut self,
+        tried: &HashSet<String>,
         count: usize,
         retry: Option<usize>,
         patience: f64,
@@ -113,6 +114,7 @@ impl Steps for Live<'_> {
         let id = self.voice.id.to_string();
         let cost_of_growth = self.cost_of_growth;
         let numbers = self.numbers.clone();
+        let tried = tried.clone();
         let choose = move || {
             let errors = errors.iter().map(|(uuid, error)| (uuid.as_str(), *error));
             let errors: HashMap<_, _> = errors.collect();
@@ -120,6 +122,7 @@ impl Steps for Live<'_> {
                 creature: &creature,
                 recording: &recording,
                 recorded_errors: &errors,
+                tried: &tried,
                 count,
                 cost_of_growth,
                 random: &mut || numbers.next(),

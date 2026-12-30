@@ -313,29 +313,39 @@ fn no_two_samples_have_the_same_number() {
 
 #[test]
 fn a_neuron_that_no_error_gets_to_has_its_own_activation() {
-    // The output is right for every second sample, so no error goes back then.
+    // The output takes "twice" for an input above zero and "once" for the others.
+    // An error goes back to the one that was taken, and never gets to the other.
     let creature = r#"{
         "input": 1, "output": 1,
         "neurons": [
+            {"type": "hidden", "uuid": "once", "bias": 0, "squash": "IDENTITY"},
             {"type": "hidden", "uuid": "twice", "bias": 0, "squash": "IDENTITY"},
-            {"type": "output", "uuid": "output-0", "bias": 0, "squash": "IDENTITY"}
+            {"type": "output", "uuid": "output-0", "bias": 0, "squash": "IF"}
         ],
         "synapses": [
+            {"fromUUID": "input-0", "toUUID": "once", "weight": 1},
             {"fromUUID": "input-0", "toUUID": "twice", "weight": 2},
-            {"fromUUID": "twice", "toUUID": "output-0", "weight": 0.5}
+            {"fromUUID": "input-0", "toUUID": "output-0", "weight": 1, "type": "condition"},
+            {"fromUUID": "twice", "toUUID": "output-0", "weight": 1, "type": "positive"},
+            {"fromUUID": "once", "toUUID": "output-0", "weight": 1, "type": "negative"}
         ]
     }"#;
-    let place = Place::new([[1.0, 1.0, 2.0, 5.0, 3.0, 3.0, 4.0, 9.0].as_slice()]);
+    let place = Place::new([[1.0, 5.0, -2.0, 5.0, 3.0, 5.0, -4.0, 5.0].as_slice()]);
     let made = place.record(Given {
         creature: Creature::from_json(creature).expect("a creature"),
         ..Given::default()
     });
     let recording = made.expect("a recording").recording.expect("a recording");
-    let twice = read(&recording, "twice");
-    let activations: Vec<_> = twice.iter().map(|one| one.activation).collect();
-    assert_eq!(activations, [2.0, 4.0, 6.0, 8.0]);
-    let reached: Vec<_> = twice.iter().map(|one| !one.errors.is_empty()).collect();
-    assert_eq!(reached, [false, true, false, true]);
+    for (uuid, activations, reached) in [
+        ("once", [1.0, -2.0, 3.0, -4.0], [false, true, false, true]),
+        ("twice", [2.0, -4.0, 6.0, -8.0], [true, false, true, false]),
+    ] {
+        let records = read(&recording, uuid);
+        let own: Vec<_> = records.iter().map(|one| one.activation).collect();
+        assert_eq!(own, activations, "{uuid}");
+        let has_error: Vec<_> = records.iter().map(|one| !one.errors.is_empty()).collect();
+        assert_eq!(has_error, reached, "{uuid}");
+    }
 }
 
 #[test]
