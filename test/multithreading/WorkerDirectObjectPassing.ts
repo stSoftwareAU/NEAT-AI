@@ -114,8 +114,11 @@ Deno.test("RequestData breed carries CreatureExport objects, not strings", () =>
     breed: {
       mother: motherJson,
       father: fatherJson,
-      geneticCompatibilityThreshold: 0.3,
-      forwardOnly: true,
+      options: {
+        geneticCompatibilityThreshold: 0.3,
+        interSpeciesCrossoverThreshold: 0.1,
+        forwardOnly: true,
+      },
     },
   };
 

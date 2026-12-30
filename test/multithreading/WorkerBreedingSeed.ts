@@ -47,7 +47,13 @@ for (const direct of [false, true]) {
         const rng = createSeededRng(seed);
         setRandomNumberGenerator(rng);
         const responses = await Promise.all(
-          workers.map((worker) => worker.breed(mother, father, 0, true)),
+          workers.map((worker) =>
+            worker.breed(mother, father, {
+              geneticCompatibilityThreshold: 0,
+              interSpeciesCrossoverThreshold: 0,
+              forwardOnly: true,
+            })
+          ),
         );
         assertStrictEquals(
           getRandomNumberGenerator(),
@@ -90,19 +96,22 @@ Deno.test("a worker and the main thread make the same child", async () => {
   const mother = new Creature(3, 2, { layers: [{ count: 6 }] });
   const father = new Creature(3, 2, { layers: [{ count: 5 }] });
   const worker = new WorkerHandler(dir, "MSE", false);
+  // The parents share no neuron, so they are crossed as two species.
+  const options = {
+    geneticCompatibilityThreshold: 0.3,
+    interSpeciesCrossoverThreshold: 0.1,
+    forwardOnly: true,
+  };
   try {
     await worker.waitUntilReady();
     const answers = await Promise.all(
       Array.from({ length: 20 }, async (_, seed) => {
         setRandomNumberGenerator(createSeededRng(seed));
-        const answer = worker.breed(mother, father, 0.3, true);
+        const answer = worker.breed(mother, father, options);
         // The seed that `breed` drew for the worker.
         const drawn = createSeededRng(seed).randomInt(1, 0xFFFF_FFFF);
         setRandomNumberGenerator(createSeededRng(drawn));
-        const here = Offspring.breed(mother, father, {
-          geneticCompatibilityThreshold: 0.3,
-          forwardOnly: true,
-        });
+        const here = Offspring.breed(mother, father, options);
         return [(await answer).breed?.offspring, here?.exportJSON()];
       }),
     );
