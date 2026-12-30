@@ -8,6 +8,7 @@
  * are unreliable in parallel test execution).
  */
 
+import type { CrossoverOptions } from "@breed/CrossoverOptions.ts";
 import { assert, assertEquals, assertExists } from "@std/assert";
 import { Creature } from "@creature";
 import { Offspring } from "@architecture/Offspring.ts";
@@ -153,14 +154,12 @@ function createMockWorkerWithTiming(): WorkerHandler {
     breed(
       mother: Creature,
       father: Creature,
-      geneticCompatibilityThreshold: number,
-      forwardOnly: boolean,
+      options: CrossoverOptions,
     ) {
       try {
         const acc = new BreedingSubPhaseAccumulator();
         const child = Offspring.breed(mother, father, {
-          geneticCompatibilityThreshold,
-          forwardOnly,
+          ...options,
           subPhaseAccumulator: acc,
         });
 
@@ -342,8 +341,7 @@ Deno.test("Worker-path breeding - failed worker responses do not contribute to s
     breed(
       _mother: Creature,
       _father: Creature,
-      _geneticCompatibilityThreshold: number,
-      _forwardOnly: boolean,
+      _options: CrossoverOptions,
     ) {
       return Promise.resolve({
         taskID: 0,

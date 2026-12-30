@@ -8,6 +8,7 @@
 // - fallback: breeding on the main thread has no per-father boundary, so the
 //   heap is read, after a collection, at the first task once the batch has
 //   started and reported in units of one father-sized creature copy.
+import type { CrossoverOptions } from "@breed/CrossoverOptions.ts";
 import { Creature } from "@creature";
 import { Genus } from "@neat/Genus.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
@@ -126,8 +127,7 @@ if (import.meta.main) {
     const breed = async (
       mother: Creature,
       father: Creature,
-      geneticCompatibilityThreshold: number,
-      forwardOnly: boolean,
+      options: CrossoverOptions,
     ) => {
       const earlier = handedOver.slice();
       handedOver.push(new WeakRef(father));
@@ -138,10 +138,7 @@ if (import.meta.main) {
       const alive = earlier.slice(1).filter((ref) => ref.deref() !== undefined)
         .length;
       maxAliveBefore = Math.max(maxAliveBefore, alive);
-      const child = Offspring.breed(mother, father, {
-        geneticCompatibilityThreshold,
-        forwardOnly,
-      });
+      const child = Offspring.breed(mother, father, options);
       return child
         ? { taskID: 0, breed: { success: true, offspring: child.exportJSON() } }
         : { taskID: 0, breed: { success: false } };
