@@ -10,7 +10,7 @@ use neat_ai::identity::identity;
 use neat_ai::tuning::{
     Generation, Member, Outcomes, Partner, Peers, Remembering, Scored, Share, StepSize, Tuner,
 };
-use neat_core::{Creature, JsonObject, JsonValue};
+use neat_core::{Creature, JsonObject, JsonValue, SynapseType};
 
 fn rows(cases: &JsonValue) -> &[JsonValue] {
     let rows = cases.as_array().unwrap_or_default();
@@ -297,4 +297,64 @@ fn a_stop_between_two_candidates_keeps_the_ones_that_are_made() {
             .any(|length| (1..whole.len()).contains(length)),
         "no stop came between two candidates: {lengths:?}"
     );
+}
+
+#[test]
+fn a_tuned_creature_put_back_is_the_one_it_was_tuned_beside() {
+    let whole = |bias: f64, weight: f64| {
+        let json = format!(
+            r#"{{"input":3,"output":2,"neurons":[
+                {{"type":"hidden","uuid":"hidden-3","squash":"Cosine","bias":3}},
+                {{"type":"output","uuid":"output-0","squash":"IDENTITY","bias":{bias}}},
+                {{"type":"output","uuid":"output-1","squash":"IDENTITY","bias":0}}
+            ],"synapses":[
+                {{"fromUUID":"input-0","toUUID":"hidden-3","weight":-0.3}},
+                {{"fromUUID":"hidden-3","toUUID":"output-0","weight":{weight}}},
+                {{"fromUUID":"input-2","toUUID":"output-1","weight":0.8}}
+            ]}}"#
+        );
+        Creature::from_json(&json).expect("a valid creature")
+    };
+    let scored = |creature, score| Scored { creature, score };
+    let previous = scored(whole(3.1, 0.5), -0.2);
+    let mut tuner = Tuner::new(scored(whole(1.0, -0.5), -0.1), false, StepSize::default());
+    let found = tuner.improve(&previous, 5, false, &mut || 0.5, &|| false);
+    let found = found.expect("tuning works");
+    assert!(!found.is_empty());
+    for tuned in found {
+        let record = tuned.memetic().expect("it remembers the change");
+        assert_eq!(number(record.get("generation")), 1.0);
+        assert_eq!(number(record.get("score")), -0.2);
+        let restored = tuned.restored(record, None).expect("it can be put back");
+        let restored = restored.expect("there is something to put back");
+        assert_eq!(identity(&restored), identity(&previous.creature));
+    }
+}
+
+#[test]
+fn a_synapse_from_the_other_creature_keeps_its_tags() {
+    let whole = |bias: f64, more: &str| {
+        let json = format!(
+            r#"{{"input":3,"output":1,"neurons":[
+                {{"type":"output","uuid":"output-0","squash":"IDENTITY","bias":{bias}}}
+            ],"synapses":[
+                {{"fromUUID":"input-0","toUUID":"output-0","weight":-0.3}}{more}
+            ]}}"#
+        );
+        Creature::from_json(&json).expect("a valid creature")
+    };
+    let scored = |creature, score| Scored { creature, score };
+    let more = r#",
+        {"fromUUID":"input-1","toUUID":"output-0","weight":0.7},
+        {"fromUUID":"input-2","toUUID":"output-0","weight":0.8,"tags":[{"name":"found","value":"here"}]}"#;
+    let mut tuner = Tuner::new(scored(whole(1.0, ""), -0.1), false, StepSize::default());
+    let previous = scored(whole(3.1, more), -0.2);
+    let found = tuner.improve(&previous, 1, false, &mut || 0.5, &|| false);
+    let found = found.expect("tuning works");
+    let tags = |from| found[0].synapse_tags(from, "output-0", SynapseType::Standard);
+    assert_eq!(
+        tags("input-2").expect("the synapse").get("found"),
+        Some("here")
+    );
+    assert!(tags("input-1").expect("the synapse").is_empty());
 }
