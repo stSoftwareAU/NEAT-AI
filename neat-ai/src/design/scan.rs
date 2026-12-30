@@ -94,6 +94,8 @@ struct Run<'a> {
     neurons: Vec<usize>,
     timed_out: AtomicBool,
     improved: AtomicUsize,
+    /// The score of the creature as it is. See [`Run::beats_the_creature`].
+    unchanged: OnceLock<f64>,
     /// The first mistake that no other neuron can make good.
     broken: OnceLock<Error>,
     tally: Mutex<Tally>,
@@ -137,6 +139,7 @@ impl Scan {
             neurons,
             timed_out: AtomicBool::new(false),
             improved: AtomicUsize::new(0),
+            unchanged: OnceLock::new(),
             broken: OnceLock::new(),
             tally: Mutex::default(),
         };
@@ -207,7 +210,7 @@ impl Run<'_> {
         let Some((creature, previous, score)) = first else {
             return Ok(None);
         };
-        if !self.is_better(score, self.design.best_score) {
+        if !self.is_better(score, self.design.best_score) || !self.beats_the_creature(score) {
             return Ok(None);
         }
         let mut best = self.keep(&creature, uuid, &previous, &scan.target, score)?;
@@ -238,6 +241,21 @@ impl Run<'_> {
 
     fn is_better(&self, score: Score, best: f64) -> bool {
         score.score - best > self.scan.epsilon
+    }
+
+    /// Whether `score` is better than that of the creature as it is, by the same
+    /// measure. The caller's best score can come from another scorer, which rounds in
+    /// another way, and a change that does nothing would pass for an improvement.
+    fn beats_the_creature(&self, score: Score) -> bool {
+        let unchanged = self.unchanged.get_or_init(|| {
+            let mut creature = self.scan.creature.clone();
+            let go_on = &mut || !self.design.control.is_stopped();
+            let found = self.design.score(&mut creature, go_on);
+            // Without a score of its own, the caller's is the one to beat.
+            let found = found.ok().flatten();
+            found.map_or(f64::NEG_INFINITY, |found| found.score)
+        });
+        self.is_better(score, *unchanged)
     }
 
     /// `creature` with another squash on one neuron, the squash that it had, and how

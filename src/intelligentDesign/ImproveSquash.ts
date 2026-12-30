@@ -116,7 +116,8 @@ export async function scanForSquashImprovements(
       folder: options.outputDir,
       bestScore: `${options.bestScore}`,
       epsilon: options.epsilon ?? 1e-8,
-      most: options.maxImprovements ?? 12,
+      // JSON has no word for Infinity, which is no limit.
+      most: Math.min(options.maxImprovements ?? 12, Number.MAX_SAFE_INTEGER),
       threads: Math.min(cpuCount, options.maxPending ?? cpuCount),
       time: options.timeoutMs ?? 60 * 60 * 1000,
       seed: seedForElsewhere(),
