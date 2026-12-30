@@ -111,9 +111,9 @@ Deno.test("Issue #3511 - file-local symbols are absent from the module namespace
     }
   }
 
-  // The 24 symbols listed in Issue #3511, less the seven whose modules
-  // have since been deleted outright.
-  assertEquals(checked, 15);
+  // The 24 symbols listed in Issue #3511, less the ten whose modules have
+  // since been deleted outright.
+  assertEquals(checked, 14);
 });
 
 Deno.test("Issue #3511 - modules keep the exports their consumers rely on", async () => {

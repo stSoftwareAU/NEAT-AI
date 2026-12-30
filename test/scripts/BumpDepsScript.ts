@@ -222,6 +222,12 @@ Deno.test({
       /smoke/i.test(result.stdout),
       `expected --dry-run output to mention smoke gate; got: ${result.stdout}`,
     );
+    const specs = result.stdout.match(/test\/\S+\.ts/g) ?? [];
+    assert(specs.length > 0, "expected the smoke specs by name");
+    for (const spec of specs) {
+      const { isFile } = await Deno.stat(spec);
+      assert(isFile, `${spec} is a smoke spec, and must be a file`);
+    }
   },
 });
 
