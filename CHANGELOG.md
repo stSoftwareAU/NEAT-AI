@@ -338,6 +338,13 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4614:** discovery works again on a large creature with many
+  candidates. Since 9.1.148 all the candidates came back from the Rust library
+  in one text, and 128 of a creature with 11,370 hidden neurons are longer than
+  V8 allows ("buffer exceeds maximum length"). Each creature now crosses in a
+  text of its own, also when the successful ones are combined. This needs the
+  library of the same version.
+
 - **Issue #4549:** `createNeatConfig()` works before the WebAssembly is loaded,
   and without it. Since 9.1.122 it stopped with "requires the NEAT-AI-core WASM
   bundle".

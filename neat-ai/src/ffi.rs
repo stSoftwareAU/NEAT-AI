@@ -10,7 +10,8 @@
 //!
 //! [`neat_ai_call`] takes and gives JSON in UTF-8, with explicit lengths. It is
 //! laid out like NEAT-AI-Backpropagation's library, so one way of calling suits
-//! both. When it returns anything but [`NEAT_AI_OK`], the answer is an object
+//! both. The creatures of a call can be on lines of their own: see `calls.rs`.
+//! When it returns anything but [`NEAT_AI_OK`], the answer is an object
 //! with a `kind` (`invalid`, `file` or `panic`), a `message` and, for `file`,
 //! the `path`.
 
