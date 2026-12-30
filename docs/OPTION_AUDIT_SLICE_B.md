@@ -177,8 +177,8 @@ Nobody sets these, but the default drives live behaviour, so the knob stays.
 | `discoveryAnalysisPerChunkMaxMs`       | `120_000`                  | Live per-chunk deadline that stops one slow Rust call eating the whole budget.                                        |
 | `discoveryFailureCacheBypassOnDrought` | `true`                     | The #3072 drought bypass is **on** by default (#4591).                                                                |
 | `discoveryReplayMaxSingles`            | `max(2 × threads, 10)`     | Real cap on single-candidate replays.                                                                                 |
-| `discoveryReplayMaxPairwise`           | `10`                       | No effect: replay does not try pairs (found with #4473).                                                              |
-| `discoveryReplayMaxTriples`            | `8`                        | No effect: replay does not try triples (found with #4473).                                                            |
+| `discoveryReplayMaxPairwise`           | `10`                       | Removed by #4592: replay does not try pairs.                                                                          |
+| `discoveryReplayMaxTriples`            | `8`                        | Removed by #4592: replay does not try triples.                                                                        |
 | `discoveryReplayConcurrency`           | `threads` (`8+` on verify) | How many creatures a replay scores at a time when it verifies.                                                        |
 | `discoveryReplayTimeoutMinutes`        | `5`                        | Replay wall-clock cap; `0` would disable it.                                                                          |
 | `discoveryReplayMinTimeMinutes`        | `1`                        | Minimum remaining time before replay is started at all.                                                               |

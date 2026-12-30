@@ -172,8 +172,6 @@ against newer fittest creatures to re-apply structural improvements.
 | Option                           | Type      | Default                                          | Description                                        |
 | -------------------------------- | --------- | ------------------------------------------------ | -------------------------------------------------- |
 | `discoveryReplayMaxSingles`      | `integer` | `max(2 × threads, 10)`                           | Maximum cached candidates to re-score individually |
-| `discoveryReplayMaxPairwise`     | `integer` | `10`                                             | Has no effect: replay does not try pairs           |
-| `discoveryReplayMaxTriples`      | `integer` | `8`                                              | Has no effect: replay does not try triples         |
 | `discoveryReplayTimeoutMinutes`  | `number`  | `5`                                              | Maximum minutes for replay operations              |
 | `discoveryReplayMinTimeMinutes`  | `number`  | `1`                                              | Minimum remaining time required to start replay    |
 | `discoveryReplayConcurrency`     | `integer` | `threads` (or `max(cores, 8)` if verify enabled) | Bounded concurrency for replay scoring             |
@@ -245,9 +243,15 @@ files to a different location for testing or debugging.
 
 **Default: false** | Type: boolean
 
-When enabled, skips the record phase if parquet files already exist in the
-discovery directory. Useful for debugging to re-run analysis on previously
-recorded data without re-recording.
+When enabled, discovery goes by the recording that is already in the discovery
+directory, and chooses the neurons to look at by the errors in it. Without a
+recording there it makes one, as usual. Useful for debugging the analysis again
+and again on the same data.
+
+Discovery deletes its files at the end, so the run that records needs
+[`discoveryDisableCleanup`](#discoverydisablecleanup), and both runs need the
+same creature and `discoveryBaseDirectory`. A recording that an older version
+made has no errors with it, and is made anew.
 
 ### `discoveryDisableCleanup`
 

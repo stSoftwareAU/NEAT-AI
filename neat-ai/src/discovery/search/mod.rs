@@ -42,7 +42,7 @@ pub struct Search {
     /// Whether to leave that folder there afterwards.
     pub keep_files: bool,
     /// Whether to go by the recording that is already in that folder, if there is
-    /// one. Its errors are not known, so only `neurons_first` get a turn then.
+    /// one. A search only leaves one there with `keep_files`.
     pub reuse_recording: bool,
     /// Which part of each file to record, from 0 to 1.
     pub sample_rate: f64,

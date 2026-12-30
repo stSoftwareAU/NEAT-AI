@@ -1,5 +1,6 @@
 //! The folder that a search keeps its files in while it runs.
 
+use std::fmt::Display;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
@@ -7,17 +8,21 @@ use std::thread::sleep;
 use std::time::Duration;
 
 use jiff::Timestamp;
+use neat_core::{JsonObject, JsonValue};
 use serde_json::json;
 
 use super::journal::Journal;
 use crate::Error;
 use crate::discovery::log::Level::{Debug, Info};
 use crate::discovery::recording::RECORDING;
-use crate::js_text::to_fixed;
+use crate::js_text::{compact, to_fixed};
 
 /// Marks a folder that is in use. Whoever clears away the folders of searches
 /// that never ended leaves those with this file alone while its process lives.
 const LOCK: &str = ".discovery.lock";
+
+/// The file with the error of each neuron over the recording beside it.
+const ERRORS: &str = "recorded_errors.json";
 
 /// How often to try to remove the folder, and how long to wait in between.
 const ATTEMPTS: usize = 3;
@@ -73,6 +78,35 @@ impl Folder {
         let recording = self.path.join(RECORDING);
         let found = fs::metadata(&recording).ok()?;
         (found.is_file() && found.len() > 0).then_some(recording)
+    }
+
+    /// Puts the `errors` of the neurons beside the recording, for a search that
+    /// is to go by it later.
+    pub(super) fn keep_errors(&self, errors: &[(String, f64)]) -> Result<(), Error> {
+        let errors = errors.iter().cloned();
+        let errors = errors.map(|(uuid, error)| (uuid, JsonValue::Number(error)));
+        let errors = JsonValue::Object(JsonObject::from_pairs(errors));
+        let path = self.path.join(ERRORS);
+        fs::write(&path, compact(&errors)).map_err(|cause| Error::file(&path, "writing", cause))
+    }
+
+    /// The errors that [`Self::keep_errors`] put there, if it did.
+    pub(super) fn errors(&self) -> Result<Option<Vec<(String, f64)>>, Error> {
+        let path = self.path.join(ERRORS);
+        let unusable = |cause: &dyn Display| Error::file(&path, "reading", cause);
+        let text = match fs::read_to_string(&path) {
+            Err(cause) if cause.kind() == ErrorKind::NotFound => return Ok(None),
+            text => text.map_err(|cause| unusable(&cause))?,
+        };
+        let errors = JsonValue::parse(&text).map_err(|cause| unusable(&cause))?;
+        let errors = errors.as_object();
+        let errors = errors.ok_or_else(|| unusable(&"it is not a JSON object"))?;
+        let errors = errors.iter().map(|(uuid, error)| {
+            let error = error.as_number();
+            let error = error.ok_or_else(|| unusable(&format!("no error for {uuid}")))?;
+            Ok((uuid.to_string(), error))
+        });
+        errors.collect::<Result<_, _>>().map(Some)
     }
 
     /// Logs how much is in the folder at this `moment`.

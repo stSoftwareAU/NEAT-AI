@@ -21,6 +21,12 @@ struct Recorded {
     cases: Vec<Case>,
 }
 
+/// Options that TypeScript still had, and what they said to try. Nothing ever did.
+const REMOVED_SINCE: [(&str, &str); 2] = [
+    ("discoveryReplayMaxPairwise", "pairs"),
+    ("discoveryReplayMaxTriples", "triples"),
+];
+
 struct Case {
     name: String,
     /// The one setting that the case gives, when it gives only one.
@@ -112,6 +118,7 @@ fn recorded() -> Recorded {
             .collect(),
         usual: object(field("usual"))
             .iter()
+            .filter(|(name, _)| REMOVED_SINCE.iter().all(|(removed, _)| name != removed))
             .map(|(name, value)| (name.to_string(), value.clone()))
             .collect(),
         cases: singles.chain(combinations).collect(),
@@ -181,6 +188,17 @@ impl Recorded {
 
     /// What Rust should answer: the recorded answer, but for these.
     fn meant(&self, case: &Case) -> Outcome {
+        for (name, what) in REMOVED_SINCE {
+            if object(&case.given).get(name).is_some() {
+                return Outcome::Refused {
+                    message: format!(
+                        "{name}: replay does not try {what} of changes, so this option was \
+                         removed from NEAT-AI (Issue #4592); drop the option"
+                    ),
+                    code: Some("REMOVED_OPTION".to_string()),
+                };
+            }
+        }
         match self.expected(case) {
             // The activations are still TypeScript's own, so it is TypeScript
             // that knows their names, after Rust has answered.

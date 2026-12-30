@@ -144,8 +144,6 @@ const SLICE_B: RollupEntry[] = [
     "discoveryAnalysisPerChunkMaxMs",
     "discoveryFailureCacheBypassOnDrought",
     "discoveryReplayMaxSingles",
-    "discoveryReplayMaxPairwise",
-    "discoveryReplayMaxTriples",
     "discoveryReplayConcurrency",
     "discoveryReplayTimeoutMinutes",
     "discoveryReplayMinTimeMinutes",

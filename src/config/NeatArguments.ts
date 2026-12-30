@@ -537,8 +537,9 @@ export interface NeatArguments {
   discoveryBaseDirectory?: string;
 
   /**
-   * When true, skips the record phase if parquet files already exist in the discovery directory.
-   * Useful for debugging to re-run analysis on previously recorded data.
+   * When true, goes by the recording that is already in the discovery directory, if
+   * there is one, instead of making a new one. An earlier run only leaves one there
+   * with `discoveryDisableCleanup`. Useful for debugging the analysis.
    * Defaults to false (always record).
    */
   discoverySkipRecordPhase: boolean;
@@ -601,21 +602,6 @@ export interface NeatArguments {
    * Defaults are applied in createNeatConfig().
    */
   discoveryReplayMaxSingles: number;
-
-  /**
-   * Has no effect. Replay tries what helped together and drops one kind of change
-   * at a time, not pairs.
-   *
-   * Defaults are applied in createNeatConfig().
-   */
-  discoveryReplayMaxPairwise: number;
-
-  /**
-   * Has no effect, see `discoveryReplayMaxPairwise`.
-   *
-   * Defaults are applied in createNeatConfig().
-   */
-  discoveryReplayMaxTriples: number;
 
   /**
    * When true, replay will explicitly verify baseline/candidate scores against the
