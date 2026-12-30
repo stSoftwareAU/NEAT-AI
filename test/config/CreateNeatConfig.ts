@@ -13,6 +13,7 @@ import {
 import { createNeatConfig, usualConfig } from "@config/NeatConfig.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { ConfigurationError } from "@errors/ConfigurationError.ts";
+import { ValidationError } from "@errors/ValidationError.ts";
 import { Selection } from "@methods/Selection.ts";
 import { DEFAULT_PLATEAU_DETECTION } from "@neat/PlateauDetector.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
@@ -43,6 +44,22 @@ Deno.test("createNeatConfig - an option that is gone is refused whatever its val
       "customCost: ",
     );
     assertEquals(error.reason, "REMOVED_OPTION");
+  }
+});
+
+Deno.test("createNeatConfig - a refusal without a reason is a ValidationError", () => {
+  for (
+    const squashBudget of [
+      { allowedSquashes: "TANH" },
+      { allowedSquashes: ["TANH", 3] },
+      { squashWeights: ["TANH"] },
+      { fixedOutputSquash: 7 },
+    ]
+  ) {
+    assertThrows(
+      () => createNeatConfig({ squashBudget } as unknown as NeatOptions),
+      ValidationError,
+    );
   }
 });
 

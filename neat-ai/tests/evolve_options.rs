@@ -548,6 +548,20 @@ fn a_blank_output_squash_pins_nothing() {
 }
 
 #[test]
+fn a_budget_of_only_spaces_is_not_set() {
+    let env = [("DISCOVERY_ANALYSIS_MEMORY_BUDGET_MB", "   ")];
+    let nothing = (Settings::new(), Vec::new());
+    assert_eq!(changes(&parsed("{}"), &env), Ok(nothing));
+}
+
+#[test]
+fn focus_neurons_that_are_no_list_are_refused() {
+    let given = parsed(r#"{"discoveryFocusNeuronUUIDs":123}"#);
+    let refused = "Discovery focus neuron UUIDs must be an array when provided.";
+    assert_eq!(changes(&given, &[]).unwrap_err(), refused);
+}
+
+#[test]
 fn a_larger_population_trains_more_and_keeps_more() {
     for (population, cost, train) in [
         (2, "MSE", 1.0),
