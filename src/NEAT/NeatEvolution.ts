@@ -934,8 +934,8 @@ export async function evolve(
   };
   const resultProcessingMs = monotonicMs() - resultProcessingStartMs;
   // From here to `await breedingPromise` returning, the main thread configures
-  // the mutator, selects every later pair and builds its father copy
-  // (selectParent, findFather, createCompatibleFatherFromCreatures,
+  // the mutator, takes every later pair and builds its father copy
+  // (ParentPairs.next: a call to Rust, createCompatibleFatherFromCreatures,
   // Creature.fromJSON), and handles each offspring a worker returns
   // (Creature.fromJSON, memetic discover, the next pair's export). Ranking,
   // quota allocation and, with a worker pool, each worker's first pair ran

@@ -10,7 +10,6 @@ and the validation patterns the library expects callers to follow.
 ## 📦 Exports documented here
 
 - `CrisprError`, `CrisprErrorCode`
-- `BreedExhaustionError`, `BreedExhaustionReason`
 - `DatasetError`, `DatasetErrorReason`
 - `WasmError`, `WasmErrorReason`
 - `ValidationError` (internal — thrown by creature validation but not
@@ -36,18 +35,6 @@ try {
 `CrisprError.code` is one of the `CrisprErrorCode` values (e.g.
 `"INVALID_DNA"`). Thrown by `validateDNA()` and by the internal CRISPR
 (Clustered Regularly Interspaced Short Palindromic Repeats) cleavage pipeline.
-
-## 🍼 BreedExhaustionError
-
-```typescript
-import { BreedExhaustionError } from "@stsoftware/neat-ai";
-import type { BreedExhaustionReason } from "@stsoftware/neat-ai";
-```
-
-Thrown by the breeding pipeline when no viable child can be produced after the
-configured retry budget. `BreedExhaustionReason` enumerates the underlying
-causes (e.g. all candidate parents excluded, every attempted topology rejected
-by validation).
 
 ## 🗂️ DatasetError
 
@@ -214,10 +201,10 @@ try {
 }
 ```
 
-For programmatic discrimination of CRISPR, breeding, vanished-dataset, and WASM
-failures, prefer `instanceof CrisprError`, `instanceof BreedExhaustionError`,
-`instanceof DatasetError`, and `instanceof WasmError` respectively — all four
-classes are stable public exports.
+For programmatic discrimination of CRISPR, vanished-dataset, and WASM failures,
+prefer `instanceof CrisprError`, `instanceof DatasetError`, and
+`instanceof WasmError` respectively — all three classes are stable public
+exports.
 
 ---
 
@@ -225,8 +212,8 @@ classes are stable public exports.
 
 - [Creature](CREATURE.md) — `Creature.fromJSON()`, the main caller of
   validation.
-- [Evolution API](EVOLUTION.md) — breeding paths that throw
-  `BreedExhaustionError`.
+- [Evolution API](EVOLUTION.md) — how a run is configured.
+
 - [`docs/CRISPR_GUIDE.md`](../CRISPR_GUIDE.md) — DNA conventions whose
   violations surface as `CrisprError`.
 - [`docs/TROUBLESHOOTING.md`](../TROUBLESHOOTING.md) — common error signatures

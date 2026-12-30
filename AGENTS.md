@@ -68,12 +68,10 @@ For deep dives on a single topic, follow the dedicated docs (full index in
   validation against it — changing a validation rule means changing the rule and
   its case together.
 - **Breeding corpora** — the language-neutral JSON cases
-  [`test/fixtures/breed/README.md`](./test/fixtures/breed/README.md); gate tests
-  [`test/breed/RustDistanceParity.ts`](./test/breed/RustDistanceParity.ts) and
+  [`test/fixtures/breed/README.md`](./test/fixtures/breed/README.md); gate test
   [`test/breed/RustAlignmentParity.ts`](./test/breed/RustAlignmentParity.ts)
-  (Issue #4474). They record what the TypeScript does so NEAT-AI-core can port
-  against it — changing that behaviour means recording the cases again in the
-  same change.
+  (Issue #4474). It records how the TypeScript lined a father up with a mother.
+  NEAT-AI-core now does (Issue #4478), so the recorded answers are final.
 - **Weight/bias magnitude penalty** — the language-neutral corpus
   [`test/fixtures/scoring/README.md`](./test/fixtures/scoring/README.md); gate
   test
@@ -101,13 +99,13 @@ For deep dives on a single topic, follow the dedicated docs (full index in
   (Issue #4475). It records the child the TypeScript made from given parents and
   random answers. NEAT-AI-core's `breed` now makes the child (Issue #4479) and
   has to give the same one, so the recorded answers are final.
-- **Parent choice corpus** — the language-neutral JSON cases
-  [`test/fixtures/breed/parents/README.md`](./test/fixtures/breed/parents/README.md);
-  gate test
-  [`test/breed/RustParentChoiceParity.ts`](./test/breed/RustParentChoiceParity.ts)
-  (Issue #4476). It records which parent the TypeScript chose for given scores
-  and draws. NEAT-AI-core now chooses (Issue #4480) and has to choose the same
-  one, so the recorded answers are final.
+- **Breeding schedule corpus** — the language-neutral JSON cases
+  [`test/fixtures/breed/schedule/README.md`](./test/fixtures/breed/schedule/README.md);
+  gate test `neat-ai/src/breeding/tests.rs` (Issue #4500). It records which
+  parents the TypeScript paired, and in which order, for given scores and draws.
+  The `neat-ai` crate now pairs them, so the recorded answers are final. The
+  corpora for one choice and for the distance of two parents went to
+  NEAT-AI-core, in `neat-core/tests/golden`.
 - **Repair contract** — [`docs/REPAIR_CONTRACT.md`](./docs/REPAIR_CONTRACT.md)
   (Issues #3845, #3848). A repair pass may never return a creature worse than
   the one it was given: repair the element the failing rule named, leave
@@ -778,10 +776,10 @@ actionable error pointing at `./build.sh`.
   and repairs the result, for a creature's whole turn in one call. The random
   numbers come from here. `Mutator` keeps which operators to use, the telemetry,
   the acceptance and the compile gate.
-- **Genetic distance** (`src/wasm/WasmGeneticCompatibility.ts`, Issue #4477):
-  `geneticCompatibility` sends the two parents' hidden wire UUIDs to core's
-  `genetic_compatibility`. A `legacy-neuron-…` name never counts as a shared
-  neuron.
+- **Choice of parents** (`src/breed/ParentPairs.ts`, Issues #4477, #4480 and
+  #4500): the `neat-ai` crate decides who breeds with whom, with core's
+  arithmetic for scores and distances. It keeps the rankings of a generation, so
+  each is made once. A `legacy-neuron-…` name never counts as a shared neuron.
 - **Father alignment** (`src/wasm/WasmFatherAlignment.ts`, Issue #4478):
   `createCompatibleFatherFromCreatures` sends both parents' names, and their
   synapses as numbers, to core's `father_renames`, and puts the names it answers

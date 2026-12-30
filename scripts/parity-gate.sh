@@ -145,10 +145,9 @@ if [ "$RUN_DENO" = true ]; then
     test/costs/MSE.ts \
     test/creature/CreatureRustRoundTrip.ts \
     test/mutate/RustMutationParity.ts \
-    test/breed/RustDistanceParity.ts \
     test/breed/RustAlignmentParity.ts \
     test/breed/RustCrossoverParity.ts \
-    test/breed/RustParentChoiceParity.ts \
+    test/breed/ParentPairs.ts \
     test/NEAT/FineTuneCooperative.ts \
     test/NEAT/Genus.ts \
     test/NEAT/SpeciesPlateauDetector.ts \

@@ -91,8 +91,8 @@ needs files, threads, a clock, a GPU, or a choice about how a run goes.
 | [#4458](https://github.com/stSoftwareAU/NEAT-AI/issues/4458) | Retires the TypeScript package                 | This repository, which is then only Rust      |
 
 The choice of parents goes to core because it is arithmetic on scores and
-distances with draws from the caller. The species and budgets that feed it stay
-with the loop.
+distances with draws from the caller. Which creatures it chooses between, and
+the species and budgets that decide so, stay with the loop.
 
 The crate is in [`neat-ai/`](../neat-ai). Its first pieces are the discovery
 failure cache ([#4467](https://github.com/stSoftwareAU/NEAT-AI/issues/4467)) and
@@ -116,7 +116,9 @@ one a creature belongs to, how well each does, and which have stopped improving.
 So did the budgets
 ([#4498](https://github.com/stSoftwareAU/NEAT-AI/issues/4498)): the places of
 each species and of each kind of creature, and how long a run and its training
-tasks may take.
+tasks may take. Then came the breeding of a generation
+([#4500](https://github.com/stSoftwareAU/NEAT-AI/issues/4500)): who lives on as
+they are, who breeds with whom, and in which order.
 
 ## 🔌 The smallest public interface
 

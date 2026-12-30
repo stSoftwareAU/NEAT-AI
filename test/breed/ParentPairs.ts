@@ -209,10 +209,9 @@ Deno.test("a creature without a score has the one of its tag", () => {
   const earlier = creature(0, ["hidden-earlier"]);
   addTag(earlier, "score", "1000");
   const options = { ...ANYWHERE, selectionPressure: { power: 1e6 } };
-  const fathers = all(pairsOf([...scored, earlier], options, 20))
-    .filter(({ mother }) => mother !== earlier)
-    .map(({ father }) => place(father));
-  assertEquals(new Set(fathers), new Set([0]));
+  const mothers = all(pairsOf([...scored, earlier], options, 20))
+    .map(({ mother }) => place(mother));
+  assertEquals(new Set(mothers), new Set([0]), "the best is the mother");
 });
 
 const UNLIKE: [string, NeatOptions][] = [
