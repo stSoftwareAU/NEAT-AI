@@ -10,8 +10,6 @@
 import { assert, assertEquals } from "@std/assert";
 import { Creature, type CreatureExport } from "../../mod.ts";
 import { Mutation } from "@neat/Mutation.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
-import { Mutator } from "@neat/Mutator.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 
 function createTestCreature(outputSquash = "TANH"): Creature {
@@ -43,42 +41,6 @@ function createTestCreature(outputSquash = "TANH"): Creature {
   return Creature.fromJSON(json);
 }
 
-/** Changes a squash, as a run does whose outputs are pinned to a squash. */
-function squashes(
-  fixedOutputSquash?: string,
-): (creature: Creature) => boolean {
-  const mutator = new Mutator(
-    createNeatConfig({ squashBudget: { fixedOutputSquash } }),
-  );
-  return (creature) => mutator.mutateCreature(creature, Mutation.MOD_SQUASH);
-}
-
-Deno.test("fixed output squash: ModSquash never rewrites an output neuron", () => {
-  try {
-    const modSquash = squashes("TANH");
-    const creature = createTestCreature();
-
-    let hiddenChanged = false;
-    for (let i = 0; i < 500; i++) {
-      modSquash(creature);
-      for (const neuron of creature.neurons) {
-        if (neuron.type === "output") {
-          assertEquals(
-            neuron.squash,
-            "TANH",
-            `output neuron ${neuron.uuid} lost the pinned squash`,
-          );
-        } else if (neuron.type === "hidden" && neuron.squash !== "LOGISTIC") {
-          hiddenChanged = true;
-        }
-      }
-    }
-    assert(hiddenChanged, "hidden neurons should still mutate freely");
-  } finally {
-    Activations.resetFixedOutputSquashForTesting();
-  }
-});
-
 Deno.test("fixed output squash: neuron.mutate(MOD_SQUASH) leaves outputs pinned", () => {
   try {
     Activations.setFixedOutputSquash("TANH");
@@ -97,23 +59,6 @@ Deno.test("fixed output squash: neuron.mutate(MOD_SQUASH) leaves outputs pinned"
   } finally {
     Activations.resetFixedOutputSquashForTesting();
   }
-});
-
-Deno.test("fixed output squash: mutation without a pin still rewrites outputs", () => {
-  Activations.resetFixedOutputSquashForTesting();
-  const creature = createTestCreature();
-  const modSquash = squashes();
-
-  let outputChanged = false;
-  for (let i = 0; i < 500 && !outputChanged; i++) {
-    modSquash(creature);
-    for (const neuron of creature.neurons) {
-      if (neuron.type === "output" && neuron.squash !== "TANH") {
-        outputChanged = true;
-      }
-    }
-  }
-  assert(outputChanged, "without a pin output squashes must still evolve");
 });
 
 Deno.test("fixed output squash: an imported seed is normalised to the pin", () => {

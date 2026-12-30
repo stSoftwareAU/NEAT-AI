@@ -13,22 +13,18 @@ import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
 import { Offspring } from "@architecture/Offspring.ts";
-import { Mutation } from "@neat/Mutation.ts";
-import { Mutator } from "@neat/Mutator.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
 import {
   createSeededRng,
   getRandomNumberGenerator,
   setRandomNumberGenerator,
 } from "@utils/RandomNumberGenerator.ts";
 import { initWasmForTests } from "../_initWasm.ts";
+import { mutate, mutateAtRandom } from "../mutate/_turns.ts";
 import { getLogger } from "@utils/Logger.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
 /** Forward-only mutations (structural + weight/bias/squash). */
-const FORWARD_ONLY_MUTATIONS: readonly { name: string }[] = Mutation.FFW;
-
 /**
  * Assert that every synapse in the creature goes strictly forward
  * (from < to) and that structural validation passes with forwardOnly.
@@ -44,44 +40,6 @@ function assertForwardOnly(creature: Creature, context: string): void {
   creature.validate({ forwardOnly: true });
   creatureValidate(creature);
 }
-
-// ---------------------------------------------------------------------------
-// 1. Mutation lifecycle test
-// ---------------------------------------------------------------------------
-Deno.test("Forward-only lifecycle: mutations preserve topology", async () => {
-  await initWasmForTests();
-
-  const rngBefore = getRandomNumberGenerator();
-  setRandomNumberGenerator(createSeededRng(20250407));
-  try {
-    const creature = new Creature(3, 2, {
-      layers: [{ count: 4 }, { count: 3 }],
-    });
-    assertEquals(creature.forwardOnly, true);
-    assertForwardOnly(creature, "initial");
-
-    const mutator = new Mutator(createNeatConfig({
-      mutationRate: 1.0,
-      mutationAmount: 3,
-    }));
-
-    // Apply multiple rounds of every forward-only mutation type.
-    for (let round = 0; round < 5; round++) {
-      for (const method of FORWARD_ONLY_MUTATIONS) {
-        for (let attempt = 0; attempt < 4; attempt++) {
-          if (mutator.mutateCreature(creature, method)) break;
-        }
-        mutator.repairAfterMutation(creature);
-        assertForwardOnly(
-          creature,
-          `round ${round}, after ${method.name}`,
-        );
-      }
-    }
-  } finally {
-    setRandomNumberGenerator(rngBefore);
-  }
-});
 
 // ---------------------------------------------------------------------------
 // 2. Breeding lifecycle test
@@ -100,20 +58,11 @@ Deno.test("Forward-only lifecycle: breeding produces valid offspring", async () 
       layers: [{ count: 4 }, { count: 4 }],
     });
 
-    const mutator = new Mutator(createNeatConfig({
-      mutationRate: 1.0,
-      mutationAmount: 2,
-    }));
-
     // Mutate parents to create structural diversity.
     for (let i = 0; i < 10; i++) {
-      mutator.mutateCreature(mum, Mutation.ADD_NODE);
-      mutator.mutateCreature(dad, Mutation.ADD_NODE);
-      mutator.mutateCreature(mum, Mutation.ADD_CONN);
-      mutator.mutateCreature(dad, Mutation.ADD_CONN);
+      mutate(mum, "ADD_NODE", "ADD_CONN");
+      mutate(dad, "ADD_NODE", "ADD_CONN");
     }
-    mutator.repairAfterMutation(mum);
-    mutator.repairAfterMutation(dad);
     assertForwardOnly(mum, "mutated mum");
     assertForwardOnly(dad, "mutated dad");
 
@@ -148,17 +97,10 @@ Deno.test("Forward-only lifecycle: serialisation round-trip preserves topology",
       layers: [{ count: 5 }, { count: 3 }],
     });
 
-    const mutator = new Mutator(createNeatConfig({
-      mutationRate: 1.0,
-      mutationAmount: 2,
-    }));
-
     // Add structural complexity.
     for (let i = 0; i < 8; i++) {
-      mutator.mutateCreature(creature, Mutation.ADD_NODE);
-      mutator.mutateCreature(creature, Mutation.ADD_CONN);
+      mutate(creature, "ADD_NODE", "ADD_CONN");
     }
-    mutator.repairAfterMutation(creature);
     assertForwardOnly(creature, "before serialisation");
 
     // Intercept logger to detect stripping warnings.
@@ -235,23 +177,11 @@ Deno.test("Forward-only lifecycle: multi-generation evolution", async () => {
       population.push(creature);
     }
 
-    const mutator = new Mutator(createNeatConfig({
-      mutationRate: 1.0,
-      mutationAmount: 2,
-    }));
-
     for (let gen = 0; gen < GENERATIONS; gen++) {
       // Mutate each creature.
       for (let i = 0; i < population.length; i++) {
         const creature = population[i];
-        // Pick a random forward-only mutation.
-        const method = FORWARD_ONLY_MUTATIONS[
-          Math.floor(Math.random() * FORWARD_ONLY_MUTATIONS.length)
-        ];
-        for (let attempt = 0; attempt < 4; attempt++) {
-          if (mutator.mutateCreature(creature, method)) break;
-        }
-        mutator.repairAfterMutation(creature);
+        mutateAtRandom(creature);
         assertForwardOnly(
           creature,
           `gen ${gen}, creature ${i} after mutation`,

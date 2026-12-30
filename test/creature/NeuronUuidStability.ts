@@ -14,11 +14,9 @@
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { Offspring } from "@architecture/Offspring.ts";
-import { Mutator } from "@neat/Mutator.ts";
-import { Mutation } from "@neat/Mutation.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
 import { takeMutationTurn } from "@mutate/MutationTurn.ts";
+import { mutate } from "../mutate/_turns.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -131,10 +129,7 @@ Deno.test(
     const creature = buildCreature();
     const before = collectHiddenUuids(creature);
 
-    new Mutator(createNeatConfig({})).mutateCreature(
-      creature,
-      Mutation.MOD_SQUASH,
-    );
+    mutate(creature, "MOD_SQUASH");
 
     const after = collectHiddenUuids(creature);
     for (const [uuid] of before) {
@@ -213,23 +208,9 @@ Deno.test(
     const creature = buildCreature();
     const originalUuids = collectHiddenUuids(creature);
 
-    const config = createNeatConfig({
-      populationSize: 10,
-      mutationRate: 1.0,
-      mutationAmount: 3,
-    });
-    const mutator = new Mutator(config);
-
     for (let generation = 0; generation < 10; generation++) {
-      mutator.mutateCreature(creature, Mutation.ADD_CONN);
-      mutator.mutateCreature(creature, Mutation.MOD_WEIGHT);
-      mutator.mutateCreature(creature, Mutation.MOD_BIAS);
-
-      if (generation % 3 === 0) {
-        mutator.mutateCreature(creature, Mutation.ADD_NODE);
-      }
-
-      creature.fix();
+      mutate(creature, "ADD_CONN", "MOD_WEIGHT", "MOD_BIAS");
+      if (generation % 3 === 0) mutate(creature, "ADD_NODE");
     }
 
     const surviving = collectHiddenUuids(creature);

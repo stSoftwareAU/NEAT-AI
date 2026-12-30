@@ -5,7 +5,7 @@
  * runs a cleanup pass including `splice_identity_neurons`. That step costs O(identity neurons × synapses), so
  * one mutation is quadratic in creature size and runs synchronously on the main
  * thread. This bench drives the real operator through
- * `Mutator.mutateCreature` on a seeded creature at two sizes, so its cost is
+ * `takeMutationTurn` on a seeded creature at two sizes, so its cost is
  * core's prune:
  *
  * - 4,107 neurons / ~27k synapses
@@ -22,9 +22,7 @@
  */
 
 import { Creature } from "@creature";
-import { Mutator } from "@neat/Mutator.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
-import { Mutation } from "@neat/Mutation.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { buildNetwork, seededRandom } from "./_productionScaleCreature.ts";
 
 const INPUT_COUNT = 2054;
@@ -47,9 +45,9 @@ function build(layers: readonly number[]): Creature {
 
 function register(name: string, layers: readonly number[]): void {
   const creature = build(layers);
-  const mutator = new Mutator(createNeatConfig({ mutation: Mutation.FFW }));
+  const prune = () => takeMutationTurn(creature, [{ operator: "SUB_CONN" }]);
   // Settle the creature: the first call also splices its IDENTITY neurons.
-  mutator.mutateCreature(creature, { name: "SUB_CONN" });
+  prune();
 
   Deno.bench({
     name,
@@ -57,7 +55,7 @@ function register(name: string, layers: readonly number[]): void {
     n: 1,
     warmup: 0,
     fn: () => {
-      mutator.mutateCreature(creature, { name: "SUB_CONN" });
+      prune();
     },
   });
 }

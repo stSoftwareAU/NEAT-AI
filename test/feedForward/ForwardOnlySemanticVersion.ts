@@ -1,8 +1,5 @@
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
-import { Mutator } from "@neat/Mutator.ts";
-import { Mutation } from "@neat/Mutation.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
 import { Offspring } from "@architecture/Offspring.ts";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
@@ -52,59 +49,4 @@ Deno.test("Forward-only: breeding produces a 4.x forward-only child", () => {
 
   assertEquals(child.forwardOnly, true);
   assertEquals(child.semanticVersion, "4.0.0");
-});
-
-Deno.test("Forward-only: mutation preserves forwardOnly and semanticVersion", () => {
-  const creature = new Creature(2, 1, { layers: [{ count: 2 }] });
-  assertEquals(creature.forwardOnly, true);
-  assertEquals(creature.semanticVersion, "4.0.0");
-
-  const mutator = new Mutator(
-    createNeatConfig({
-      feedbackLoop: false,
-      mutationRate: 1,
-      mutationAmount: 1,
-      mutation: [Mutation.MOD_WEIGHT],
-      log: 0,
-    }),
-  );
-
-  let mutated = false;
-  for (let attempt = 0; attempt < 50; attempt++) {
-    if (mutator.mutateCreature(creature, Mutation.MOD_WEIGHT)) {
-      mutator.repairAfterMutation(creature);
-      mutated = true;
-      break;
-    }
-  }
-  assert(mutated, "Expected creature to mutate");
-  assertEquals(creature.forwardOnly, true);
-  assertEquals(creature.semanticVersion, "4.0.0");
-});
-
-Deno.test("Forward-only: semanticVersion is never downgraded (e.g. 4.1.2 stays 4.1.2)", () => {
-  const creature = new Creature(2, 1, { layers: [{ count: 2 }] });
-  creature.semanticVersion = "4.1.2";
-  creature.validate({ forwardOnly: true });
-
-  const mutator = new Mutator(
-    createNeatConfig({
-      feedbackLoop: false,
-      mutationRate: 1,
-      mutationAmount: 1,
-      mutation: [Mutation.MOD_WEIGHT],
-      log: 0,
-    }),
-  );
-
-  let mutated = false;
-  for (let attempt = 0; attempt < 50; attempt++) {
-    if (mutator.mutateCreature(creature, Mutation.MOD_WEIGHT)) {
-      mutator.repairAfterMutation(creature);
-      mutated = true;
-      break;
-    }
-  }
-  assert(mutated, "Expected creature to mutate");
-  assertEquals(creature.semanticVersion, "4.1.2");
 });

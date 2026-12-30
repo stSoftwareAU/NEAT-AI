@@ -12,10 +12,8 @@
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { Offspring } from "@architecture/Offspring.ts";
-import { Mutator } from "@neat/Mutator.ts";
-import { Mutation } from "@neat/Mutation.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
 import { takeMutationTurn } from "@mutate/MutationTurn.ts";
+import { mutate } from "../mutate/_turns.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -145,31 +143,19 @@ Deno.test(
 );
 
 Deno.test(
-  "semanticVersion preserved: after Mutator.mutate (multiple generations)",
+  "semanticVersion preserved: after several turns",
   () => {
     const creature = buildCreature();
     creature.forwardOnly = true;
 
     assertEquals(creature.semanticVersion, EXPECTED_VERSION);
 
-    const config = createNeatConfig({
-      mutation: [
-        Mutation.ADD_NODE,
-        Mutation.ADD_CONN,
-        Mutation.MOD_WEIGHT,
-        Mutation.MOD_BIAS,
-      ],
-      mutationRate: 1,
-      mutationAmount: 2,
-    });
-    const mutator = new Mutator(config);
-
-    for (let gen = 0; gen < 5; gen++) {
-      mutator.mutate([creature]);
+    for (let turn = 0; turn < 5; turn++) {
+      mutate(creature, "ADD_NODE", "ADD_CONN", "MOD_WEIGHT", "MOD_BIAS");
       assertEquals(
         creature.semanticVersion,
         EXPECTED_VERSION,
-        `semanticVersion changed after generation ${gen + 1}`,
+        `semanticVersion changed after turn ${turn + 1}`,
       );
     }
   },
