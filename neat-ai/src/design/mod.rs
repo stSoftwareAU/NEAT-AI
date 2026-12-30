@@ -70,7 +70,8 @@ impl Design<'_> {
     }
 
     /// Gives the neurons of `creature` the squashes in `changes`, and scores the
-    /// outcome. A neuron that has its squash already stays as it is.
+    /// outcome. A neuron that has its squash already stays as it is, and so does one
+    /// that is frozen.
     pub fn change<'c>(
         &self,
         creature: &Creature,
@@ -79,8 +80,8 @@ impl Design<'_> {
         let mut changed = creature.clone();
         for (uuid, squash) in changes {
             match substitute(&mut changed, uuid, squash) {
-                Ok(_) | Err(SquashTrialError::NoOp { .. }) => {}
-                Err(cause) => return Err(Error::invalid(cause.to_string())),
+                Err(cause) if !stays(&cause) => return Err(Error::invalid(cause.to_string())),
+                _ => {}
             }
         }
         let go_on = &mut || !self.control.is_stopped();
@@ -94,6 +95,13 @@ impl Design<'_> {
         let better = to_precision(score - self.best_score, 3);
         format!("score: {} improved by {better}", to_precision(score, 6))
     }
+}
+
+/// Whether `cause` says that a neuron has its squash already, or may not lose it. Then
+/// there is nothing to change, which is no mistake.
+fn stays(cause: &SquashTrialError) -> bool {
+    use SquashTrialError::{Frozen, FrozenSynapse, NoOp};
+    matches!(cause, NoOp { .. } | Frozen { .. } | FrozenSynapse { .. })
 }
 
 /// Gives the neuron called `uuid` another squash and a tag that says so. Answers

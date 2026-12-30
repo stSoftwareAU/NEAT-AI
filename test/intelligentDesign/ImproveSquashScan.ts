@@ -25,6 +25,7 @@ Deno.test("scanForSquashImprovements finds, writes and scores a better squash", 
       bestScore: before.score,
       alternativeSquashes: ["Swish", "COMPLEMENT"],
       cpuCount: 2,
+      maxImprovements: Infinity,
       onProgress: (done, all) => progress.push([done, all]),
     });
 

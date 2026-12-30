@@ -133,11 +133,14 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `makeModifiedCreatureWithPrevious` and `shuffle`. A scan takes no
   `createWorker`, `writeText`, `writeTextSync` or `remove`.
 
-  Seven things differ:
+  Eight things differ:
 
   - A frozen neuron keeps its squash, and so does an `IF` neuron when leaving
-    `IF` would change a frozen synapse.
-  - `makeModifiedCreature` refuses a squash that the neuron already has.
+    `IF` would change a frozen synapse. `getNeuronsToTest` leaves both out.
+  - `makeModifiedCreature` refuses a squash that the neuron already has, under
+    any of its names. `getNeuronsToTest` leaves such a neuron out.
+  - An improvement has to beat the creature as it is, by the same scorer, and
+    not only `bestScore`, which can come from another one.
   - A folder without training data and a squash that does not exist stop the
     work before it starts.
   - A scan tries one neuron per thread, and its alternatives right after it on
