@@ -116,6 +116,7 @@ fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error
         "tuning.take" => tuning::take(&request)?,
         "tuning.end" => tuning::end(&request)?,
         "breeding.survivors" => breeding::survivors(&request)?,
+        "breeding.child" => breeding::child(&request)?,
         "breeding.start" => breeding::start(&request)?,
         "breeding.next" => breeding::next(&request)?,
         "breeding.end" => breeding::end(&request)?,
@@ -250,12 +251,13 @@ fn parse(line: &str) -> Result<JsonValue, Error> {
 }
 
 /// Shows `see` what can have a creature in `message`: the message itself, then
-/// each of its candidates, then each improvement of its outcome.
+/// each of its parents, each of its candidates and each improvement of its outcome.
 fn each_owner(message: &mut JsonValue, mut see: impl FnMut(&mut JsonObject)) {
     let JsonValue::Object(message) = message else {
         return;
     };
     see(message);
+    each_in(message.get_mut("parents"), &mut see);
     each_in(message.get_mut("candidates"), &mut see);
     if let Some(JsonValue::Object(outcome)) = message.get_mut("outcome") {
         for name in [

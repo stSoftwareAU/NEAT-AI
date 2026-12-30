@@ -117,3 +117,80 @@ fn what_makes_no_sense_is_refused() {
     refused("one", selection);
     next("never started", "").expect_err("a refusal");
 }
+
+fn parent(bias: f64, memetic: &str) -> String {
+    format!(
+        r#"{{"input": 1, "output": 1, "forwardOnly": true{memetic}, "neurons": [
+            {{"type": "hidden", "uuid": "h", "bias": {bias}, "squash": "TANH"}},
+            {{"type": "output", "uuid": "output-0", "bias": {bias}, "squash": "TANH"}}],
+            "synapses": [{{"fromUUID": "input-0", "toUUID": "h", "weight": 1}},
+            {{"fromUUID": "h", "toUUID": "output-0", "weight": 1}}]}}"#
+    )
+    .replace('\n', "")
+}
+
+/// The first line of the answer and the child, for the parents given.
+fn child(fields: &str, parents: &[String]) -> Result<(serde_json::Value, String), Error> {
+    let options = r#"{"geneticCompatibilityThreshold": 0, "interSpeciesCrossoverThreshold": 0, "forwardOnly": true}"#;
+    let owners = vec!["{}"; parents.len()].join(",");
+    let request = format!(
+        r#"{{"call": "breeding.child", "creature": null, "options": {options}, "parents": [{owners}]{fields}}}"#
+    );
+    let answer = answer(&[&[request], parents].concat().join("\n"))?;
+    let (first, child) = answer.split_once('\n').unwrap_or((&answer, ""));
+    let first = serde_json::from_str(first).expect("JSON");
+    Ok((first, child.to_string()))
+}
+
+#[test]
+fn a_seed_always_makes_the_same_child() {
+    let parents = [parent(1.0, ""), parent(2.0, "")];
+    let of = |seed: u32| child(&format!(r#", "seed": {seed}"#), &parents).expect("an answer");
+    let children: Vec<_> = (1..20).map(|seed| of(seed).1).collect();
+    let mixed = children.iter().filter(|child| !child.is_empty());
+    let mixed: Vec<_> = mixed.collect();
+    assert!(mixed.iter().all(|child| child.contains(r#""bias":1"#)));
+    assert!(mixed.iter().all(|child| child.contains(r#""bias":2"#)));
+    assert!(!mixed.is_empty() && mixed.len() < children.len());
+    let again: Vec<_> = (1..20).map(|seed| of(seed).1).collect();
+    assert_eq!(children, again);
+}
+
+#[test]
+fn a_child_remembers_its_mother_or_else_its_father() {
+    let record = r#", "memetic": {"generation": 3, "score": 7, "biases": {"h": 9}, "weights": []}"#;
+    let (plain, remembering) = (|bias| parent(bias, ""), |bias| parent(bias, record));
+    let born = |fields: &str, parents: &[String]| {
+        let children = (1..20).map(|seed| {
+            let fields = format!(r#", "seed": {seed}{fields}"#);
+            child(&fields, parents).expect("an answer").1
+        });
+        let child = children.into_iter().find(|child| !child.is_empty());
+        let child: serde_json::Value =
+            serde_json::from_str(&child.expect("a child")).expect("JSON");
+        child["memetic"]["score"].clone()
+    };
+    assert_eq!(born("", &[plain(1.0), plain(2.0)]), serde_json::Value::Null);
+    assert_eq!(born("", &[plain(1.0), remembering(2.0)]), 7);
+    assert_eq!(born("", &[remembering(1.0), plain(2.0)]), 7);
+    assert_eq!(
+        born(r#", "motherScore": 0.5"#, &[plain(1.0), plain(2.0)]),
+        0.5
+    );
+    assert_eq!(
+        born(r#", "motherScore": 0.5"#, &[plain(1.0), remembering(2.0)]),
+        7
+    );
+}
+
+#[test]
+fn parents_that_cannot_be_crossed_are_refused() {
+    let wide = parent(1.0, "").replace(r#""input": 1"#, r#""input": 2"#);
+    let refused = child("", &[parent(1.0, ""), wide]).expect_err("an answer");
+    let refused = refused.to_string();
+    assert!(refused.contains("the parents have no child: "), "{refused}");
+    let refused = child("", &[parent(1.0, "")])
+        .expect_err("an answer")
+        .to_string();
+    assert!(refused.contains("a child has two parents"), "{refused}");
+}
