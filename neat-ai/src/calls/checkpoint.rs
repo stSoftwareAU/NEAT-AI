@@ -3,6 +3,8 @@
 //! The caller gives each save a name as `save`, and ends it by that name whatever
 //! happened.
 
+use std::collections::BTreeMap;
+
 use neat_core::{Creature, CreatureLoadError, JsonValue, LoadOptions, LoadReport};
 
 use super::kept::Kept;
@@ -29,7 +31,8 @@ pub(super) fn begin(request: &Request) -> Answer {
 }
 
 /// Writes the creatures of `lines`, one for each of the `candidates`, which has its
-/// `place` in the population. Answers with the `lines` for the log.
+/// `place` in the population. One that cannot be read or written is left out.
+/// Answers with how many were `leftOut`, and with the `lines` for the log.
 pub(super) fn add(request: &Request, lines: Vec<&str>) -> Answer {
     let candidates = request.list("candidates", |candidate| {
         let name = candidate.optional("name").and_then(JsonValue::as_str);
@@ -42,28 +45,44 @@ pub(super) fn add(request: &Request, lines: Vec<&str>) -> Answer {
             candidates.len()
         )));
     }
+    let names: BTreeMap<_, _> = candidates.iter().cloned().collect();
     let candidates = candidates.into_iter().zip(lines).collect();
-    let read = side_by_side(candidates, |((place, name), text)| {
-        let (creature, report) = savable(text).map_err(|cause| {
-            Error::invalid(format!("creature {place} cannot be saved: {cause}"))
-        })?;
-        Ok(((place, creature), (name, report.pruned_memetic)))
-    })?;
-    let (creatures, reports): (Vec<_>, Vec<_>) = read.into_iter().unzip();
-    SAVES.with(request, "save", |save| begun(save)?.add(creatures))?;
+    let read = side_by_side(candidates, |((place, _), text)| Ok((place, savable(text))))?;
 
     let mut log = Log::default();
-    for (name, pruned) in reports {
-        if pruned > 0 {
-            let name = name.as_deref().unwrap_or("<unidentified>");
-            log.warn(format!(
-                "[CheckpointWriter] Pruned {pruned} dangling memetic reference(s) from creature \
-                 {name} before writing — the live creature's memetic no longer matched its \
-                 synapses (likely a still-running abandoned generation) — Issue #4062"
-            ));
+    let mut creatures = Vec::new();
+    let mut left_out = Vec::new();
+    let named = |place: &usize| names[place].as_deref().unwrap_or("<unidentified>");
+    for (place, read) in read {
+        match read {
+            Ok((creature, report)) => {
+                let pruned = report.pruned_memetic;
+                if pruned > 0 {
+                    log.warn(format!(
+                        "[CheckpointWriter] Pruned {pruned} dangling memetic reference(s) from \
+                         creature {} before writing — the live creature's memetic no longer \
+                         matched its synapses (likely a still-running abandoned generation) — \
+                         Issue #4062",
+                        named(&place)
+                    ));
+                }
+                creatures.push((place, creature));
+            }
+            Err(cause) => left_out.push((place, Error::invalid(cause.to_string()))),
         }
     }
-    Ok(vec![("lines", super::lines(log))])
+    left_out.extend(SAVES.with(request, "save", |save| begun(save)?.add(creatures))?);
+    for (place, cause) in &left_out {
+        log.warn(format!(
+            "[CheckpointWriter] Skipping creature {} at place {place}, which cannot be saved: \
+             {cause}",
+            named(place)
+        ));
+    }
+    Ok(vec![
+        ("leftOut", JsonValue::Number(left_out.len() as f64)),
+        ("lines", super::lines(log)),
+    ])
 }
 
 /// Puts what the `save` wrote in the place of the last population. `leftOut` creatures

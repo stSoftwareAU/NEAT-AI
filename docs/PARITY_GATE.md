@@ -241,8 +241,8 @@ evaluation or damage an entry.
   `test/fixtures/training/cases.json` are trained again by the engine in
   `libneat_ai`: the error to within 1e-6, and each bias and weight to within
   1e-5. Step 3 trains the same cases through the Rust alone
-  (`neat-ai/tests/training_run.rs`), the one with a drawn seed included, and
-  runs the deadline and refusal cases.
+  (`neat-ai/tests/training_run.rs`), apart from the one whose seed was drawn, as
+  that seed was not recorded, and runs the deadline and refusal cases.
 
 **Expected artefact:** `ok | N passed | 0 failed` in the Deno test summary.
 

@@ -142,30 +142,37 @@ impl Save {
     /// They are written side by side, so give a few at a time: that many are in
     /// memory at once as text.
     ///
+    /// A creature that could not be read again, because a weight is not a number for
+    /// example, is left out. The answer has the place of each, and why.
+    ///
     /// # Errors
     /// The disk refuses, or a newer save has the folder. The save is of no use then.
-    pub fn add(&mut self, creatures: Vec<(usize, Creature)>) -> Result<(), Error> {
+    pub fn add(&mut self, creatures: Vec<(usize, Creature)>) -> Result<Vec<(usize, Error)>, Error> {
         let turn = self.take_turn()?;
         let count = creatures.len();
-        side_by_side(creatures, |(place, mut creature)| {
+        let left_out = side_by_side(creatures, |(place, mut creature)| {
             self.warmup.mark(&mut creature);
-            let text = creature.to_json().map_err(|cause| {
-                Error::invalid(format!("creature {place} cannot be saved: {cause}"))
-            })?;
+            let text = match text(&creature) {
+                Ok(text) => text,
+                Err(cause) => return Ok(Some((place, cause))),
+            };
             let path = self.places.unfinished.join(format!("{place}.json"));
             let mut file = File::create(&path).map_err(|cause| self.places.failed(cause))?;
             let wrote = file.write_all(text.as_bytes());
             wrote
                 .and_then(|()| file.sync_all())
-                .map_err(|cause| self.places.failed(cause))
+                .map_err(|cause| self.places.failed(cause))?;
+            Ok(None)
         })?;
         drop(turn);
-        self.written += count;
-        Ok(())
+        let left_out: Vec<_> = left_out.into_iter().flatten().collect();
+        self.written += count - left_out.len();
+        Ok(left_out)
     }
 
     /// Puts what was written in the place of the last population, of which nothing
-    /// stays. `left_out` creatures of the population could not be saved.
+    /// stays. `left_out` creatures of the population could not be saved, those
+    /// that [`Save::add`] named included.
     ///
     /// # Errors
     /// The disk refuses, a newer save has the folder, or every creature was left
@@ -224,6 +231,18 @@ impl Drop for Save {
             let _ = self.places.clear(&self.places.unfinished);
         }
     }
+}
+
+/// What the file of `creature` holds, if it can be read again.
+fn text(creature: &Creature) -> Result<String, Error> {
+    let structure = creature.structure();
+    let biases = structure.neurons.iter().map(|neuron| neuron.bias);
+    let weights = structure.synapses.iter().map(|synapse| synapse.weight);
+    if !biases.chain(weights).all(f64::is_finite) {
+        return Err(Error::invalid("a bias or a weight is not a number"));
+    }
+    let text = creature.to_json();
+    text.map_err(|cause| Error::invalid(cause.to_string()))
 }
 
 /// A saved population, as [`load`] reads it.
@@ -347,9 +366,14 @@ impl Places {
         }
     }
 
-    /// Removes the folder at `path` and all in it, if it is there.
+    /// Removes the folder at `path` and all in it, if it is there. A file that has
+    /// its name goes too.
     fn clear(&self, path: &Path) -> Result<(), Error> {
-        match fs::remove_dir_all(path) {
+        let removed = match fs::remove_dir_all(path) {
+            Err(cause) if cause.kind() == ErrorKind::NotADirectory => fs::remove_file(path),
+            removed => removed,
+        };
+        match removed {
             Err(cause) if cause.kind() != ErrorKind::NotFound => {
                 Err(Error::file(path, "removing an unfinished save", cause))
             }
@@ -378,7 +402,17 @@ fn sync(folder: &Path) -> io::Result<()> {
     if cfg!(windows) {
         return Ok(());
     }
-    File::open(folder)?.sync_all()
+    waited(File::open(folder)?.sync_all())
+}
+
+/// The same, but for the answer of a filesystem that has no such wait for folders.
+/// Some of those on a network do not. The files in the folder are on disk by then.
+fn waited(answer: io::Result<()>) -> io::Result<()> {
+    use ErrorKind::{InvalidInput, Unsupported};
+    match answer {
+        Err(cause) if matches!(cause.kind(), InvalidInput | Unsupported) => Ok(()),
+        answer => answer,
+    }
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -403,4 +437,18 @@ pub(crate) fn side_by_side<T: Send, A: Send>(
     let done = done.into_iter();
     done.map(|answer| answer.unwrap_or_else(|panic| resume_unwind(panic)))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_that_cannot_be_waited_for_is_as_good_as_saved() {
+        for kind in [ErrorKind::InvalidInput, ErrorKind::Unsupported] {
+            waited(Err(kind.into())).expect("the save goes on");
+        }
+        waited(Err(ErrorKind::StorageFull.into())).expect_err("the disk is full");
+        waited(Ok(())).expect("it is on disk");
+    }
 }

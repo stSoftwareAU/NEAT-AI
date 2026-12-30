@@ -62,7 +62,7 @@ fn a_population_is_saved_in_as_many_calls_as_it_takes() {
         let request =
             format!(r#"{{"call":"checkpoint.add","save":"all","creature":null{fields}}}"#);
         let wrote = answer(&format!("{request}\n{creature}"));
-        assert_eq!(wrote.expect("written"), r#"{"lines":[]}"#);
+        assert_eq!(wrote.expect("written"), r#"{"leftOut":0,"lines":[]}"#);
     }
     ask("commit", "all", r#","leftOut":1"#).expect("saved");
     assert!(ask("commit", "all", r#","leftOut":1"#).is_err());
@@ -156,15 +156,51 @@ fn a_candidate_without_a_creature_is_an_error() {
 }
 
 #[test]
-fn a_creature_that_cannot_be_read_is_an_error_that_names_its_place() {
+fn a_creature_that_cannot_be_read_is_named_and_left_out() {
     let around = TempDir::new().expect("a folder");
-    begin("broken", &around.path().join("store"));
-    let broken = r#"{"input":1,"output":1,"neurons":[],"synapses":[{"fromUUID":"input-0"}]}"#;
-    let refused = add("broken", &[broken.to_string()]).expect_err("no creature");
-    let refused = refused.to_string();
-    assert!(
-        refused.starts_with("creature 1 cannot be saved: "),
-        "{refused}"
-    );
+    let folder = around.path().join("store");
+    begin("broken", &folder);
+    let whole = || creature(VERSION, "input-0");
+    let neuron = r#"{"type":"hidden","uuid":"twice","bias":0.5,"squash":"IDENTITY"},"#;
+    let broken = [
+        // This is how a number that is not one is written in JSON.
+        whole().replace(r#""weight":1"#, r#""weight":null"#),
+        whole().replace(r#""bias":0.5"#, r#""bias":null"#),
+        whole().replace("[{\"type\"", &format!("[{neuron}{neuron}{{\"type\"")),
+        whole().replace(r#","squash":"IDENTITY""#, ""),
+    ];
+    let mut creatures = vec![whole()];
+    creatures.extend(broken);
+    creatures.push(whole());
+    let wrote = add("broken", &creatures).expect("the others are written");
+    assert!(wrote.starts_with(r#"{"leftOut":4,"#), "{wrote}");
+    for place in 2..=5 {
+        let warning = format!(
+            "[CheckpointWriter] Skipping creature n{place} at place {place}, which cannot be \
+             saved: "
+        );
+        assert!(wrote.contains(&warning), "{wrote}");
+    }
+    ask("commit", "broken", r#","leftOut":0"#).expect("saved");
     ask("end", "broken", "").expect("it ends");
+    let population = load(&folder).expect("a saved population");
+    let places = population.creatures.iter().map(|&(place, _)| place);
+    assert_eq!(places.collect::<Vec<_>>(), [1, 6]);
+}
+
+#[test]
+fn the_last_population_stays_when_no_creature_can_be_read() {
+    let around = TempDir::new().expect("a folder");
+    let folder = around.path().join("store");
+    for (save, text) in [("good", creature(VERSION, "input-0")), ("bad", "{}".into())] {
+        begin(save, &folder);
+        add(save, &[text]).expect("an answer");
+        let saved = ask("commit", save, r#","leftOut":2"#);
+        ask("end", save, "").expect("it ends");
+        if save == "bad" {
+            let refused = saved.expect_err("nothing to save").to_string();
+            assert!(refused.contains("none of the 2 creatures"), "{refused}");
+        }
+    }
+    assert_eq!(load(&folder).expect("the last one").creatures.len(), 1);
 }
