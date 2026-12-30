@@ -6,8 +6,6 @@ import { ValidationError } from "@errors/ValidationError.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import type { TrainOptions } from "@config/TrainOptions.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 import { train } from "../TrainTestOnlyUtil.ts";
 import {
@@ -113,13 +111,9 @@ async function evolveSet(
           ", new2: " + n2 + ", new2b: " + n2b + ", cleared cache: " + c1,
       );
     }
-    const sparseConfig = new SparseConfig(
-      lastCreature.exportJSON(),
-      createBackPropagationConfig({}),
-    );
 
-    const r0 = lastCreature.activateAndTrace(input, false, sparseConfig)[0];
-    const r1 = lastCreature.activateAndTrace(input, false, sparseConfig)[0];
+    const r0 = lastCreature.activateAndTrace(input, false)[0];
+    const r1 = lastCreature.activateAndTrace(input, false)[0];
     assertAlmostEquals(
       r0,
       r1,
@@ -184,14 +178,10 @@ function trainSet(
       results.error < error,
       `Error is: ${results.error}, required: ${error}`,
     );
-    const sparseConfig = new SparseConfig(
-      creature.exportJSON(),
-      createBackPropagationConfig({}),
-    );
 
     set.forEach((dr) => {
       const input = new Float32Array(dr.input);
-      const r1 = creature.activateAndTrace(input, false, sparseConfig)[0];
+      const r1 = creature.activateAndTrace(input, false)[0];
       const r2 = creature.activate(input)[0];
 
       assertAlmostEquals(

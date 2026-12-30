@@ -540,6 +540,14 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- **Issue #4488 (breaking):** the TypeScript that chose neurons for sparse
+  training, followed their paths to the outputs, shared an error between
+  synapses and clamped it is deleted (`src/propagate/sparse/`,
+  `ElasticDistribution.ts`, `ErrorHelper.ts`). Training has run in Rust since
+  #4240, so only tests still called it. `Creature.activateAndTrace` loses its
+  third argument, `sparseConfig`, and always traces every neuron, as discovery
+  already asked it to: delete the argument from your call.
+
 - **Issue #4494 (breaking):** the options of evolution are read and checked in
   Rust, in the `neat-ai` crate, and the TypeScript parsers, defaults and checks
   are deleted. `createNeatConfig` needs `libneat_ai` and says how to get it when

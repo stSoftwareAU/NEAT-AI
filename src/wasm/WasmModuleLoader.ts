@@ -335,17 +335,6 @@ export type TracedConstantsIndexedFn = (
 ) => Float64Array;
 let tracedConstantsIndexedFn: TracedConstantsIndexedFn | null = null;
 
-// Issue #1519 - Standalone elastic error distribution (Discovery recording)
-let distributeElasticErrorFn:
-  | ((
-    error: number,
-    activations: Float32Array,
-    safeZoneFactors: Float32Array,
-    weights: Float32Array,
-    plankConstant: number,
-  ) => Float32Array)
-  | null = null;
-
 // Issue #1960 - Batch topology validation function pointer
 let validateTopologyBatchFn:
   | ((
@@ -482,8 +471,6 @@ function assignFunctionPointers(module: WasmModule): void {
   // Issue #1960 - Batch topology validation
   validateTopologyBatchFn = module.validate_topology_batch;
   // Issue #1521 - Score scan functions
-  // Issue #1519 - Standalone elastic error distribution
-  distributeElasticErrorFn = module.distribute_elastic_error;
   computeScoreComponentsFn = module.compute_score_components;
   scanMaxWeightFn = module.scan_max_weight;
   scanMaxBiasFn = module.scan_max_bias;
@@ -777,11 +764,6 @@ export function getCostShouldStopEarlyFn(): typeof costShouldStopEarlyFn {
 
 export function getIsBetterChampionFn(): typeof isBetterChampionFn {
   return isBetterChampionFn;
-}
-
-// Issue #1519 - Elastic error distribution getter
-export function getDistributeElasticErrorFn(): typeof distributeElasticErrorFn {
-  return distributeElasticErrorFn;
 }
 
 // Issue #1521 - Score scan function pointer getters

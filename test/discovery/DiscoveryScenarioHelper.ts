@@ -26,8 +26,6 @@ import {
 } from "@discovery/DiscoveryCandidates.ts";
 import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
 import type { DiscoverRecord } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
 /** A single input/output sample for deterministic testing. */
 export interface TestSample {
@@ -90,20 +88,6 @@ export interface DiscoveryScenarioResult {
 }
 
 /**
- * Create a SparseConfig that traces all neurons (100% sparse ratio).
- *
- * This configuration is used for discovery recording where every neuron
- * needs to be traced to capture complete error/activation data.
- */
-export function traceAllConfig(creature: Creature): SparseConfig {
-  const config = createBackPropagationConfig({
-    sparseRatio: 1,
-    disableRandomSamples: true,
-  });
-  return new SparseConfig(creature.exportJSON(), config);
-}
-
-/**
  * Run the full cripple-and-discover scenario.
  *
  * This is the main entry point for discovery scenario tests. It:
@@ -137,7 +121,6 @@ export function runDiscoveryScenario(
   CreatureUtil.makeUUID(crippledCreature);
 
   // Step 4: Trace and record the crippled creature
-  const sparseConfig = traceAllConfig(crippledCreature);
   const crippledOutputs: Float32Array[] = [];
   const recordMaps: Map<number, DiscoverRecord>[] = [];
 
@@ -145,7 +128,7 @@ export function runDiscoveryScenario(
     const input = new Float32Array(sample.input);
     const expected = new Float32Array(sample.expected);
 
-    crippledCreature.activateAndTrace(input, false, sparseConfig);
+    crippledCreature.activateAndTrace(input, false);
     crippledOutputs.push(crippledCreature.activate(input));
 
     const discoverMap = crippledCreature.record(expected);
