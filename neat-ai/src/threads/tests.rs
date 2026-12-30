@@ -238,7 +238,8 @@ fn a_result_that_comes_after_a_cancel_is_dropped() {
     let threads = threads(2, 1, 8);
     let late = hold(&threads, Length::Short, None, 1).runs();
     assert_eq!(threads.cancel(late.ticket), Cancelled::Running);
-    assert_eq!(threads.cancel(late.ticket), Cancelled::Unknown);
+    // For as long as it runs.
+    assert_eq!(threads.cancel(late.ticket), Cancelled::Running);
     assert_eq!(threads.next(LONG_ENOUGH), None);
 
     let next = hold(&threads, Length::Short, None, 2).runs();
@@ -246,6 +247,7 @@ fn a_result_that_comes_after_a_cancel_is_dropped() {
     while threads.shared.state().running.contains_key(&late.ticket) {
         thread::yield_now();
     }
+    assert_eq!(threads.cancel(late.ticket), Cancelled::Unknown);
     next.let_go.send(()).unwrap();
     assert_eq!(threads.next(LONG_ENOUGH), done(next.ticket, 2));
     assert_eq!(threads.next(LONG_ENOUGH), None);

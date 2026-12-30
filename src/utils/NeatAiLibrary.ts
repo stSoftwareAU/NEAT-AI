@@ -66,8 +66,16 @@ export const INSTALL_NEAT_AI =
 type NeatAiLibrary = Deno.DynamicLibrary<typeof NEAT_AI_SYMBOLS>;
 
 /** What `neat_ai_call` answers when it fails. */
-interface Failure {
-  kind: "invalid" | "file" | "option" | "analysis" | "training" | "panic";
+export interface Failure {
+  kind:
+    | "invalid"
+    | "file"
+    | "option"
+    | "analysis"
+    | "training"
+    | "threads"
+    | "panic"
+    | "overdue";
   message: string;
   /** With `option`: why it was refused. */
   why?: ConfigurationErrorReason | "OTHER";
@@ -76,6 +84,15 @@ interface Failure {
 }
 
 type FileError = (message: string, path: string) => Error;
+
+/**
+ * Makes a call on another thread: sends its `lines`, the request and any creatures
+ * after it, and gives back those of the answer.
+ */
+export type Sender = (
+  call: string,
+  lines: unknown[],
+) => Promise<Generator<unknown>>;
 
 let library: NeatAiLibrary | undefined;
 
@@ -221,8 +238,9 @@ function apart<Answer>(
 export async function callNeatAiAsync<Answer>(
   call: string,
   fields: Record<string, unknown>,
+  sendBy: Sender = sendAsync,
 ): Promise<Answer> {
-  const lines = await sendAsync(call, [{ call, ...fields }]);
+  const lines = await sendBy(call, [{ call, ...fields }]);
   return lines.next().value as Answer;
 }
 
@@ -234,10 +252,11 @@ export async function callNeatAiOnEachAsync<Answer>(
   call: string,
   creatures: CreatureExport[],
   fields: Record<string, unknown>,
+  sendBy: Sender = sendAsync,
 ): Promise<Answer> {
   // The call has no creature of its own, so none of the lines is for it.
   const request = { call, creature: null, ...fields };
-  const lines = await sendAsync(call, [request, ...creatures]);
+  const lines = await sendBy(call, [request, ...creatures]);
   return lines.next().value as Answer;
 }
 
@@ -246,8 +265,9 @@ export async function callNeatAiAboutAsync<Answer>(
   call: string,
   base: CreatureExport,
   fields: Record<string, unknown>,
-): Promise<{ answer: Answer; creatures: Iterator<CreatureExport> }> {
-  return apart(await sendAsync(call, [{ call, ...fields }, base]));
+  sendBy: Sender = sendAsync,
+): Promise<{ answer: Answer; creatures: Generator<CreatureExport> }> {
+  return apart(await sendBy(call, [{ call, ...fields }, base]));
 }
 
 /**
@@ -256,7 +276,7 @@ export async function callNeatAiAboutAsync<Answer>(
  * A worker whose end has begun is refused, because its memory would go while
  * the library still reads and writes it.
  */
-async function sendAsync(
+export async function sendAsync(
   call: string,
   lines: unknown[],
 ): Promise<Generator<unknown>> {
@@ -286,7 +306,7 @@ async function sendAsync(
 }
 
 /** Sends `lines`, each as JSON, and reads the answer a line at a time. */
-function send(
+export function send(
   call: string,
   lines: unknown[],
   fileError?: FileError,
@@ -316,8 +336,7 @@ function readAnswer(
   status: number,
   buffer: Uint8Array<ArrayBuffer>,
   native: NeatAiLibrary["symbols"],
-  fileError: FileError = (message) =>
-    new DiscoveryError(message, "CACHE_UNUSABLE"),
+  fileError?: FileError,
 ): Generator<unknown> {
   let answer: Generator<unknown>;
   try {
@@ -326,19 +345,27 @@ function readAnswer(
     native.neat_ai_buffer_free(buffer);
   }
   if (status === OK) return answer;
+  throw failed(call, answer.next().value as Failure, fileError);
+}
 
-  const { kind, message, why, path } = answer.next().value as Failure;
+/** The error that says how `call` failed. */
+export function failed(
+  call: string,
+  { kind, message, why, path }: Failure,
+  fileError: FileError = (message) =>
+    new DiscoveryError(message, "CACHE_UNUSABLE"),
+): Error {
   switch (kind) {
     case "invalid":
-      throw new TopologyError(message, "INVALID_STATE");
+      return new TopologyError(message, "INVALID_STATE");
     case "file":
-      throw fileError(message, path ?? "");
+      return fileError(message, path ?? "");
     case "option":
-      throw why === undefined || why === "OTHER"
+      return why === undefined || why === "OTHER"
         ? new ValidationError(message, "OTHER")
         : new ConfigurationError(message, why);
     default:
-      throw new DiscoveryError(`${call} failed: ${message}`, "FFI_CRASH");
+      return new DiscoveryError(`${call} failed: ${message}`, "FFI_CRASH");
   }
 }
 

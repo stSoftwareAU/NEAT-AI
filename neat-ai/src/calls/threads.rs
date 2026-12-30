@@ -129,7 +129,8 @@ fn next(request: &Request) -> Result<String, Error> {
 }
 
 /// Gives up a `job`, and says where it `was`: `waiting`, `running`, `done` or
-/// `unknown`. One that runs is asked to stop, and nobody hears of it any more.
+/// `unknown`. One that runs is asked to stop, and nobody hears of it any more. Asked
+/// again, this says `running` until it has stopped.
 fn cancel(request: &Request) -> Answer {
     let was = match pool(request)?.cancel(Ticket(request.count("job")? as u64)) {
         Cancelled::Waiting => "waiting",

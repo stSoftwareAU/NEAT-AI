@@ -95,7 +95,8 @@ pub struct Done<T> {
 pub enum Cancelled {
     /// The job never started, and now it never will.
     Waiting,
-    /// The job was running. It was asked to stop, and its result will be dropped.
+    /// The job is running. It was asked to stop, and its result will be dropped. A
+    /// job that was given up before gives this for as long as it still runs.
     Running,
     /// The job had ended. Its result is dropped.
     Done,
@@ -311,11 +312,11 @@ impl<T: Send + 'static> Threads<T> {
             return Cancelled::Done;
         }
         match state.running.get_mut(&ticket) {
-            Some(running) if !running.forgotten => {
+            Some(running) => {
                 running.forget();
                 Cancelled::Running
             }
-            _ => Cancelled::Unknown,
+            None => Cancelled::Unknown,
         }
     }
 
