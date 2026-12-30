@@ -71,7 +71,11 @@ interface Failure {
   message: string;
   /** With `option`: why it was refused. */
   why?: ConfigurationErrorReason | "OTHER";
+  /** The file or folder a `file` failure is about. */
+  path?: string;
 }
+
+type FileError = (message: string, path: string) => Error;
 
 let library: NeatAiLibrary | undefined;
 
@@ -161,15 +165,19 @@ export function closeNeatAiLibrary(): void {
 /**
  * Makes one of the calls in `neat-ai/src/calls.rs` and returns its answer.
  *
+ * @param fileError - The error for a file Rust could not use; by default the
+ *   file is taken to be a cache.
  * @throws TopologyError when the request makes no sense, ConfigurationError or
  *   ValidationError when an option of evolution is refused, and DiscoveryError
- *   when a file cannot be used, the library fails or there is none.
+ *   when a file cannot be used (unless `fileError` says otherwise), the library
+ *   fails or there is none.
  */
 export function callNeatAi<Answer>(
   call: string,
   fields: Record<string, unknown>,
+  fileError?: FileError,
 ): Answer {
-  return send(call, [{ call, ...fields }]).next().value as Answer;
+  return send(call, [{ call, ...fields }], fileError).next().value as Answer;
 }
 
 /**
@@ -262,7 +270,11 @@ async function sendAsync(
 }
 
 /** Sends `lines`, each as JSON, and reads the answer a line at a time. */
-function send(call: string, lines: unknown[]): Generator<unknown> {
+function send(
+  call: string,
+  lines: unknown[],
+  fileError?: FileError,
+): Generator<unknown> {
   const native = neatAi();
   const request = encode(lines);
   const buffer = new Uint8Array(BUFFER_BYTES);
@@ -271,7 +283,7 @@ function send(call: string, lines: unknown[]): Generator<unknown> {
     BigInt(request.byteLength),
     buffer,
   );
-  return readAnswer(call, status, buffer, native);
+  return readAnswer(call, status, buffer, native, fileError);
 }
 
 function encode(lines: unknown[]) {
@@ -288,6 +300,8 @@ function readAnswer(
   status: number,
   buffer: Uint8Array<ArrayBuffer>,
   native: NeatAiLibrary["symbols"],
+  fileError: FileError = (message) =>
+    new DiscoveryError(message, "CACHE_UNUSABLE"),
 ): Generator<unknown> {
   let answer: Generator<unknown>;
   try {
@@ -297,12 +311,12 @@ function readAnswer(
   }
   if (status === OK) return answer;
 
-  const { kind, message, why } = answer.next().value as Failure;
+  const { kind, message, why, path } = answer.next().value as Failure;
   switch (kind) {
     case "invalid":
       throw new TopologyError(message, "INVALID_STATE");
     case "file":
-      throw new DiscoveryError(message, "CACHE_UNUSABLE");
+      throw fileError(message, path ?? "");
     case "option":
       throw why === undefined || why === "OTHER"
         ? new ValidationError(message, "OTHER")

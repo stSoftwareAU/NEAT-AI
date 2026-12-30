@@ -23,15 +23,17 @@ diagnostic flow. See the index in
 
 ## 🔧 Installing libneat_ai
 
-**Symptom:** `isRustDiscoveryEnabled()` returns `false`, or a run stops with
-"NEAT-AI needs its Rust library, libneat_ai.so, and it is in none of: …".
+**Symptom:** `isRustDiscoveryEnabled()` returns `false`, or a discovery,
+training or other run stops with "NEAT-AI needs its Rust library, libneat_ai.so,
+and it is in none of: …".
 
 The options of evolution and discovery's caches are read in NEAT-AI's own Rust
 library ([RUST_LIBRARY.md](../RUST_LIBRARY.md)). Every machine that evolves,
-scores a folder or runs discovery needs it. NEAT-AI-Discovery is built into it,
-at the commit that `neat-ai/Cargo.toml` names, so discovery needs no other
-library. The package on JSR does not carry it, so install it from a checkout of
-this repository:
+trains, scores a folder or runs discovery needs it. NEAT-AI-Discovery is built
+into it, at the commit that `neat-ai/Cargo.toml` names, so discovery needs no
+other library. Training calls `libneat_ai` too (Issue #4489), as well as
+`libneat_ai_backpropagation`. The package on JSR does not carry it, so install
+it from a checkout of this repository:
 
 ```bash
 cd NEAT-AI

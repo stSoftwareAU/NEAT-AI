@@ -48,19 +48,17 @@ Deno.test("Issue #4268: training teardown removes an edge the weight update left
   const loop: TrainingLoopResult = {
     iteration: 2,
     bestError: 0.125,
-    bestCreatureJSON: creature.exportJSON(),
     bestTraceJSON: creature.traceJSON(),
-    timedOut: false,
   };
 
   finaliseTraining(
     creature,
     loop,
     createBackPropagationConfig({ plankConstant: 1e-7 }),
-    2,
     false,
     undefined,
     "exact-zero-task",
+    () => false,
   );
 
   assertFalse(
@@ -84,19 +82,17 @@ Deno.test("Issue #4268: the training boundary keeps a creature with no exact-zer
   const loop: TrainingLoopResult = {
     iteration: 1,
     bestError: 0.125,
-    bestCreatureJSON: beforeTraining,
     bestTraceJSON: creature.traceJSON(),
-    timedOut: false,
   };
 
   finaliseTraining(
     creature,
     loop,
     createBackPropagationConfig({ plankConstant: 1e-7 }),
-    1,
     false,
     undefined,
     "clean-task",
+    () => false,
   );
 
   assertEquals(

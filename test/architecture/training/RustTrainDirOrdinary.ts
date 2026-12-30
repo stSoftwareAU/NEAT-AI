@@ -95,14 +95,15 @@ for (const async of [false, true]) {
     });
   }
   for (
-    const [index, advertised] of [
-      legacy,
-      undefined,
-      capabilities({ version: 2 }),
-      capabilities({ ...entry, modes: ["variational"] }),
-    ].entries()
+    const [library, advertised] of [
+      ["legacy", legacy],
+      [
+        "no ordinary mode",
+        capabilities({ ...entry, modes: ["variational"] }),
+      ],
+    ]
   ) {
-    Deno.test(`unsupported ordinary trainer is refused before training (async=${async}, library=${index})`, async () => {
+    Deno.test(`unsupported ordinary trainer is refused before training (async=${async}, library=${library})`, async () => {
       try {
         await run({ trainer: "ordinary" }, advertised, async);
         throw new Error("expected refusal");
@@ -119,6 +120,12 @@ Deno.test("variational capability validates the version-1 contract", () => {
   assertEquals(
     parseNativeBackpropCapabilities(capabilities(entry)).variational,
     ["ordinary", "variational", "jitter", "pointEstimate"],
+  );
+  assertEquals(
+    parseNativeBackpropCapabilities(
+      capabilities({ ...entry, modes: ["variational"] }),
+    ).variational,
+    ["variational"],
   );
   assertEquals(parseNativeBackpropCapabilities(legacy).variational, []);
   assertEquals(

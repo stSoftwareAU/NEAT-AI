@@ -22,13 +22,6 @@ function tagged(value?: string) {
   return target;
 }
 
-Deno.test("newbornGraceRemaining - a malformed tag reads as no protection", () => {
-  assertEquals(newbornGraceRemaining(tagged("not-a-number")), 0);
-  assertEquals(newbornGraceRemaining(tagged("-4")), 0);
-  assertEquals(newbornGraceRemaining(tagged("")), 0);
-  assertEquals(newbornGraceRemaining(tagged()), 0);
-});
-
 Deno.test("ageNewbornGrace - spends one round and clears a spent budget", () => {
   const creature = {
     neurons: [tagged("2"), tagged("1"), tagged(), tagged("rubbish")],

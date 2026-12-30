@@ -702,7 +702,8 @@ if native_train_dir_wanted; then
   fi
 fi
 
-# This repository's own crate, which discovery runs on (Issue #4467).
+# This repository's own crate, which discovery and training run on (Issues
+# #4467, #4489).
 if [ "$RUN_TESTS" = true ]; then
   progress "Checking the Rust library..."
   cargo fmt --check

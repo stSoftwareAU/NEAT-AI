@@ -24,7 +24,7 @@ static BREEDINGS: Kept<Option<(Breeding, Numbers)>> = Kept::new();
 /// generation.
 pub(super) fn survivors(request: &Request) -> Answer {
     let survivors = Survivors::of(&scores(request)?)?;
-    let elitists = survivors.elitists(request.count("elitism")?, request.flag("first"));
+    let elitists = survivors.elitists(request.count("elitism")?, request.truthy("first"));
     let to_train = survivors.to_train(request.count("trainPerGen")?);
     let order = survivors.order().iter().map(|&place| number(place));
     Ok(vec![
@@ -69,7 +69,7 @@ pub(super) fn start(request: &Request) -> Answer {
 /// that was the last one. With `corrupt`, the father of the last answer could not be
 /// used, and this is in place of him.
 pub(super) fn next(request: &Request) -> Answer {
-    let corrupt = request.flag("corrupt");
+    let corrupt = request.truthy("corrupt");
     BREEDINGS.with(request, "breeding", |kept| {
         let Some((breeding, numbers)) = kept else {
             return Err(Error::invalid("this breeding has not started"));

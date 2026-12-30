@@ -92,6 +92,15 @@ For deep dives on a single topic, follow the dedicated docs (full index in
   generation does means recording them again in the same change. The longer runs
   it has to match are frozen in
   [`bench/evolution/README.md`](./bench/evolution/README.md).
+- **Training lifecycle fixtures** — recorded `trainDir` runs in JSON
+  [`test/fixtures/training/README.md`](./test/fixtures/training/README.md); gate
+  test
+  [`test/architecture/training/TrainingLifecycleParity.ts`](./test/architecture/training/TrainingLifecycleParity.ts)
+  (Issue #4489).
+  [`neat-ai/tests/training_lifecycle.rs`](./neat-ai/tests/training_lifecycle.rs)
+  reads the same cases. They record what `trainDir` did before its lifecycle
+  logic moved to Rust, so change an answer only when training is meant to behave
+  differently.
 - **Crossover corpus** — the language-neutral JSON cases
   [`test/fixtures/breed/crossover/README.md`](./test/fixtures/breed/crossover/README.md);
   gate test
@@ -742,8 +751,13 @@ actionable error pointing at `./build.sh`.
   `src/architecture/training/RustTrainDirBridge.ts`), which refuses any request
   it cannot honour with a `RustTrainDirError`. The TypeScript backprop
   (`Creature.propagate`, `propagateUpdate`, `applyLearnings`) was removed in
-  Issue #4240. Elastic error distribution for discovery recording happens inside
-  core's error recorder, which `libneat_ai` calls
+  Issue #4240. The orchestration policy around the trainer (dataset checks,
+  option refusals, settings, the deadline, the engine request and response, and
+  how a run is finalised) is in the `neat-ai` crate (`neat-ai/src/training/`,
+  Issue #4489), reached through
+  `src/architecture/training/RustTrainingPolicy.ts`. It needs `libneat_ai`.
+  Elastic error distribution for discovery recording happens inside core's error
+  recorder, which `libneat_ai` calls
   (`neat-ai/src/discovery/recording/recorder.rs`).
 - **Topology export** (DOT / JSON): when available from core (Issue #2417), the
   thin TS wrapper delegates formatting to core; there is no TS re-implementation

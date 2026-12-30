@@ -37,7 +37,7 @@ pub(super) fn run(request: &Request) -> Answer {
     let scorer = scorer(&search.cost_name, &search.data, &rules)?;
 
     let say = |text: String| {
-        if rules.flag("verbose") {
+        if rules.truthy("verbose") {
             control.say(format!("[DiscoveryRunner] {text}"));
         }
     };
@@ -89,15 +89,15 @@ fn cycle(search: &Search, rules: &Request) -> Result<Cycle, Error> {
         },
         success_cache: folder("successCache")?,
         failure_cache: folder("failureCache")?,
-        retry_failures: rules.flag("retryFailures"),
+        retry_failures: rules.truthy("retryFailures"),
         cache_limits: limits(rules)?,
         index_size: rules.count("indexSize")?,
         index: index::of(rules)?,
         archive: rules.path("archive")?.to_path_buf(),
-        summarise: rules.flag("summarise"),
-        colours: rules.flag("colours"),
-        trace_failures: rules.flag("trace"),
-        verbose: rules.flag("verbose"),
+        summarise: rules.truthy("summarise"),
+        colours: rules.truthy("colours"),
+        trace_failures: rules.truthy("trace"),
+        verbose: rules.truthy("verbose"),
         seed: rules.seed(),
     })
 }
@@ -147,6 +147,6 @@ pub(super) fn scorer(name: &str, data: &Path, rules: &Request) -> Result<Scorer,
         files,
         cost,
         output_weights,
-        feedback_loop: rules.flag("feedbackLoop"),
+        feedback_loop: rules.truthy("feedbackLoop"),
     })
 }

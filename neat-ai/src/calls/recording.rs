@@ -46,7 +46,7 @@ pub(super) fn record(request: &Request) -> Answer {
             records: request.count("recordsPerChunk")?,
             bytes: request.count("bytesPerChunk")?,
         },
-        keep_chunks: request.flag("keepChunks"),
+        keep_chunks: request.truthy("keepChunks"),
         deadline: request.deadline()?,
         minimum_coverage,
         clock: &|| Timestamp::now().as_millisecond() as f64,

@@ -1,14 +1,11 @@
 /**
- * The finalisation window check (Issue #4119) and the three ways training
- * finalisation ends: compacted, stopped by the deadline, or returning the
- * input creature (Issue #4394). Deadlines are fixed epoch constants; no clock
- * is read.
+ * The three ways training finalisation ends: compacted, stopped by the
+ * deadline, or returning the input creature (Issue #4394). No clock is read.
  */
 
 import { assert, assertEquals } from "@std/assert";
 import { addTag, type TagsInterface } from "@stsoftware/tags/mod";
 import { Creature } from "@creature";
-import { isFinalisationWindowSpent } from "@architecture/training/RustTrainDirBridge.ts";
 import {
   finaliseDeadlineStopped,
   finaliseTraining,
@@ -18,22 +15,7 @@ import {
   NEWBORN_GRACE_TAG,
   newbornGraceRemaining,
 } from "@architecture/NewbornGrace.ts";
-import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
-import { TRAINING_TASK_WATCHDOG_GRACE_MS } from "@neat/PerTaskTrainingTimeout.ts";
 import { initWasmForTests } from "../../_initWasm.ts";
-
-const DEADLINE = 1_800_000_000_000;
-
-Deno.test("finalisation window: open up to deadline plus grace, spent after", () => {
-  const edge = DEADLINE + TRAINING_TASK_WATCHDOG_GRACE_MS;
-  assertEquals(isFinalisationWindowSpent(DEADLINE, DEADLINE), false);
-  assertEquals(isFinalisationWindowSpent(DEADLINE, edge), false);
-  assertEquals(isFinalisationWindowSpent(DEADLINE, edge + 1), true);
-});
-
-Deno.test("finalisation window: a task with no deadline is never spent", () => {
-  assertEquals(isFinalisationWindowSpent(0, Number.MAX_SAFE_INTEGER), false);
-});
 
 function trainedCreature(): Creature {
   return Creature.fromJSON({
@@ -57,9 +39,7 @@ function loopFor(creature: Creature) {
   return {
     iteration: 1,
     bestError: 0.5,
-    bestCreatureJSON: exportJSONWithRuntimeIds(creature),
     bestTraceJSON: creature.traceJSON(),
-    timedOut: false,
   };
 }
 
@@ -69,10 +49,10 @@ function finalise(creature: Creature, loop = loopFor(creature)) {
     loop,
     // deno-lint-ignore no-explicit-any
     { plankConstant: 1e-7 } as any,
-    1,
     false,
     undefined,
     "full-id",
+    () => false,
   );
 }
 
@@ -125,8 +105,9 @@ function gracedCreature(): Creature {
 
 function graceOf(
   holder: { neurons: readonly (TagsInterface & { uuid?: string })[] },
+  uuid = "hidden-0",
 ): number {
-  const neuron = holder.neurons.find((n) => n.uuid === "hidden-0");
+  const neuron = holder.neurons.find((n) => n.uuid === uuid);
   assert(neuron !== undefined);
   return newbornGraceRemaining(neuron);
 }
@@ -160,4 +141,90 @@ Deno.test("returnInputCreature: no training round completed, so grace does not a
   assertEquals(result.compact, undefined);
   assertEquals(graceOf(creature), 2);
   assertEquals(graceOf(result.trace), 2);
+});
+
+/**
+ * A creature with an untrained (zero weight) `input-0 -> hidden-1` probe. The
+ * grace is on the output, so it does not protect a neuron from compaction.
+ */
+function probedFixture() {
+  const creature = trainedCreature();
+  const output = creature.neurons.find((n) => n.uuid === "output-0");
+  assert(output !== undefined);
+  addTag(output, NEWBORN_GRACE_TAG, "2");
+  creature.connect(0, 2, 0);
+  const loop = loopFor(creature);
+  loop.bestTraceJSON.neurons[0].trace = {
+    count: 1,
+    totalBias: 0,
+    totalAdjustedBias: 0,
+    hintValue: 0,
+    maximumActivation: 1,
+    minimumActivation: 0,
+  };
+  return { creature, loop, syntheticKeys: new Set(["0-2"]) };
+}
+
+function finaliseProbed(
+  { creature, loop, syntheticKeys }: ReturnType<typeof probedFixture>,
+  expired: boolean,
+) {
+  return finaliseTraining(
+    creature,
+    loop,
+    // deno-lint-ignore no-explicit-any
+    { plankConstant: 1e-7 } as any,
+    false,
+    syntheticKeys,
+    "probed-id",
+    () => expired,
+  );
+}
+
+function edges(
+  holder: {
+    synapses: readonly {
+      fromUUID?: string;
+      toUUID?: string;
+      weight?: number;
+    }[];
+  },
+): string[] {
+  return holder.synapses.map((s) => `${s.fromUUID}->${s.toUUID}@${s.weight}`);
+}
+
+const TRAINED_EDGES = [
+  "input-0->hidden-0@0.5",
+  "hidden-0->hidden-1@0.8",
+  "hidden-1->output-0@1",
+];
+
+Deno.test("finaliseTraining: a deadline already passed disconnects the untrained synthetic probe (Issue #4489)", async () => {
+  await initWasmForTests();
+  const fixture = probedFixture();
+  const { creature } = fixture;
+  const biases = () => creature.exportJSON().neurons.map((n) => n.bias);
+  const trainedBiases = biases();
+  assert(edges(creature.exportJSON()).includes("input-0->hidden-1@0"));
+
+  const result = finaliseProbed(fixture, true);
+
+  assertEquals(edges(creature.exportJSON()), TRAINED_EDGES);
+  assertEquals(edges(result.trace), TRAINED_EDGES);
+  assertEquals(biases(), trainedBiases);
+  assertEquals(result.compact, undefined);
+  assertEquals(result.error, 0.5);
+  assertEquals(graceOf(creature, "output-0"), 1);
+  assertEquals(graceOf(result.trace, "output-0"), 1);
+});
+
+Deno.test("finaliseTraining: with time left, the same probed creature gets a compacted copy (Issue #4489)", async () => {
+  await initWasmForTests();
+  const result = finaliseProbed(probedFixture(), false);
+
+  assert(result.compact !== undefined);
+  assertEquals(result.compact.neurons.map((n) => `${n.uuid}:${n.type}`), [
+    "hidden-1:constant",
+    "output-0:output",
+  ]);
 });

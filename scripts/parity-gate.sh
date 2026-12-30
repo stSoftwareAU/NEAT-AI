@@ -34,7 +34,8 @@ Options:
   --help, -h      Show this message and exit
   --skip-sync     Skip the `./build.sh` WASM sync step
   --skip-deno     Skip the Rust library, the Deno parity and policy tests
-  --dry-run       Print the steps that would run without executing them
+  --dry-run       Print the steps that would run, and the files of the parity
+                  tests, without executing them
 
 Steps (default, all enabled):
   [1/4] Core dependency policy (test/scripts/CoreDependencyPolicy.ts)
@@ -42,7 +43,7 @@ Steps (default, all enabled):
   [3/4] Build and test the Rust library (neat-ai/)
   [4/4] TypeScript/Deno parity tests (scoring + MSE + creature JSON +
         mutation + breeding + fine tuning + intelligent design +
-        discovery search, cycle and replay)
+        discovery search, cycle and replay + training)
 
 Exit codes:
   0   All enabled steps passed
@@ -72,6 +73,31 @@ for arg in "$@"; do
       ;;
   esac
 done
+
+# The tests of the last step. --dry-run prints this list and the step runs it.
+PARITY_TESTS=(
+  test/score/WasmJsScoreParity.ts
+  test/costs/MSE.ts
+  test/creature/CreatureRustRoundTrip.ts
+  test/mutate/RustMutationParity.ts
+  test/breed/RustAlignmentParity.ts
+  test/breed/RustCrossoverParity.ts
+  test/breed/ParentPairs.ts
+  test/NEAT/FineTuneCooperative.ts
+  test/NEAT/Genus.ts
+  test/NEAT/SpeciesPlateauDetector.ts
+  test/breed/FitnessSharing.ts
+  test/NEAT/PopulationBudget.ts
+  test/NEAT/HardDeadline.ts
+  test/NEAT/PerTaskTrainingTimeout.ts
+  test/intelligentDesign/ImproveSquashScan.ts
+  test/intelligentDesign/ImproveSquashCombine.ts
+  test/intelligentDesign/TacitKnowledge.ts
+  test/ErrorGuidedStructuralEvolution/RecordDirectoryAnalysisOutcome.ts
+  test/discovery/DiscoveryRunner.ts
+  test/discovery/DiscoveryReplayRunner.ts
+  test/architecture/training/TrainingLifecycleParity.ts
+)
 
 RUN_POLICY=true
 RUN_SYNC=true
@@ -106,7 +132,10 @@ if [ "$DRY_RUN" = true ]; then
   [ "$RUN_POLICY" = true ] && progress "Core dependency policy check"
   [ "$RUN_SYNC" = true ] && progress "WASM package sync from NEAT-AI-core pin"
   [ "$RUN_RUST" = true ] && progress "Rust library build and tests"
-  [ "$RUN_DENO" = true ] && progress "Deno parity tests (WASM/JS scoring + MSE + creature JSON + mutation + breeding + fine tuning + intelligent design + discovery search + discovery cycle + discovery replay)"
+  if [ "$RUN_DENO" = true ]; then
+    progress "Deno parity tests (WASM/JS scoring + MSE + creature JSON + mutation + breeding + fine tuning + intelligent design + discovery search + discovery cycle + discovery replay + training)"
+    printf '  %s\n' "${PARITY_TESTS[@]}"
+  fi
   echo ""
   echo "Total: $TOTAL step(s)"
   exit 0
@@ -133,7 +162,7 @@ if [ "$RUN_RUST" = true ]; then
 fi
 
 if [ "$RUN_DENO" = true ]; then
-  progress "Deno parity tests (WASM score parity + MSE cost + creature JSON + mutation + breeding + fine tuning + intelligent design + discovery search + discovery cycle + discovery replay)..."
+  progress "Deno parity tests (WASM score parity + MSE cost + creature JSON + mutation + breeding + fine tuning + intelligent design + discovery search + discovery cycle + discovery replay + training)..."
   # Discovery asks `df` how much disk space is left.
   NEAT_AI_LIB_PATH="$REPO_ROOT/target/release" deno test --config ./deno.json \
     --allow-read \
@@ -141,26 +170,7 @@ if [ "$RUN_DENO" = true ]; then
     --allow-env \
     --allow-ffi \
     --allow-run=df \
-    test/score/WasmJsScoreParity.ts \
-    test/costs/MSE.ts \
-    test/creature/CreatureRustRoundTrip.ts \
-    test/mutate/RustMutationParity.ts \
-    test/breed/RustAlignmentParity.ts \
-    test/breed/RustCrossoverParity.ts \
-    test/breed/ParentPairs.ts \
-    test/NEAT/FineTuneCooperative.ts \
-    test/NEAT/Genus.ts \
-    test/NEAT/SpeciesPlateauDetector.ts \
-    test/breed/FitnessSharing.ts \
-    test/NEAT/PopulationBudget.ts \
-    test/NEAT/HardDeadline.ts \
-    test/NEAT/PerTaskTrainingTimeout.ts \
-    test/intelligentDesign/ImproveSquashScan.ts \
-    test/intelligentDesign/ImproveSquashCombine.ts \
-    test/intelligentDesign/TacitKnowledge.ts \
-    test/ErrorGuidedStructuralEvolution/RecordDirectoryAnalysisOutcome.ts \
-    test/discovery/DiscoveryRunner.ts \
-    test/discovery/DiscoveryReplayRunner.ts
+    "${PARITY_TESTS[@]}"
 fi
 
 echo ""

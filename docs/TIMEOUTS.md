@@ -497,11 +497,12 @@ Issue #4241. An engine is **deadline-capable** when it advertises
 What happens next depends on the probe:
 
 1. **Legacy engine (no `deadline` capability, for example 0.1.49 or earlier).**
-   The task runs exactly as before, with no `deadlineEpochMs` field. NEAT-AI
-   logs a warning, once per backend, that the native deadline is **not
-   enforced**. The stuck-task watchdog is the only stop: the task's deadline
-   plus `TRAINING_TASK_WATCHDOG_GRACE_MS` (30 s). A wedged native call still
-   ends in cancellation and quarantine (see
+   The task gets no `deadlineEpochMs` field, so the trainer runs to the end. A
+   run that returns after its deadline comes back without a compacted copy, and
+   skips exact-zero finalisation. NEAT-AI logs a warning, once per backend, that
+   the native deadline is **not enforced**. The stuck-task watchdog is the only
+   stop: the task's deadline plus `TRAINING_TASK_WATCHDOG_GRACE_MS` (30 s). A
+   wedged native call still ends in cancellation and quarantine (see
    [Abandoning a task](#-abandoning-a-task-means-cancelling-it-grq-4489)).
 2. **Deadline-capable engine.** The task's effective deadline (the earlier of
    `endTimeTS`, `hardDeadlineTS` and now + `trainingTimeOutMinutes`, whichever
@@ -550,9 +551,20 @@ What happens next depends on the probe:
      with `; returning the input creature` or
      `; returning the trained weights without a compacted copy`.
 
-   A run that finished before its deadline is finalised in full, with no time
-   check, so it can still overrun. If a timed-out run's finalisation ends after
-   the deadline plus `TRAINING_TASK_WATCHDOG_GRACE_MS`, NEAT-AI logs a
+   A run that finishes in time is finalised in full while its deadline has not
+   passed. Rust checks the deadline before each unbounded stage, the last one
+   being validation of the compacted copy. If the deadline has passed before
+   that validation starts, no further stage starts and the trained creature is
+   returned without a compacted copy, even if compaction had just succeeded
+   (Issue #4489). If the deadline passes during validation, the compacted copy
+   is still returned. A stage that has already started is not interrupted, so it
+   can still overrun. A run that returns from the engine after its deadline runs
+   no finalisation stage except dropping synthetic probes, and its info line
+   says
+   `reached its deadline before finalisation; returning the trained weights without a compacted copy`.
+   In both cases `timedOut` stays false: it means that the engine itself stopped
+   the run. If a timed-out run's finalisation ends after the deadline plus
+   `TRAINING_TASK_WATCHDOG_GRACE_MS`, NEAT-AI logs a
    `settled after the watchdog window` warning.
 
    A timeout before any full epoch is therefore an explicit, supported outcome.
@@ -574,7 +586,7 @@ What happens next depends on the probe:
 ```mermaid
 flowchart TD
     S["Training task scheduled<br/>hardDeadlineTS fixed once"] --> P{"Engine advertises<br/>deadline capability v1?"}
-    P -- "no: legacy engine" --> L["Run as before, no deadline field or flag<br/>warn once per backend: not enforced"]
+    P -- "no: legacy engine" --> L["No deadline field or flag, runs to the end<br/>late return: no compacted copy<br/>warn once per backend: not enforced"]
     L --> LW["Stuck-task watchdog is the only stop<br/>(deadline + 30 s grace)"]
     LW --> LC["Wedged call: cancelled, worker quarantined"]
     P -- "yes" --> F["Forward effective task deadline<br/>deadlineEpochMs"]
@@ -592,12 +604,12 @@ flowchart TD
 The compatibility matrix below records what each engine and request combination
 does. "Deadline sent" means the `deadlineEpochMs` field is passed.
 
-| Engine                                                  | Advertises `deadline` v1 | Deadline sent             | Stop when the deadline passes     | Result read from | Outcome                                                                                                                       |
-| ------------------------------------------------------- | ------------------------ | ------------------------- | --------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Legacy, 0.1.49 or earlier                               | No                       | No                        | Stuck-task watchdog only (+ 30 s) | FFI response     | Runs as before. One warning per backend that the native deadline is not enforced. A wedged call is cancelled and quarantined. |
-| Deadline-capable, 0.1.50 or later                       | Yes                      | Yes, as `deadlineEpochMs` | Trainer stops within an epoch     | FFI response     | OK with `timedOut`, the best creature so far, and `bestMeasure` / `error` as in point 3.                                      |
-| Deadline-capable, new fields missing or inconsistent    | Yes                      | Yes                       | Not applicable (result rejected)  | FFI response     | Rejected with an error naming the field. No fallback.                                                                         |
-| Any engine, deadline already expired before the request | As the rows above        | As the rows above         | As the rows above                 | FFI response     | Sent like any other request (Issue #4241). A deadline-capable trainer returns phase `start`, weights unchanged.               |
+| Engine                                                  | Advertises `deadline` v1 | Deadline sent             | Stop when the deadline passes     | Result read from | Outcome                                                                                                                 |
+| ------------------------------------------------------- | ------------------------ | ------------------------- | --------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Legacy, 0.1.49 or earlier                               | No                       | No                        | Stuck-task watchdog only (+ 30 s) | FFI response     | Runs to the end; if late, no compacted copy. Warns once per backend: not enforced. Wedged call: cancelled, quarantined. |
+| Deadline-capable, 0.1.50 or later                       | Yes                      | Yes, as `deadlineEpochMs` | Trainer stops within an epoch     | FFI response     | OK with `timedOut`, the best creature so far, and `bestMeasure` / `error` as in point 3.                                |
+| Deadline-capable, new fields missing or inconsistent    | Yes                      | Yes                       | Not applicable (result rejected)  | FFI response     | Rejected with an error naming the field. No fallback.                                                                   |
+| Any engine, deadline already expired before the request | As the rows above        | As the rows above         | As the rows above                 | FFI response     | Sent like any other request (Issue #4241). A deadline-capable trainer returns phase `start`, weights unchanged.         |
 
 ## 🧾 Which backend ran, and whether a deadline was sent (Issue #4146)
 

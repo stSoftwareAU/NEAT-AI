@@ -48,6 +48,7 @@ mod search;
 mod species;
 #[cfg(test)]
 mod tests;
+mod training;
 mod tuning;
 
 type Answer = Result<Vec<(&'static str, JsonValue)>, Error>;
@@ -203,7 +204,8 @@ pub fn answer(request: &str) -> Result<String, Error> {
                 JsonValue::Array(keys.map(JsonValue::String).collect()),
             )]
         }
-        other => return Err(Error::invalid(format!("there is no call named '{other}'"))),
+        other if other.starts_with("training.") => training::answer(other, &request)?,
+        other => return Err(no_such_call(other)),
     };
     let mut answer = object(answer);
     let creatures = if apart {
@@ -316,12 +318,16 @@ fn resolve_options(request: &Request) -> Result<Vec<(&'static str, JsonValue)>, 
     ])
 }
 
+fn no_such_call(name: &str) -> Error {
+    Error::invalid(format!("there is no call named '{name}'"))
+}
+
 fn record_failure(request: &Request) -> Answer {
     let failure = request.attempt()?;
     let entry = failure_cache::record(request.path("cacheDir")?, &failure, Timestamp::now())?;
     let mut answer = recorded(request, &failure, entry.as_ref())?;
     if let Some(entry) = entry
-        && request.flag("trace")
+        && request.truthy("trace")
     {
         let lines = prediction_trace::lines(&entry);
         let lines = lines.into_iter().map(JsonValue::String).collect();
@@ -362,7 +368,7 @@ fn select_candidates(request: &Request) -> Answer {
         let candidate = Request(fields);
         Ok(Proposal {
             change: candidate.object("change")?,
-            failed_before: candidate.flag("cached"),
+            failed_before: candidate.truthy("cached"),
         })
     });
     let proposals = proposals.collect::<Result<Vec<_>, Error>>()?;
@@ -392,7 +398,7 @@ fn select_candidates(request: &Request) -> Answer {
         add_synapses: minimums.count("addSynapses")?,
         change_squash: minimums.count("changeSquash")?,
         removals: minimums.count("removeLowImpact")?,
-        retry_failures: request.flag("retryFailures"),
+        retry_failures: request.truthy("retryFailures"),
         successful_removals: successful_removals.as_ref(),
     };
 
@@ -465,6 +471,47 @@ impl<'a> Request<'a> {
             .ok_or_else(|| Error::invalid(format!("the request needs {kind} named '{name}'")))
     }
 
+    /// Like [`Self::field`], for a field that may be left out.
+    fn optional_field<T>(
+        &self,
+        name: &str,
+        kind: &str,
+        read: impl Fn(&'a JsonValue) -> Option<T>,
+    ) -> Result<Option<T>, Error> {
+        match self.optional(name) {
+            Some(_) => self.field(name, kind, read).map(Some),
+            None => Ok(None),
+        }
+    }
+
+    /// A number that may be below zero.
+    fn signed(&self, name: &str) -> Result<f64, Error> {
+        self.field(name, "a number", JsonValue::as_number)
+    }
+
+    fn optional_signed(&self, name: &str) -> Result<Option<f64>, Error> {
+        self.optional_field(name, "a number", JsonValue::as_number)
+    }
+
+    fn optional_text(&self, name: &str) -> Result<Option<&'a str>, Error> {
+        self.optional_field(name, "text", JsonValue::as_str)
+    }
+
+    fn flag(&self, name: &str) -> Result<bool, Error> {
+        self.field(name, "true or false", boolean)
+    }
+
+    /// A flag that is false when left out.
+    fn optional_flag(&self, name: &str) -> Result<bool, Error> {
+        let flag = self.optional_field(name, "true or false", boolean)?;
+        Ok(flag.unwrap_or(false))
+    }
+
+    /// The fields of the object named `name`.
+    fn nested(&self, name: &str) -> Result<Request<'a>, Error> {
+        self.object(name).map(Request)
+    }
+
     fn object(&self, name: &str) -> Result<&'a JsonObject, Error> {
         self.field(name, "an object", JsonValue::as_object)
     }
@@ -474,7 +521,7 @@ impl<'a> Request<'a> {
     }
 
     /// False when the field is missing.
-    fn flag(&self, name: &str) -> bool {
+    fn truthy(&self, name: &str) -> bool {
         self.optional(name).is_some_and(JsonValue::is_truthy)
     }
 
@@ -611,5 +658,12 @@ impl<'a> Request<'a> {
                 .and_then(JsonValue::as_str),
             rust_request: self.optional("rustRequest"),
         })
+    }
+}
+
+fn boolean(value: &JsonValue) -> Option<bool> {
+    match value {
+        JsonValue::Bool(value) => Some(*value),
+        _ => None,
     }
 }

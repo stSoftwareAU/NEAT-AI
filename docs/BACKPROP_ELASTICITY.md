@@ -231,6 +231,10 @@ back to.
   [`src/architecture/training/RustTrainDirBridge.ts`](../src/architecture/training/RustTrainDirBridge.ts)
 - Discovery's error recorder, which shares errors out the same way inside core:
   [`neat-ai/src/discovery/recording/recorder.rs`](../neat-ai/src/discovery/recording/recorder.rs)
+- Orchestration around the trainer (option refusals, settings, deadline,
+  request, response and finalisation choice):
+  [`neat-ai/src/training/`](../neat-ai/src/training/) (Issue #4489), which needs
+  `libneat_ai`
 - Example saturating squash:
   [`src/methods/activations/types/ArcTan.ts`](../src/methods/activations/types/ArcTan.ts)
 - WASM artefacts (vendored from the pinned NEAT-AI-core revision):
