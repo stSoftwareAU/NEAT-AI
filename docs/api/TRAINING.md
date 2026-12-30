@@ -211,10 +211,10 @@ score-based population selection pick the winner:
 - **Aggressive** — the safe folds **plus** a speculative low-impact prune. Built
   by `buildAggressiveCompact()` on top of the safe variant.
 
-`Creature.compactVariants()` returns `{ safe?, aggressive? }`. A training
-chooses between them in `neat-ai/src/training/smaller.rs`. `Creature.compact()`
-/ `compactCreature()` are thin wrappers that return the safe variant for
-back-compat.
+`Creature.compactVariants()` returns `{ safe?, aggressive? }` for the caller to
+score and choose from. `Creature.compact()` / `compactCreature()` are thin
+wrappers that return the safe variant for back-compat. A training makes only the
+safe variant: it has no scores yet, so the safe one would win.
 
 ### The invariant: safe is the floor
 
