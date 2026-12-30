@@ -13,3 +13,8 @@ found, before Issue #4472 moved it to Rust. Each line is one case:
 
 Folders, times and durations read `<dir>`, `<now>` and `#`, and the version of
 NEAT-AI-Discovery reads `<discovery>`. `neat-ai/tests/cycle.rs` replays it.
+
+Combinations that begin alike share their first changes since Issue #4617. So
+the log lines that TypeScript repeated for each of them are gone from here, and
+so are the four runs in which a combination needed a repair with a random
+weight: the random numbers are now drawn in another order.

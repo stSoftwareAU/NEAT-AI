@@ -18,6 +18,7 @@ import type {
 } from "@discovery/DiscoveryReplayRunnerTypes.ts";
 import { longCall } from "@discovery/LongCall.ts";
 import { ConfigurationError } from "@errors/ConfigurationError.ts";
+import { callNeatAiAboutAsync } from "@utils/NeatAiLibrary.ts";
 import { seedForElsewhere } from "@utils/RandomNumberGenerator.ts";
 
 export type {
@@ -46,26 +47,32 @@ export class DiscoveryReplayRunner implements DiscoveryReplayRunnerLike {
       );
     }
     const verify = config.discoveryReplayVerifyScores;
-    const { answer: { outcome }, creatures } = await longCall<
-      { outcome: DiscoveryReplayDirResult }
-    >(
-      "discovery.replay",
-      exportJSON(creature),
-      {
-        id: CreatureUtil.makeUUID(creature),
-        data: dataDir,
-        successCache,
-        threads: verify ? config.discoveryReplayConcurrency : config.threads,
-        feedbackLoop: config.feedbackLoop,
-        outputWeights: config.outputWeights,
-        costName: config.costName,
-        costOfGrowth: config.costOfGrowth,
-        most: config.discoveryReplayMaxSingles,
-        verify,
-        rescore: config.discoveryReplayRescoreBaseline,
-        deadline,
-        seed: seedForElsewhere(),
-      },
+    const { answer: { outcome }, creatures } = await longCall(
+      (run) =>
+        callNeatAiAboutAsync<
+          { outcome: DiscoveryReplayDirResult }
+        >(
+          "discovery.replay",
+          exportJSON(creature),
+          {
+            run,
+            id: CreatureUtil.makeUUID(creature),
+            data: dataDir,
+            successCache,
+            threads: verify
+              ? config.discoveryReplayConcurrency
+              : config.threads,
+            feedbackLoop: config.feedbackLoop,
+            outputWeights: config.outputWeights,
+            costName: config.costName,
+            costOfGrowth: config.costOfGrowth,
+            most: config.discoveryReplayMaxSingles,
+            verify,
+            rescore: config.discoveryReplayRescoreBaseline,
+            deadline,
+            seed: seedForElsewhere(),
+          },
+        ),
       { signal },
     );
     const { improvement, verifiedImprovement } = outcome;

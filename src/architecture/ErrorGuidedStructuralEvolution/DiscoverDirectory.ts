@@ -23,7 +23,7 @@ import {
   resolveHeapLimit,
 } from "@neat/MemoryMonitor.ts";
 import { getLogger } from "@utils/Logger.ts";
-import { INSTALL_NEAT_AI } from "@utils/NeatAiLibrary.ts";
+import { callNeatAiAboutAsync, INSTALL_NEAT_AI } from "@utils/NeatAiLibrary.ts";
 import { seedForElsewhere } from "@utils/RandomNumberGenerator.ts";
 
 const MINUTE = 60_000;
@@ -82,43 +82,48 @@ export async function callDiscovery<Answer>(
   cleanOrphanedDiscoveryDirs(folder);
   const gpu = await openGpu();
   try {
-    return await longCall<Answer>(call, exportJSON(creature), {
-      id: CreatureUtil.makeUUID(creature),
-      data: dataDir,
-      folder,
-      keepFiles: config.discoveryDisableCleanup,
-      reuseRecording: config.discoverySkipRecordPhase,
-      sampleRate: config.discoverySampleRate,
-      batchSize: config.discoveryBatchSize,
-      recordsPerChunk: Math.max(1, config.discoveryRustFlushRecords),
-      bytesPerChunk: Math.max(1, config.discoveryRustFlushBytes),
-      minimumCoverage: config.discoveryMinRecordCoverage,
-      recordingTime: Math.min(
-        LONGEST,
-        config.discoveryRecordTimeOutMinutes * MINUTE,
-      ),
-      analysisTime: Math.min(
-        LONGEST,
-        config.discoveryAnalysisTimeoutMinutes * MINUTE,
-      ),
-      hardDeadline: config.discoveryHardDeadlineTS,
-      neurons: config.discoveryMaxNeurons,
-      neuronsAtATime: config.discoveryAnalysisChunkSize,
-      timePerAnalysis: config.discoveryAnalysisPerChunkMaxMs,
-      neuronsFirst: focusNeuronUuids(
-        creature,
-        config.discoveryFocusNeuronUUIDs,
-      ),
-      costOfGrowth: config.costOfGrowth,
-      costName: config.costName,
-      memory: config.memory,
-      usage: memoryUsage(),
-      gpuLifecycle: gpu.lifecycle,
-      gpuReason: gpu.reason,
-      verbose: config.verbose || config.log > 0,
-      seed: seedForElsewhere(),
-      ...fields,
-    }, { usage: memoryUsage });
+    return await longCall(
+      (run) =>
+        callNeatAiAboutAsync<Answer>(call, exportJSON(creature), {
+          run,
+          id: CreatureUtil.makeUUID(creature),
+          data: dataDir,
+          folder,
+          keepFiles: config.discoveryDisableCleanup,
+          reuseRecording: config.discoverySkipRecordPhase,
+          sampleRate: config.discoverySampleRate,
+          batchSize: config.discoveryBatchSize,
+          recordsPerChunk: Math.max(1, config.discoveryRustFlushRecords),
+          bytesPerChunk: Math.max(1, config.discoveryRustFlushBytes),
+          minimumCoverage: config.discoveryMinRecordCoverage,
+          recordingTime: Math.min(
+            LONGEST,
+            config.discoveryRecordTimeOutMinutes * MINUTE,
+          ),
+          analysisTime: Math.min(
+            LONGEST,
+            config.discoveryAnalysisTimeoutMinutes * MINUTE,
+          ),
+          hardDeadline: config.discoveryHardDeadlineTS,
+          neurons: config.discoveryMaxNeurons,
+          neuronsAtATime: config.discoveryAnalysisChunkSize,
+          timePerAnalysis: config.discoveryAnalysisPerChunkMaxMs,
+          neuronsFirst: focusNeuronUuids(
+            creature,
+            config.discoveryFocusNeuronUUIDs,
+          ),
+          costOfGrowth: config.costOfGrowth,
+          costName: config.costName,
+          memory: config.memory,
+          usage: memoryUsage(),
+          gpuLifecycle: gpu.lifecycle,
+          gpuReason: gpu.reason,
+          verbose: config.verbose || config.log > 0,
+          seed: seedForElsewhere(),
+          ...fields,
+        }),
+      { usage: memoryUsage },
+    );
   } finally {
     await gpu.close();
     // The next search looks for the library and the GPU again.
