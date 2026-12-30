@@ -167,8 +167,11 @@ Deno.test("all non-discover RequestData variants are structured-clone safe", () 
     breed: {
       mother: { input: 1, output: 1, neurons: [], synapses: [] },
       father: { input: 1, output: 1, neurons: [], synapses: [] },
-      geneticCompatibilityThreshold: 0.3,
-      forwardOnly: false,
+      options: {
+        geneticCompatibilityThreshold: 0.3,
+        interSpeciesCrossoverThreshold: 0.1,
+        forwardOnly: false,
+      },
     },
   };
   assertExists(
