@@ -338,6 +338,11 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4607:** ordinary breeding now follows
+  `interSpeciesCrossoverThreshold` (default `0.1`), with workers and without. It
+  was left out, so parents that share almost no neurons were grafted. With the
+  default `syntheticAlignmentThreshold` few parents are that far apart, because
+  the father is matched to the mother first. `0` switches it off, as before.
 - **Issue #4614:** discovery works again on a large creature with many
   candidates. Since 9.1.148 all the candidates came back from the Rust library
   in one text, and 128 of a creature with 11,370 hidden neurons are longer than
