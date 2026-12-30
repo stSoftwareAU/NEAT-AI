@@ -41,8 +41,9 @@ pub(super) struct Pairing<'a> {
     structure: CreatureExport,
     /// The synapses added for that, which may go again.
     pub probes: Vec<SynapseKey>,
-    /// The tags that these had in the other creature.
-    tags: Vec<Tags>,
+    /// Those of them that had tags in the other creature, and the tags. Finding a
+    /// synapse takes a look at all of them, so the others are left out.
+    tagged: Vec<(SynapseKey, Tags)>,
     biases: Vec<Shared>,
     weights: Vec<Shared>,
     neurons: Vec<Tunable>,
@@ -58,16 +59,16 @@ impl<'a> Pairing<'a> {
         let mut before = previous.creature.structure().clone();
         add_missing(&structure, &mut before, way.forward_only);
         let probes = add_missing(&before, &mut structure, way.forward_only);
-        let tags = probes.iter().map(|synapse| {
+        let tagged = probes.iter().filter_map(|synapse| {
             let SynapseKey {
                 from_uuid,
                 to_uuid,
                 role,
             } = synapse;
-            let tags = previous.creature.synapse_tags(from_uuid, to_uuid, *role);
-            tags.cloned().unwrap_or_default()
+            let tags = previous.creature.synapse_tags(from_uuid, to_uuid, *role)?;
+            (!tags.is_empty()).then(|| (synapse.clone(), tags.clone()))
         });
-        let tags = tags.collect();
+        let tagged = tagged.collect();
 
         let momentum = fittest.memetic().map(memetic_momentum).unwrap_or_default();
         let biases = shared_biases(&structure, &before, &momentum.biases.into_iter().collect());
@@ -81,7 +82,7 @@ impl<'a> Pairing<'a> {
             fittest,
             way,
             probes,
-            tags,
+            tagged,
             biases,
             weights,
             neurons,
@@ -135,7 +136,7 @@ impl<'a> Pairing<'a> {
 
         let mut candidate = self.fittest.clone();
         candidate.replace_structure(structure);
-        for (synapse, tags) in self.probes.iter().zip(&self.tags) {
+        for (synapse, tags) in &self.tagged {
             let SynapseKey {
                 from_uuid,
                 to_uuid,
