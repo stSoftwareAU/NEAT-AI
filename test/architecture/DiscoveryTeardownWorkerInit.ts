@@ -429,8 +429,8 @@ const { adoptDiscoveryTeardownLatch } = await import(${
 const { callNeatAi, callNeatAiAsync } = await import(${
           JSON.stringify(moduleUrl("utils/NeatAiLibrary.ts"))
         });
-const { DEFAULT_MEMORY_CONFIG } = await import(${
-          JSON.stringify(moduleUrl("config/MemoryConfig.ts"))
+const { usualConfig } = await import(${
+          JSON.stringify(moduleUrl("config/NeatConfig.ts"))
         });
 self.onmessage = async ({ data }) => {
   adoptDiscoveryTeardownLatch(data.buffer, data.id);
@@ -462,7 +462,7 @@ self.onmessage = async ({ data }) => {
     neuronsFirst: [],
     costOfGrowth: 1e-7,
     costName: "MSE",
-    memory: { ...DEFAULT_MEMORY_CONFIG, nativeBudgetBytes: 1000 * mb },
+    memory: { ...usualConfig().memory, nativeBudgetBytes: 1000 * mb },
     usage: {
       rss: 400 * mb,
       heapUsed: 10 * mb,

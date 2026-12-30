@@ -25,19 +25,13 @@ import { assert, assertEquals } from "@std/assert";
 interface ResolvedCases {
   /** No env, no option — the built-in default. */
   defaultEnabled: boolean;
-  /** No option at all returns the very object `getEnvRustScorerConfig()` does. */
-  absentIsEnvConfig: boolean;
   /** No env, explicit `enabled: true` — option over default. */
   optionOverDefault: boolean;
   /** `NEAT_AI_RUST_SCORER_ENABLED=1`, no option — env over default. */
   envOverDefault: boolean;
   /** `NEAT_AI_RUST_SCORER_ENABLED=1` plus explicit `enabled: false`. */
   optionOverEnv: boolean;
-  /** Same, through `createNeatConfig`. */
-  configOptionOverEnv: boolean;
-  /** `createNeatConfig` with no option, env on. */
-  configEnvOverDefault: boolean;
-  /** `createNeatConfig` with no option resolves to the env config verbatim. */
+  /** With no option, `createNeatConfig` resolves to the env config verbatim. */
   configAbsentMatchesEnv: boolean;
   /** A partial option leaves untouched fields on their env values. */
   partialKeepsEnvBinaryPath: string;
@@ -57,12 +51,12 @@ async function resolveCases(): Promise<ResolvedCases> {
   const code = `import {
   __resetRustScorerBridgeForTests,
   getEnvRustScorerConfig,
-  resolveRustScorerConfig,
 } from "./src/score/RustScorerBridge.ts";
 import { createNeatConfig } from "./mod.ts";
 
 const ENABLED = "NEAT_AI_RUST_SCORER_ENABLED";
 const BINARY = "NEAT_AI_RUST_SCORER_BINARY_PATH";
+const resolved = (rustScorer) => createNeatConfig({ rustScorer }).rustScorer;
 
 // ── layer 1: nothing set anywhere ─────────────────────────────────────────
 Deno.env.delete(ENABLED);
@@ -70,24 +64,19 @@ Deno.env.delete(BINARY);
 __resetRustScorerBridgeForTests();
 
 const out = {};
-out.defaultEnabled = resolveRustScorerConfig().enabled;
-out.absentIsEnvConfig = resolveRustScorerConfig() === getEnvRustScorerConfig();
-out.optionOverDefault = resolveRustScorerConfig({ enabled: true }).enabled;
-out.coercedTimeoutMs = resolveRustScorerConfig({ timeoutMs: "1500" }).timeoutMs;
+out.defaultEnabled = resolved().enabled;
+out.optionOverDefault = resolved({ enabled: true }).enabled;
+out.coercedTimeoutMs = resolved({ timeoutMs: "1500" }).timeoutMs;
 
 // ── layer 2: environment set ──────────────────────────────────────────────
 Deno.env.set(ENABLED, "1");
 Deno.env.set(BINARY, "/opt/env/rust_scorer");
 __resetRustScorerBridgeForTests();
 
-out.envOverDefault = resolveRustScorerConfig().enabled;
-out.optionOverEnv = resolveRustScorerConfig({ enabled: false }).enabled;
+out.envOverDefault = resolved().enabled;
+out.optionOverEnv = resolved({ enabled: false }).enabled;
 out.partialKeepsEnvBinaryPath =
-  resolveRustScorerConfig({ enabled: true }).binaryPath;
-
-out.configOptionOverEnv =
-  createNeatConfig({ rustScorer: { enabled: false } }).rustScorer.enabled;
-out.configEnvOverDefault = createNeatConfig({}).rustScorer.enabled;
+  resolved({ enabled: true }).binaryPath;
 out.configAbsentMatchesEnv =
   JSON.stringify(createNeatConfig({}).rustScorer) ===
     JSON.stringify(getEnvRustScorerConfig());
@@ -99,7 +88,9 @@ out.envCacheStillEnabled = getEnvRustScorerConfig().enabled;
 console.log(JSON.stringify(out));`;
 
   const passThrough: Record<string, string> = {};
-  for (const key of ["PATH", "HOME", "DENO_DIR", "TMPDIR"]) {
+  for (
+    const key of ["PATH", "HOME", "DENO_DIR", "TMPDIR", "NEAT_AI_LIB_PATH"]
+  ) {
     const value = Deno.env.get(key);
     if (value !== undefined) passThrough[key] = value;
   }
@@ -124,11 +115,6 @@ Deno.test("rustScorer: an explicit option beats the environment", () => {
     false,
     "rustScorer.enabled:false must survive NEAT_AI_RUST_SCORER_ENABLED=1",
   );
-  assertEquals(
-    cases.configOptionOverEnv,
-    false,
-    "createNeatConfig must resolve the option, not the environment",
-  );
 });
 
 Deno.test("rustScorer: the environment beats the built-in default", () => {
@@ -138,18 +124,9 @@ Deno.test("rustScorer: the environment beats the built-in default", () => {
     true,
     "NEAT_AI_RUST_SCORER_ENABLED=1 still enables the scorer",
   );
-  assertEquals(
-    cases.configEnvOverDefault,
-    true,
-    "createNeatConfig with no option still honours the environment",
-  );
 });
 
 Deno.test("rustScorer: an absent option resolves to the env config unchanged", () => {
-  assert(
-    cases.absentIsEnvConfig,
-    "resolveRustScorerConfig() must return getEnvRustScorerConfig() itself",
-  );
   assert(
     cases.configAbsentMatchesEnv,
     "config.rustScorer must equal getEnvRustScorerConfig() when unset",

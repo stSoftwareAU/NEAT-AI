@@ -1,3 +1,4 @@
+import { crossoverOptions } from "@breed/CrossoverOptions.ts";
 import { Creature } from "../../mod.ts";
 import { Offspring, safelyPrepareParent } from "@architecture/Offspring.ts";
 import type { NeatConfig } from "@config/NeatConfig.ts";
@@ -378,8 +379,7 @@ export class ParallelBreeding {
           const reply = worker.breed(
             pair.mother,
             pair.father,
-            config.geneticCompatibilityThreshold,
-            config.feedbackLoop !== true, // forwardOnly
+            crossoverOptions(config),
           );
           // Issue #4281: name the wait so a main-thread stall during it is not
           // reported as untracked.
@@ -609,8 +609,7 @@ export class ParallelBreeding {
         mother,
         father,
         {
-          geneticCompatibilityThreshold: config.geneticCompatibilityThreshold,
-          forwardOnly: config.feedbackLoop !== true,
+          ...crossoverOptions(config),
           subPhaseAccumulator: acc,
           onStage: (stage) => work?.report(stage, mother),
         },

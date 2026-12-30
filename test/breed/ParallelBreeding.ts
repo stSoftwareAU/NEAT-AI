@@ -9,6 +9,7 @@
  * 2. ParallelBreeding maintains population diversity
  * 3. Worker-based breeding uses iterative (non-recursive) processing
  */
+import type { CrossoverOptions } from "@breed/CrossoverOptions.ts";
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { Genus } from "@neat/Genus.ts";
@@ -338,14 +339,10 @@ function createMockWorker(): WorkerHandler {
     breed(
       mother: Creature,
       father: Creature,
-      geneticCompatibilityThreshold: number,
-      forwardOnly: boolean,
+      options: CrossoverOptions,
     ) {
       try {
-        const child = Offspring.breed(mother, father, {
-          geneticCompatibilityThreshold,
-          forwardOnly,
-        });
+        const child = Offspring.breed(mother, father, options);
 
         if (child) {
           return Promise.resolve({
@@ -441,15 +438,11 @@ Deno.test("ParallelBreeding - worker path spreads a batch across the pool", asyn
       breed(
         mother: Creature,
         father: Creature,
-        geneticCompatibilityThreshold: number,
-        forwardOnly: boolean,
+        options: CrossoverOptions,
       ) {
         callCounts[index]++;
         try {
-          const child = Offspring.breed(mother, father, {
-            geneticCompatibilityThreshold,
-            forwardOnly,
-          });
+          const child = Offspring.breed(mother, father, options);
 
           if (child) {
             return Promise.resolve({

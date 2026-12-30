@@ -42,13 +42,3 @@ export interface AdaptiveMutationThresholds {
 export type RequiredAdaptiveMutationThresholds = Required<
   AdaptiveMutationThresholds
 >;
-
-/**
- * Default values for adaptive mutation thresholds.
- */
-export const DEFAULT_ADAPTIVE_MUTATION_THRESHOLDS:
-  RequiredAdaptiveMutationThresholds = {
-    medium: 100,
-    large: 300,
-    largeTopologyWeight: 0.1,
-  };
