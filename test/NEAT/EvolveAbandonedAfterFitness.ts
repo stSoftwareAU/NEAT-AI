@@ -192,31 +192,30 @@ Deno.test(
       // tag set in buildScoredNeat identifies each.
       const expected = neat.population.map((c) => getTag(c, "score")).sort();
 
-      // The abandoned generation runs to completion *between* checkpoint
-      // batches: on the first write only, start evolve(), abandon it, and
-      // wait for it. Without the early return it re-sorts neat.population in
-      // place here, after batch one has been read and before batch two.
-      let evolveRan = false;
-      const written: string[] = [];
-      await writeCreatures(neat, `${outDir}/cp`, {
-        batchSize: 2,
-        writeTextFile: async (_path: string, text: string) => {
-          if (!evolveRan) {
-            evolveRan = true;
-            const evolvePromise = neat.evolve(previousFittest());
-            neat.generationsCompleted = 1;
-            assert(neat.abandonInFlightPastHardDeadline(PAST_HARD_DEADLINE_MS));
-            await evolvePromise;
-          }
-          written.push(
-            String(getTag(JSON.parse(text) as TagsInterface, "score")),
-          );
-        },
-      });
+      // The abandoned generation starts once the first member was exported and
+      // runs while the checkpoint is written. Without the early return it
+      // re-sorts neat.population in place in the meantime.
+      const first = neat.population[0];
+      const exportJSON = first.exportJSON.bind(first);
+      let evolving: Promise<unknown> | undefined;
+      first.exportJSON = () => {
+        first.exportJSON = exportJSON;
+        const json = exportJSON();
+        evolving = neat.evolve(previousFittest());
+        neat.generationsCompleted = 1;
+        assert(neat.abandonInFlightPastHardDeadline(PAST_HARD_DEADLINE_MS));
+        return json;
+      };
+      await writeCreatures(neat, `${outDir}/cp`, { batchSize: 2 });
+      assert(evolving, "the abandoned generation must run mid-checkpoint");
+      await evolving;
 
-      assert(evolveRan, "the abandoned generation must run mid-checkpoint");
+      const written = expected.map((_, index) => {
+        const text = Deno.readTextFileSync(`${outDir}/cp/${index + 1}.json`);
+        return getTag(JSON.parse(text) as TagsInterface, "score");
+      });
       assertEquals(
-        written.slice().sort(),
+        written.sort(),
         expected,
         "every original member must be checkpointed exactly once",
       );

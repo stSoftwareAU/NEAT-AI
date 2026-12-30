@@ -118,7 +118,33 @@ So did the budgets
 each species and of each kind of creature, and how long a run and its training
 tasks may take. Then came the breeding of a generation
 ([#4500](https://github.com/stSoftwareAU/NEAT-AI/issues/4500)): who lives on as
-they are, who breeds with whom, and in which order.
+they are, who breeds with whom, and in which order. The latest is the saving of
+the population ([#4504](https://github.com/stSoftwareAU/NEAT-AI/issues/4504)).
+
+### What a run can be resumed from
+
+`neat_ai::checkpoint` saves a population as a folder with one file per creature,
+and loads it again with the fittest one as its champion. A run that starts from
+such a folder has:
+
+- **Each creature whole:** its structure, biases and weights, its score and
+  error, all its tags, what it remembers of its past changes, and the version
+  that wrote it.
+- **How far the warm-up is:** the generation count, as a tag on each creature.
+
+The rest starts afresh, as it did in TypeScript:
+
+| Not saved                                        | What the next run does                          |
+| ------------------------------------------------ | ----------------------------------------------- |
+| Species, and how long each has been stuck        | Sorts the creatures again, with no history      |
+| Training and discovery tasks that were under way | Schedules new ones                              |
+| The state of the random numbers                  | Starts from `seed`, or from a new one           |
+| The time used, and the number of generations     | Has the whole `timeoutMinutes` and `iterations` |
+| The course of the score, and the plateau check   | Begins a new one                                |
+| Rates that adapt during a run                    | Go back to the options                          |
+
+What discovery learnt is not part of this. Its success and failure caches are
+folders of their own, which any run can read.
 
 ## 🔌 The smallest public interface
 

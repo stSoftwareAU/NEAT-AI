@@ -35,6 +35,7 @@ use crate::random::{self, SeededRandom};
 mod analysis;
 mod breeding;
 mod budget;
+mod checkpoint;
 mod construction;
 mod cycle;
 mod design;
@@ -100,6 +101,10 @@ pub fn answer(request: &str) -> Result<String, Error> {
         "budget.train" => budget::train(&request)?,
         "budget.overdue" => budget::overdue(&request)?,
         "budget.generation" => budget::generation(&request)?,
+        "checkpoint.begin" => checkpoint::begin(&request)?,
+        "checkpoint.add" => checkpoint::add(&request)?,
+        "checkpoint.commit" => checkpoint::commit(&request)?,
+        "checkpoint.end" => checkpoint::end(&request)?,
         "species.likeness" => species::likeness(&request)?,
         "species.add" => species::add(&request)?,
         "species.measure" => species::measure(&request)?,
@@ -252,12 +257,15 @@ fn each_in(value: Option<&mut JsonValue>, see: &mut impl FnMut(&mut JsonObject))
 }
 
 /// Puts the creatures that came on lines of their own where a request of one
-/// line has them.
+/// line has them. An owner whose `creature` is null has none, and gets no line.
 fn give_creatures(request: &mut JsonValue, creatures: Vec<JsonValue>) -> Result<(), Error> {
     let given = creatures.len();
     let mut creatures = creatures.into_iter();
     let mut needed = 0;
     each_owner(request, |owner| {
+        if owner.get("creature").is_some() {
+            return;
+        }
         needed += 1;
         if let Some(creature) = creatures.next() {
             owner.insert("creature", creature);

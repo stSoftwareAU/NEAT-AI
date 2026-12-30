@@ -200,6 +200,21 @@ export async function callNeatAiAsync<Answer>(
   return lines.next().value as Answer;
 }
 
+/**
+ * The same as {@link callNeatAiAsync} for a call about `creatures`, one for each of
+ * the `candidates` in `fields` and in the same order.
+ */
+export async function callNeatAiOnEachAsync<Answer>(
+  call: string,
+  creatures: CreatureExport[],
+  fields: Record<string, unknown>,
+): Promise<Answer> {
+  // The call has no creature of its own, so none of the lines is for it.
+  const request = { call, creature: null, ...fields };
+  const lines = await sendAsync(call, [request, ...creatures]);
+  return lines.next().value as Answer;
+}
+
 /** The same as {@link callNeatAiAbout} for a call that takes a while. */
 export async function callNeatAiAboutAsync<Answer>(
   call: string,

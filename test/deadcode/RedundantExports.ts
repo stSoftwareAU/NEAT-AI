@@ -26,10 +26,6 @@ interface StrippedModule {
 
 const STRIPPED_MODULES: readonly StrippedModule[] = [
   {
-    specifier: "../../src/upgrade/SemanticVersionValidation.ts",
-    removed: ["VALID_WRITEABLE_SEMANTIC_VERSION_RE"],
-  },
-  {
     specifier: "../../src/optimize/Simplify.ts",
     removed: ["removeKnownSign"],
   },
@@ -94,7 +90,7 @@ Deno.test("Issue #3511 - file-local symbols are absent from the module namespace
 
   // The 24 symbols listed in Issue #3511, less those whose modules have since
   // been deleted outright.
-  assertEquals(checked, 10);
+  assertEquals(checked, 9);
 });
 
 Deno.test("Issue #3511 - modules keep the exports their consumers rely on", async () => {

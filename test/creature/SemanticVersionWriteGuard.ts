@@ -6,108 +6,15 @@
  * - fromJSON with empty / undefined / missing semanticVersion
  * - Constructor with empty semanticVersion
  * - exportJSON always produces a valid version
- * - writeCreatures produces files with valid semanticVersion
- * - Validation utility (isValidWriteableSemanticVersion)
+ *
+ * What a saved file has is in `neat-ai/src/calls/checkpoint/tests.rs`.
  */
 
-import { assert, assertEquals, assertThrows } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { CURRENT_CREATURE_SEMANTIC_VERSION } from "@creature";
-import {
-  assertValidWriteableSemanticVersion,
-  isValidWriteableSemanticVersion,
-} from "@upgrade/SemanticVersionValidation.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
-
-// ---------- Validation utility tests ----------
-
-Deno.test(
-  "isValidWriteableSemanticVersion rejects empty string",
-  () => {
-    assertEquals(isValidWriteableSemanticVersion(""), false);
-  },
-);
-
-Deno.test(
-  "isValidWriteableSemanticVersion rejects undefined",
-  () => {
-    assertEquals(isValidWriteableSemanticVersion(undefined), false);
-  },
-);
-
-Deno.test(
-  "isValidWriteableSemanticVersion rejects 0.x versions",
-  () => {
-    assertEquals(isValidWriteableSemanticVersion("0.0.1"), false);
-  },
-);
-
-Deno.test(
-  "isValidWriteableSemanticVersion rejects 1.x versions",
-  () => {
-    assertEquals(isValidWriteableSemanticVersion("1.0.0"), false);
-  },
-);
-
-Deno.test(
-  "isValidWriteableSemanticVersion accepts 2.0.0",
-  () => {
-    assertEquals(isValidWriteableSemanticVersion("2.0.0"), true);
-  },
-);
-
-Deno.test(
-  "isValidWriteableSemanticVersion accepts 4.0.0",
-  () => {
-    assertEquals(isValidWriteableSemanticVersion("4.0.0"), true);
-  },
-);
-
-Deno.test(
-  "isValidWriteableSemanticVersion accepts 10.1.3",
-  () => {
-    assertEquals(isValidWriteableSemanticVersion("10.1.3"), true);
-  },
-);
-
-Deno.test(
-  "isValidWriteableSemanticVersion rejects non-semver strings",
-  () => {
-    assertEquals(isValidWriteableSemanticVersion("abc"), false);
-    assertEquals(isValidWriteableSemanticVersion("4"), false);
-    assertEquals(isValidWriteableSemanticVersion("4.0"), false);
-  },
-);
-
-Deno.test(
-  "assertValidWriteableSemanticVersion throws on empty string",
-  () => {
-    assertThrows(
-      () => assertValidWriteableSemanticVersion(""),
-      Error,
-      "Invalid semanticVersion",
-    );
-  },
-);
-
-Deno.test(
-  "assertValidWriteableSemanticVersion throws on undefined",
-  () => {
-    assertThrows(
-      () => assertValidWriteableSemanticVersion(undefined),
-      Error,
-      "Invalid semanticVersion",
-    );
-  },
-);
-
-Deno.test(
-  "assertValidWriteableSemanticVersion passes on 4.0.0",
-  () => {
-    assertValidWriteableSemanticVersion("4.0.0"); // should not throw
-  },
-);
 
 // ---------- fromJSON with empty/missing semanticVersion ----------
 
@@ -144,8 +51,9 @@ Deno.test(
       CURRENT_CREATURE_SEMANTIC_VERSION,
       "Empty semanticVersion should be replaced with current version",
     );
-    assert(
-      isValidWriteableSemanticVersion(creature.semanticVersion),
+    assertEquals(
+      creature.semanticVersion,
+      CURRENT_CREATURE_SEMANTIC_VERSION,
       "Resulting version must be writeable",
     );
   },
@@ -178,8 +86,9 @@ Deno.test(
     };
 
     const creature = Creature.fromJSON(json);
-    assert(
-      isValidWriteableSemanticVersion(creature.semanticVersion),
+    assertEquals(
+      creature.semanticVersion,
+      CURRENT_CREATURE_SEMANTIC_VERSION,
       `semanticVersion "${creature.semanticVersion}" should be valid writeable version`,
     );
   },
@@ -237,8 +146,9 @@ Deno.test(
       exported.semanticVersion !== undefined && exported.semanticVersion !== "",
       `exportJSON must never produce empty semanticVersion, got: "${exported.semanticVersion}"`,
     );
-    assert(
-      isValidWriteableSemanticVersion(exported.semanticVersion),
+    assertEquals(
+      exported.semanticVersion,
+      CURRENT_CREATURE_SEMANTIC_VERSION,
       `exportJSON semanticVersion "${exported.semanticVersion}" must be a valid writeable version`,
     );
   },
@@ -250,8 +160,9 @@ Deno.test(
     const creature = new Creature(2, 1);
     const exported = creature.exportJSON();
 
-    assert(
-      isValidWriteableSemanticVersion(exported.semanticVersion),
+    assertEquals(
+      exported.semanticVersion,
+      CURRENT_CREATURE_SEMANTIC_VERSION,
       `New creature exportJSON must have valid version, got: "${exported.semanticVersion}"`,
     );
   },
@@ -296,8 +207,9 @@ Deno.test(
       exported2.semanticVersion,
       "Version must be stable across round-trips",
     );
-    assert(
-      isValidWriteableSemanticVersion(exported2.semanticVersion),
+    assertEquals(
+      exported2.semanticVersion,
+      CURRENT_CREATURE_SEMANTIC_VERSION,
       "Version must remain valid after round-trip",
     );
   },
