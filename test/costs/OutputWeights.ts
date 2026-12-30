@@ -14,7 +14,7 @@ import {
 import { ConfigurationError } from "@errors/ConfigurationError.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import { Creature } from "@creature";
-import { evolveDir } from "@creature/CreatureTraining.ts";
+import { evolveDir } from "@creature/EvolveDir.ts";
 import {
   assertOutputWeightsMatchOutputs,
   formatOutputWeights,

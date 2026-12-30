@@ -72,7 +72,7 @@ export function callDiscovery<Answer>(
         run,
         id: CreatureUtil.makeUUID(creature),
         data: dataDir,
-        folder: config.discoveryBaseDirectory ?? defaultFolder(),
+        folder: config.discoveryBaseDirectory ?? usualDiscoveryFolder(),
         keepFiles: config.discoveryDisableCleanup,
         reuseRecording: config.discoverySkipRecordPhase,
         sampleRate: config.discoverySampleRate,
@@ -111,7 +111,7 @@ export function callDiscovery<Answer>(
 }
 
 /** Where searches make their folders, unless the options say. */
-function defaultFolder(): string {
+export function usualDiscoveryFolder(): string {
   const isOn = (name: string) => {
     try {
       const value = Deno.env.get(name)?.trim().toLowerCase();
@@ -127,7 +127,7 @@ function defaultFolder(): string {
 }
 
 /** What this process holds, in bytes. 0 is for what nobody knows. */
-function memoryUsage() {
+export function memoryUsage() {
   const usage = defaultMemoryUsageProvider();
   return {
     heapUsed: usage.heapUsed,

@@ -164,6 +164,30 @@ fn a_trace_is_kept_where_the_run_keeps_them() {
     assert_eq!(log, Vec::<String>::new());
 }
 
+/// The trainer has more than one way to train, and its seed says which. Only one of
+/// them leaves a trace.
+#[test]
+fn trainings_without_a_seed_do_not_all_train_in_the_same_way() {
+    let folder = TempDir::new().unwrap();
+    let traces = TempDir::new().unwrap();
+    let options = format!(
+        r#"{{"costName":"MSE","traceStore":{:?}}}"#,
+        traces.path().to_str().unwrap()
+    );
+    let trainer = means(&folder, &options, Environment::default());
+    let unseeded = Order {
+        seed: None,
+        ..order(1.0, 0.334)
+    };
+    let leaves_a_trace = || {
+        let uuid = identity(&train(&trainer, &unseeded).0.unwrap().trained.creature);
+        let trace = fs::read_to_string(traces.path().join(format!("{uuid}.json"))).unwrap();
+        trace.contains("\"trace\"")
+    };
+    let first = leaves_a_trace();
+    assert!((0..60).any(|_| leaves_a_trace() != first));
+}
+
 #[test]
 fn a_creature_is_kept_only_while_it_trains() {
     let folder = TempDir::new().unwrap();

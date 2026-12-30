@@ -5,25 +5,15 @@
  * under 500 lines and each module focused on a single responsibility.
  */
 
-import { assert } from "@std/assert";
 import { yellow } from "@std/fmt/colors";
 import { format } from "@std/fmt/duration";
 import { getTag } from "@stsoftware/tags/mod";
 import type { Creature } from "@creature";
-import type { DataRecordInterface } from "@architecture/DataSet.ts";
-import { makeDataDir } from "@architecture/DataSet.ts";
 import { calculate as calculateScore } from "@architecture/Score.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { Costs } from "@costs";
-import {
-  assertOutputWeightsMatchOutputs,
-  refuseOutputWeights,
-} from "@costs/OutputWeights.ts";
-import { assertBackpropReadyForRun } from "@architecture/training/BackpropPreflight.ts";
-import type { EvolutionThreads } from "@multithreading/EvolutionThreads.ts";
-import { startEvolveLanes } from "@multithreading/EvolveLanes.ts";
-import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
+import { refuseOutputWeights } from "@costs/OutputWeights.ts";
 import { AWAIT_IN_FLIGHT_TIMEOUT_MS, Neat } from "@neat/Neat.ts";
 import {
   DEFAULT_OVERRUN_ENFORCEMENT_FACTOR,
@@ -71,10 +61,7 @@ import {
   restoreEvolveChampion,
   snapshotEvolveCaller,
 } from "@creature/EvolveTeardown.ts";
-import {
-  DEFAULT_TEARDOWN_STEP_BUDGET_MS,
-  runBoundedEvolveTeardown,
-} from "@creature/BoundedEvolveTeardown.ts";
+import { runBoundedEvolveTeardown } from "@creature/BoundedEvolveTeardown.ts";
 import { finishGeneration } from "@creature/EvolveGenerationTail.ts";
 import {
   createPhaseTimingAccumulator,
@@ -111,7 +98,6 @@ export type {
 } from "@creature/EvolveRunStatistics.ts";
 import { summariseTrainingOutcomes } from "@creature/TrainingOutcomeTotals.ts";
 import { createScoreTrajectory } from "@creature/ScoreImprovementMilestones.ts";
-import { serialiseOptionsEcho } from "@creature/EvolveOptionsEcho.ts";
 
 /**
  * Test-only injection seam for {@link evolveDir} (Issue #2902), also accepted
@@ -131,7 +117,7 @@ import { serialiseOptionsEcho } from "@creature/EvolveOptionsEcho.ts";
  *   never-resolving in-flight discovery / training promises (no Rust FFI in CI)
  *   and later inspect the in-flight maps once the run returns.
  */
-export interface EvolveDirDeps {
+export interface EvolveRLDeps {
   /** Override the run-start timestamp (ms since epoch). */
   startTimeMS?: number;
   /**
@@ -177,7 +163,7 @@ export interface EvolveDirDeps {
  * and its own construction-time start.
  */
 function injectedRunClock(
-  deps: EvolveDirDeps | undefined,
+  deps: EvolveRLDeps | undefined,
   startMS: number,
 ): { now: () => number; startMS: number } | undefined {
   return deps?.now ? { now: deps.now, startMS } : undefined;
@@ -243,440 +229,6 @@ function runFailureCleanup(label: string, step: () => void): void {
     step();
   } catch (cleanupError) {
     getLogger().error(`${label}: cleanup failed after error`, cleanupError);
-  }
-}
-
-/**
- * Evolve the creature on a dataset directory using NEAT.
- * Supports multi-threaded workers, checkpointing, and timeout.
- */
-export async function evolveDir(
-  creature: Creature,
-  dataSetDir: string,
-  options: NeatOptions,
-  deps?: EvolveDirDeps,
-): Promise<EvolveResult> {
-  assertEvolveCallerUsable(creature, "evolveDir");
-  let interrupted = false;
-  const signalListener = () => {
-    getLogger().info("SIGTERM received, saving progress...");
-    interrupted = true;
-  };
-
-  Deno.addSignalListener("SIGTERM", signalListener);
-
-  // Issue #4072: every resource acquired from here on is released by the
-  // `finally` at the end of this function, on every exit path. `tornDown` is set
-  // once the success path has released them, so the cleanup runs exactly once.
-  const workers: WorkerHandler[] = [];
-  let evolutionThreads: EvolutionThreads | undefined;
-  let neatForCleanup: Neat | undefined;
-  let bestCreature: Creature | undefined;
-  let tornDown = false;
-  try {
-    // Issue #2902: `deps?.startTimeMS` is a test-only override that anchors both
-    // the soft `endTimeMS` and the absolute T+15 hard cap to an injected (past)
-    // timestamp, so the hard-cap branch can be driven without real sleeps.
-    const start = deps?.startTimeMS ?? Date.now();
-    const config = createNeatConfig(options);
-    assertOutputWeightsMatchOutputs(config.outputWeights, creature.output);
-    // Issues #4262, #4309: refuse to start a training run whose library cannot
-    // train or whose cost the Rust trainer does not take.
-    assertBackpropReadyForRun(
-      "evolveDir",
-      config.trainPerGen,
-      config.costName,
-    );
-
-    // Issue #1566: Apply WASM cache caps from config before training starts.
-    setMaxCachedWasmCreatureActivations(config.wasmCache.maxCachedActivations);
-    setWasmCompilationCacheSize(config.wasmCache.compilationCacheSize);
-
-    // The hard cap ends the work under way (Issues #2895 and #2896), and generation
-    // 1 has its own, later one (Issue #4053). All are 0 without a timeout.
-    const overrunFactor = deps?.overrunEnforcementFactor ??
-      DEFAULT_OVERRUN_ENFORCEMENT_FACTOR;
-    const {
-      end: endTimeMS,
-      overrun: overrunMS,
-      hard: hardDeadlineMS,
-      firstGeneration: firstGenerationDeadlineMS,
-    } = runDeadlines(start, config.timeoutMinutes, overrunFactor);
-
-    const lanes = startEvolveLanes(dataSetDir, config);
-    evolutionThreads = lanes.threads;
-    workers.push(...lanes.workers);
-
-    // Issue #2243: Partition workers into fast (evaluation) and heavy
-    // (discovery/training) pools using the configured heavyTaskWorkerCount.
-    const fastWorkers = workers.length > config.heavyTaskWorkerCount
-      ? workers.slice(0, workers.length - config.heavyTaskWorkerCount)
-      : undefined;
-
-    const neat = new Neat(
-      creature.input,
-      creature.output,
-      config,
-      workers,
-      fastWorkers,
-      injectedRunClock(deps, start),
-    );
-
-    neatForCleanup = neat;
-    neat.setDataDir(dataSetDir);
-    const nowFn = deps?.now ?? Date.now;
-    const callerSnapshot = snapshotEvolveCaller(creature);
-    let watchdog: RunWatchdog | undefined;
-    try {
-      // Issue #4067: armed first inside the try, so an early throw cannot leave
-      // an armed watchdog behind to SIGKILL the process later.
-      watchdog = armRunWatchdog({
-        timeoutMinutes: config.timeoutMinutes,
-        startMS: start,
-        firstGenerationDeadlineMS,
-        hardDeadlineMS,
-        now: nowFn,
-        armWatchdog: deps?.armWatchdog,
-        marginMS: deps?.watchdogMarginMS,
-      });
-      // Issue #4096: the generation phase reaches the watchdog so its breach
-      // line names the phase the main thread was in.
-      neat.setPhaseObserver((phase, operation) =>
-        watchdog?.setPhase(phase, operation)
-      );
-      await neat.populatePopulation(creature);
-
-      // Issue #2902: hand the constructed Neat instance to the test seam (if any)
-      // so integration guards can stub never-resolving in-flight work before the
-      // evolve loop. No-op for production callers.
-      deps?.onNeatReady?.(neat);
-
-      let error = Infinity;
-      let bestScore = -Infinity;
-
-      // Dynamic import to avoid circular dependency at module load time.
-      const { Creature: CreatureClass } = await import("../Creature.ts");
-
-      let iterationStartMS = Date.now();
-      let generation = 0;
-      const iterations = config.iterations;
-      // Issue #3210: sum the always-on per-generation phase timings across the run.
-      const phaseTimingAccumulator = createPhaseTimingAccumulator();
-      // Issue #3234: sum the per-backend scorer-utilisation counts across the run.
-      const scorerUtilisationAccumulator = createScorerUtilisationAccumulator();
-      // Issue #3422: compact best-score trajectory for the improvement milestones.
-      const scoreTrajectory = createScoreTrajectory();
-
-      while (true) {
-        // GRQ #4470: the hard cap is consulted on *every* pass, before any branch
-        // decides what to do next. It used to be checked only inside the over-run
-        // branch and the `completed` branch, so a generation that neither
-        // completed nor tripped the over-run predicate went straight back into
-        // evolve() without ever looking at the cap — and both of those branches
-        // fall through to an `awaitInFlightTasks()` that returns immediately once
-        // the cap has passed, so the loop could spin well past its own deadline.
-        // Generation 1 is exempt (as `isPastRunDeadline` is) so a run
-        // that starts already past its cap still commits one evolved population.
-        // Generation 1 is bounded by the first-generation bound on the evolve
-        // await below (Issue #4053).
-        if (
-          generation > 0 &&
-          neat.abandonInFlightPastHardDeadline(hardDeadlineMS, nowFn())
-        ) {
-          break;
-        }
-
-        if (isPastRunDeadline(generation, overrunMS, nowFn())) {
-          requestOverrunStop(neat, overrunFactor);
-          if (interrupted) break;
-          // Issue #4099: a settled result still queued gets one more evolve()
-          // to merge it; falling through runs that bounded generation.
-          if (!neat.claimOverrunMergePass()) {
-            // Graceful self-termination: do not take the hard-deadline abandon path.
-            if (neat.finishUp(iterations, endTimeMS, start, generation)) {
-              break;
-            }
-            // deno-lint-ignore no-await-in-loop
-            await neat.awaitInFlightTasks(
-              AWAIT_IN_FLIGHT_TIMEOUT_MS,
-              hardDeadlineMS,
-              nowFn,
-            );
-            continue;
-          }
-        }
-
-        // GRQ #4470: bound the generation itself. A discovery/training child that
-        // never settles can hold the resources this generation needs, and an
-        // `await` on a promise that never settles outlives every deadline check in
-        // the loop. Past the cap we abandon the generation, keep the population
-        // evolved so far, and hand control back to the caller — no hard kill.
-        // Issue #3940 still lets the first generation run past the hard cap:
-        // bounding it there returned `0 generation(s) already evolved`, an unscored
-        // population with no winner to publish. Issue #4053 bounds it by its own,
-        // larger first-generation bound instead, because a generation 1 that never
-        // settles otherwise outlives every deadline; breaching it ends the run with
-        // terminationReason "first-generation-wedged". Every later generation is
-        // bounded by the hard cap exactly as before.
-        const generationCap = generation === 0
-          ? firstGenerationDeadlineMS
-          : hardDeadlineMS;
-        // deno-lint-ignore no-await-in-loop
-        const outcome = await awaitWithinHardDeadline(
-          neat.evolve(bestCreature),
-          generationCap,
-          nowFn,
-          () =>
-            generation === 0
-              ? neat.abandonWedgedFirstGeneration(nowFn() - start)
-              : abandonWedgedGeneration(
-                neat,
-                hardDeadlineMS,
-                nowFn,
-                generation,
-              ),
-        );
-        if (
-          outcome === HARD_DEADLINE_BREACHED ||
-          outcome.constructionAbandoned
-        ) {
-          // The abandoned continuation may be parked on a held worker reply and
-          // never mark `untracked` itself, so mark it here: a stall in the
-          // teardown below must not be blamed on that generation's last phase.
-          neat.markPhase("untracked");
-          break;
-        }
-        const result = outcome;
-
-        generation++;
-        watchdog?.generationCompleted(generation);
-
-        // Issue #3636: the end-of-generation bookkeeping (champion adoption, timed
-        // checkpoint, run-total accumulation, score trajectory, lifecycle events,
-        // cost-aware early stop) is shared with evolveRL.
-        // deno-lint-ignore no-await-in-loop
-        const tail = await finishGeneration({
-          neat,
-          config,
-          result,
-          generation,
-          start,
-          iterationStartMS,
-          endTimeMS,
-          interrupted,
-          bestScore,
-          error,
-          bestCreature,
-          phaseTimingAccumulator,
-          scorerUtilisationAccumulator,
-          scoreTrajectory,
-        });
-        bestCreature = tail.bestCreature as
-          | InstanceType<typeof CreatureClass>
-          | undefined;
-        bestScore = tail.bestScore;
-        error = tail.error;
-        const now = tail.now;
-        const completed = tail.completed;
-
-        // evolveDir-specific: supervised scores are `1 - error` (plus the growth
-        // penalty), so a new champion's score and error must stay consistent.
-        if (tail.championImproved) {
-          const tolerance = 1e-10;
-          assert(
-            bestScore - 1 <= -error + tolerance,
-            `Score (absolute) less than error (score=${bestScore}, error=${error})`,
-          );
-        }
-
-        if (
-          config.log &&
-          (generation % config.log === 0 || completed)
-        ) {
-          let avgTxt = "";
-          if (Number.isFinite(result.averageScore)) {
-            avgTxt = `(avg: ${yellow(result.averageScore.toFixed(4))})`;
-          }
-          getLogger().info(
-            "Generation",
-            generation,
-            "score",
-            result.fittest.score,
-            avgTxt,
-            "error",
-            error,
-            (config.log > 1 ? "avg " : "") + "time",
-            yellow(
-              format(Math.round((now - iterationStartMS) / config.log), {
-                ignoreZero: true,
-              }),
-            ),
-          );
-
-          iterationStartMS = now;
-        }
-
-        if (completed) {
-          if (interrupted) break;
-
-          // Issue #2896: enforce the absolute T+15 hard cap. Once it passes, abandon
-          // any in-flight discovery/training bookkeeping and break unconditionally —
-          // even when finishUp() would still ask for more wait generations. The
-          // post-loop sequence (worker termination, best-creature restore,
-          // writeCreatures) still runs because the break lands there.
-          if (neat.abandonInFlightPastHardDeadline(hardDeadlineMS, nowFn())) {
-            break;
-          }
-
-          if (neat.finishUp(iterations, endTimeMS, start, generation)) {
-            break;
-          }
-
-          // Issue #2240: Lightweight wait for in-flight tasks instead of running
-          // full evolve() cycles. This avoids wasting worker resources on fitness
-          // evaluation, breeding, and mutation while simply waiting for discovery
-          // or training to finish.
-          // GRQ #4470: the wait shares the loop's clock and cap, so once the cap
-          // passes it returns immediately and the guard at the top of the loop
-          // ends the run rather than letting it spin here.
-          // deno-lint-ignore no-await-in-loop
-          await neat.awaitInFlightTasks(
-            AWAIT_IN_FLIGHT_TIMEOUT_MS,
-            hardDeadlineMS,
-            nowFn,
-          );
-        }
-      }
-
-      // GRQ #4472: the post-loop teardown is bounded, so "the loop ended on time"
-      // translates into "the process returned on time". The checkpoint write and
-      // the champion restore run first (Issue #4239) — before worker termination
-      // or the Issue #1509 replay drain, either of which can be abandoned without
-      // losing the generations already evolved.
-      await runBoundedEvolveTeardown({
-        label: "evolveDir",
-        neat,
-        persist: async () => {
-          await persistEvolveOutcome({
-            source: neat,
-            creatureStore: config.creatureStore,
-            caller: creature,
-            champion: bestCreature,
-            snapshot: callerSnapshot,
-            debug: config.debug,
-            label: "training:restoreBest",
-          });
-        },
-        workers,
-        replayQueue: neat.discoveryReplayQueue,
-        hardDeadlineMS,
-        now: nowFn,
-        budgetMS: deps?.teardownBudgetMS,
-      });
-      workers.length = 0;
-
-      // Issue #3434: run-level teardown. The caller holds the champion, or else its
-      // original genome from the entry snapshot (Issue #4061). Dispose the population
-      // (keeping the caller), the champion and the snapshot, then release the
-      // process-global breed/discovery caches.
-      disposeEvolvePopulation(neat.population, creature);
-      bestCreature?.dispose();
-      releaseEvolveCaches();
-      tornDown = true;
-
-      const time = Date.now() - start;
-      return {
-        error: error,
-        score: bestScore,
-        generation: generation,
-        time,
-        phaseTimingTotals: finalisePhaseTimingTotals(
-          phaseTimingAccumulator,
-          time,
-        ),
-        scorerUtilisation: finaliseScorerUtilisationTotals(
-          scorerUtilisationAccumulator,
-        ),
-        // Issue #3779: run-level training-outcome totals, including the skipped
-        // dispatches a non-verbose run-end summary could not otherwise see.
-        trainingOutcomes: summariseTrainingOutcomes(
-          neat.trainingRegressionTracker,
-        ),
-        // Issue #3422: run-level tuning statistics — population size, requested
-        // options, hardware and the score-improvement milestones.
-        ...buildEvolveRunStatistics({
-          populationSize: config.populationSize,
-          options,
-          trajectory: scoreTrajectory,
-        }),
-        ...(neat.terminationReason
-          ? { terminationReason: neat.terminationReason }
-          : {}),
-      };
-    } catch (error) {
-      // Preserve the original generation/teardown failure while keeping the
-      // caller's genome usable even when a previous commit disposed it.
-      try {
-        restoreEvolveChampion(
-          creature,
-          bestCreature,
-          callerSnapshot,
-          config.debug,
-          "training:restoreBest",
-        );
-      } catch (restoreError) {
-        getLogger().error(
-          "evolveDir: unable to restore caller after failure",
-          restoreError,
-        );
-      }
-      throw error;
-    } finally {
-      // Issue #4096: no phase markers reach a disarmed watchdog.
-      neat.setPhaseObserver(undefined);
-      watchdog?.disarm();
-      callerSnapshot.dispose();
-    }
-  } finally {
-    if (!tornDown) {
-      // Issue #4072: a run that failed mid-way must not leak its workers, its
-      // population, its champion or the process-global caches. Each step is
-      // isolated, so a cleanup error is logged and never masks the original one.
-      const waitMs = deps?.teardownBudgetMS ?? DEFAULT_TEARDOWN_STEP_BUDGET_MS;
-      await Promise.all(
-        workers.map((worker) => worker.awaitNativeIdle(waitMs)),
-      );
-      for (let index = workers.length - 1; index >= 0; index--) {
-        const worker = workers[index];
-        runFailureCleanup("evolveDir", () => worker.terminate());
-      }
-      // Issue #4099: name the tasks the failed run leaves behind, so each
-      // still gets a terminal line (a terminated worker never settles them).
-      runFailureCleanup(
-        "evolveDir",
-        () => neatForCleanup?.abandonInFlightAtTeardown(),
-      );
-      runFailureCleanup(
-        "evolveDir",
-        () => neatForCleanup?.discardUnprocessedResults(),
-      );
-      runFailureCleanup(
-        "evolveDir",
-        () =>
-          disposeEvolvePopulation(neatForCleanup?.population ?? [], creature),
-      );
-      runFailureCleanup("evolveDir", () => bestCreature?.dispose());
-      runFailureCleanup("evolveDir", () => releaseEvolveCaches());
-    }
-    runFailureCleanup("evolveDir", () => {
-      const running = evolutionThreads?.stop() ?? 0;
-      if (running === 0) return;
-      getLogger().warn(
-        `[evolveDir] ${running} native call(s) that nobody waits for still ` +
-          `run; each ends by itself, or with this process at the latest`,
-      );
-    });
-    Deno.removeSignalListener("SIGTERM", signalListener);
   }
 }
 
@@ -787,14 +339,14 @@ export interface EvolveRLOptions extends NeatOptions {
  * first-generation deadline. When `timeoutMinutes` is set, the event-loop
  * watchdog (Issue #4067) backs that bound off the main thread; its breach line
  * carries the heartbeat age and the generation phase (Issue #4096). The
- * optional `deps` argument is a test seam (see {@link EvolveDirDeps});
+ * optional `deps` argument is a test seam (see {@link EvolveRLDeps});
  * production callers omit it.
  */
 export async function evolveRL<S, A>(
   creature: Creature,
   adapter: EpisodeAdapter<S, A>,
   options: EvolveRLOptions,
-  deps?: EvolveDirDeps,
+  deps?: EvolveRLDeps,
 ): Promise<
   EvolveResult & {
     /**
@@ -1451,33 +1003,6 @@ export async function evolveRL<S, A>(
     Deno.removeSignalListener("SIGTERM", signalListener);
     options.signal?.removeEventListener("abort", abortListener);
   }
-}
-
-/**
- * Evolve the creature on an in-memory dataset.
- * Creates a temporary directory then calls evolveDir().
- */
-export async function evolveDataSet(
-  creature: Creature,
-  dataSet: DataRecordInterface[],
-  options: NeatOptions,
-): Promise<EvolveResult> {
-  const config = createNeatConfig(options);
-
-  const dataSetDir = makeDataDir(dataSet, config.dataSetPartitionBreak, {
-    input: creature.input,
-    output: creature.output,
-  });
-
-  const result = await evolveDir(creature, dataSetDir, config);
-
-  // deno-lint-ignore no-sync-fn-in-async-fn -- Cleanup of temporary directory after async evolution.
-  Deno.removeSync(dataSetDir, { recursive: true });
-
-  // Issue #3422: evolveDir was handed the fully-resolved `config`, so its
-  // requestedOptions echo would list every default. Overwrite it with the
-  // caller's original request (changes from defaults) to match the contract.
-  return { ...result, requestedOptions: serialiseOptionsEcho(options) };
 }
 
 /**

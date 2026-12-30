@@ -59,6 +59,7 @@ import * as activation from "@creature/CreatureActivation.ts";
 import * as topology from "@creature/CreatureTopology.ts";
 import type { TopologyCaches } from "@creature/CreatureTopology.ts";
 import * as training from "@creature/CreatureTraining.ts";
+import { evolveDataSet, evolveDir } from "@creature/EvolveDir.ts";
 import * as serialisation from "@creature/CreatureSerialization.ts";
 import * as mutation from "@creature/CreatureMutation.ts";
 import type {
@@ -1110,7 +1111,7 @@ export class Creature implements CreatureInternal {
     dataSetDir: string,
     options: NeatOptions,
   ): Promise<training.EvolveResult> {
-    return training.evolveDir(this, dataSetDir, options);
+    return evolveDir(this, dataSetDir, options);
   }
 
   /**
@@ -1141,7 +1142,7 @@ export class Creature implements CreatureInternal {
     dataSet: DataRecordInterface[],
     options: NeatOptions,
   ): Promise<training.EvolveResult> {
-    return training.evolveDataSet(this, dataSet, options);
+    return evolveDataSet(this, dataSet, options);
   }
 
   scoreDir(

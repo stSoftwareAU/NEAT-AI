@@ -216,7 +216,7 @@ impl Means {
             cost: &config.cost_name,
             trainer: None,
             output_weights: config.output_weights.clone(),
-            drawn_seed: f64::from(numbers.step_seed().unwrap_or(1)),
+            drawn_seed: (numbers.next() * f64::from(u32::MAX)).floor() + 1.0,
             seed_override: self.environment.number("NEAT_AI_BACKPROP_SEED"),
             step_scale_override: self.environment.number("NEAT_AI_BACKPROP_STEP_SCALE"),
         };
