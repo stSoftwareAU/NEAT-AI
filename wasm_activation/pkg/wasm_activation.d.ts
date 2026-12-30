@@ -102,12 +102,22 @@ export class CompiledNetwork {
     free(): void;
     [Symbol.dispose](): void;
     /**
-     * Activate the network with the given input values
-     * Returns the output values
-     * Issue #1175 - Uses typed structs for better cache locality
-     * Issue #1177 - Inlines common squash functions to avoid function call overhead
+     * Issue #1212 - Batch activate and trace for 4 records simultaneously.
+     *
+     * Processes 4 input records through the network in parallel, capturing trace
+     * data for backpropagation. Uses SIMD via
+     * [`weighted_sum_simd_4records_unchecked`] for standard squash functions.
+     *
+     * # Arguments
+     * * `inputs` - Packed input array: [input0..., input1..., input2..., input3...]
+     * * `input_size` - Number of input values per record
+     * * `num_outputs` - Number of output neurons
+     *
+     * # Returns
+     * Four `Vec<f32>` values, one per record. Each has the same format as `activate_and_trace`:
+     * [outputs..., activations..., hints..., trace_data...]
      */
-    activate(input: Float32Array | number[], num_outputs: number): Float32Array;
+    activate_and_trace_batch_4way(inputs: Float32Array | number[], input_size: number, num_outputs: number): Float32Array;
     /**
      * Activate the network with tracing for backpropagation support
      * Issue #1121 - WASM Migration Phase 4: activateAndTrace
@@ -134,22 +144,12 @@ export class CompiledNetwork {
      */
     activate_and_trace(input: Float32Array | number[], num_outputs: number): Float32Array;
     /**
-     * Issue #1212 - Batch activate and trace for 4 records simultaneously.
-     *
-     * Processes 4 input records through the network in parallel, capturing trace
-     * data for backpropagation. Uses SIMD via
-     * [`weighted_sum_simd_4records_unchecked`] for standard squash functions.
-     *
-     * # Arguments
-     * * `inputs` - Packed input array: [input0..., input1..., input2..., input3...]
-     * * `input_size` - Number of input values per record
-     * * `num_outputs` - Number of output neurons
-     *
-     * # Returns
-     * Four `Vec<f32>` values, one per record. Each has the same format as `activate_and_trace`:
-     * [outputs..., activations..., hints..., trace_data...]
+     * Activate the network with the given input values
+     * Returns the output values
+     * Issue #1175 - Uses typed structs for better cache locality
+     * Issue #1177 - Inlines common squash functions to avoid function call overhead
      */
-    activate_and_trace_batch_4way(inputs: Float32Array | number[], input_size: number, num_outputs: number): Float32Array;
+    activate(input: Float32Array | number[], num_outputs: number): Float32Array;
     /**
      * Activate the network with the given input values, writing to a pre-allocated output buffer
      * Issue #1171 - Avoids per-call Float32Array allocation overhead
@@ -886,6 +886,12 @@ export function mape_sum_batch_packed(network: CompiledNetwork, records: Float32
 export function mean_magnitude_penalty(values: Float64Array | number[]): number;
 
 /**
+ * JS `memetic_history(record: string) -> string`: where a record's biases and
+ * weights have been heading, and the ancestry of the generation after it.
+ */
+export function memetic_history(record: string): string;
+
+/**
  * JS `most_diverse(count, compatibility) -> number`.
  */
 export function most_diverse(count: number, compatibility: (position: number) => number): number;
@@ -996,6 +1002,12 @@ export function refit_frozen(request: string): string;
  * hasn't changed — avoids reallocation.
  */
 export function reset_training_state(): void;
+
+/**
+ * JS `restore_memetic(request: string) -> string`: the creature a memetic record
+ * describes.
+ */
+export function restore_memetic(request: string): string;
 
 /**
  * JS `safe_zone_adjustment(squash_type, raw_input, error, weight)`.
@@ -1287,6 +1299,7 @@ export interface InitOutput {
     readonly magnitude_penalty: (a: number) => [number, number, number];
     readonly mape_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly mean_magnitude_penalty: (a: number, b: number) => number;
+    readonly memetic_history: (a: number, b: number) => [number, number];
     readonly most_diverse: (a: number, b: any) => [number, number, number];
     readonly mse_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly msle_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
@@ -1300,6 +1313,7 @@ export interface InitOutput {
     readonly read_synapse_state: (a: number) => [number, number];
     readonly refit_frozen: (a: number, b: number) => [number, number];
     readonly reset_training_state: () => void;
+    readonly restore_memetic: (a: number, b: number) => [number, number];
     readonly safe_zone_adjustment: (a: number, b: number, c: number, d: number) => number;
     readonly safe_zone_adjustment_batch: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly scan_available_connections: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
