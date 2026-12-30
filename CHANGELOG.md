@@ -287,6 +287,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   - A step that was given up is not mentioned again when it fails later.
   - The text of an error no longer begins with the name of the call.
 
+- **BREAKING — Issue #4592:** the options `discoveryReplayMaxPairwise` and
+  `discoveryReplayMaxTriples` are gone. They had no effect, because replay does
+  not try changes in pairs or triples. `createNeatConfig()` refuses them with a
+  `ConfigurationError` (`REMOVED_OPTION`). To upgrade, drop them from your
+  options.
+
 - **BREAKING — Issue #4473:** Rust, in `libneat_ai`, runs the whole of
   `Creature.discoveryReplayDir()`, which tries again what helped other creatures
   before. The TypeScript that did is deleted. The same cache and errors give the
@@ -299,8 +305,6 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
     cost written in JavaScript cannot be used, and `WorkerInitFailedError` no
     longer comes from `discoveryReplayDir()`.
   - `DiscoveryReplayRunner` takes no dependencies any more.
-  - `discoveryReplayMaxPairwise` and `discoveryReplayMaxTriples` stay as options
-    and still have no effect. Their descriptions now say so.
 
 - **BREAKING — Issue #4472:** Rust, in `libneat_ai`, runs the whole of
   `Creature.discoveryDir()`: the search, the creatures to try, their scoring by
@@ -560,6 +564,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   the synapse removals and new squashes that the discovery had found. It has
   done so since the creatures of an answer come on lines of their own (Issue
   #4614).
+- **Issue #4592:** a run of discovery with `discoverySkipRecordPhase` chooses
+  the neurons to look at again. It goes by the recording that an earlier run
+  left there with `discoveryDisableCleanup`, but had no errors to go by, so it
+  looked at no neuron at all. Now the errors are kept beside the recording, in
+  `recorded_errors.json`.
+
 - **Issue #4591:** `discoveryFailureCacheBypassOnDrought`, which is on by
   default, does what it says. When every change that discovery finds for a
   creature is in the failure cache, the best of them are tried once more, one

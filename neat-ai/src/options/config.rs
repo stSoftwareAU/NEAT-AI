@@ -278,12 +278,6 @@ options! {
                 first.threads.saturating_mul(2).max(10),
                 0,
             );
-        /// Old successes tried again in pairs.
-        discovery_replay_max_pairwise: u64 = "discoveryReplayMaxPairwise",
-            count("Discovery replay max pairwise", 10, 0);
-        /// Old successes tried again in threes.
-        discovery_replay_max_triples: u64 = "discoveryReplayMaxTriples",
-            count("Discovery replay max triples", 8, 0);
         /// Scores a replay against today's data before believing it.
         discovery_replay_verify_scores: bool = "discoveryReplayVerifyScores", truthy(false);
         /// Replays scored at once. Unless given, one for each thread, or for

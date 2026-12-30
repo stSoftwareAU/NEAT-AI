@@ -186,10 +186,12 @@ Deno.test("enumerateOptionKeys - pins the real NeatArguments top-level surface",
   // surrogate experiment dropped `evolutionControl` and `preSelection`, leaving
   // 114, removing the caller-supplied cost module dropped `customCost`,
   // leaving 113, and #4240 dropped `trainingBatchSize` and `sparseRatio`, which
-  // the Rust trainer never read, leaving 111.
+  // the Rust trainer never read, leaving 111. #4592 dropped
+  // `discoveryReplayMaxPairwise` and `discoveryReplayMaxTriples`, which nothing
+  // used, leaving 109.
   assertEquals(
     topLevel.length,
-    111,
+    109,
     "NeatArguments top-level key count changed",
   );
   assert(
