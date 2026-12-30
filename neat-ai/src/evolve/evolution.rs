@@ -3,7 +3,6 @@
 
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -14,9 +13,11 @@ use rust_scorer::cost::CostKind;
 use super::corpus::Corpus;
 use super::events::{Note, Notes};
 use super::heavy::{Controls, Ends, Means};
+use super::judge::{Hearing, Judge, Verdict};
 use super::mutate::Operators;
 use super::run::{Outcome, Run};
 use super::state::{Given, Piece};
+use super::watchdog::Watchdog;
 use crate::budget::Deadlines;
 use crate::colour::Colours;
 use crate::crispr::Dna;
@@ -38,8 +39,8 @@ pub struct Setup {
     pub options: Value,
     /// The machine that it runs on.
     pub host: Host,
-    /// The folder of the training data.
-    pub data: PathBuf,
+    /// Who says how good its creatures are.
+    pub judge: Judge,
     /// What it mutates with.
     pub operators: Operators,
     /// Pieces of DNA to try on the best creature.
@@ -88,8 +89,9 @@ impl std::error::Error for Failure {}
 pub struct Evolution {
     notes: Arc<Notes>,
     controls: Arc<Controls>,
+    hearing: Arc<Hearing>,
     stop: Arc<AtomicBool>,
-    ended: Arc<Mutex<Option<Ended>>>,
+    ended: Arc<Mutex<Option<(Ended, Option<Watchdog>)>>>,
     warnings: Vec<String>,
 }
 
@@ -126,7 +128,12 @@ pub(crate) fn cost(name: &str) -> Result<CostKind, Error> {
     })
 }
 
-fn given(setup: Setup, first: &Creature, controls: Arc<Controls>) -> Result<(Given, Vec<String>), Error> {
+fn given(
+    setup: Setup,
+    first: &Creature,
+    controls: Arc<Controls>,
+    hearing: Arc<Hearing>,
+) -> Result<(Given, Vec<String>), Error> {
     let Setup {
         options,
         host,
@@ -140,19 +147,33 @@ fn given(setup: Setup, first: &Creature, controls: Arc<Controls>) -> Result<(Giv
     let outputs = first.structure().output;
     if let Some(weights) = &config.output_weights {
         let weights: Vec<_> = weights.iter().map(|&weight| weight as f32).collect();
-        validate_output_weights(&weights, outputs)
-            .map_err(|cause| Error::option(Refusal::OutOfRange, format!("outputWeights: {cause}")))?;
+        validate_output_weights(&weights, outputs).map_err(|cause| {
+            Error::option(Refusal::OutOfRange, format!("outputWeights: {cause}"))
+        })?;
     }
-    if let Some((_, message)) = training_refusal(config.train_per_gen, &config.cost_name) {
-        return Err(Error::Training(message));
-    }
+    let corpus = match &setup.judge {
+        Judge::Data(folder) => {
+            if let Some((_, message)) = training_refusal(config.train_per_gen, &config.cost_name) {
+                return Err(Error::Training(message));
+            }
+            let corpus = Corpus::open(folder, first.structure().input, outputs)?;
+            Some(Arc::new(corpus))
+        }
+        Judge::Caller if config.output_weights.is_some() => {
+            let message = "outputWeights applies to dataset scoring and training only; a run whose \
+                           caller scores its creatures cannot apply it. Remove outputWeights from \
+                           the options.";
+            return Err(Error::option(Refusal::CrossField, message));
+        }
+        Judge::Caller => None,
+    };
     let dna = setup.dna.iter().map(|dna| Piece {
         name: dna.get("id").as_text().unwrap_or("undefined").to_owned(),
         dna: Dna::read(dna),
     });
     let given = Given {
         means: Means {
-            corpus: Arc::new(Corpus::open(&setup.data, first.structure().input, outputs)?),
+            corpus,
             environment: Arc::new(host.env),
             cost: cost(&config.cost_name)?,
             gpu: setup.gpu,
@@ -161,6 +182,7 @@ fn given(setup: Setup, first: &Creature, controls: Arc<Controls>) -> Result<(Giv
         },
         ends: Ends::default(),
         controls,
+        hearing,
         operators,
         dna: dna.collect(),
         seed,
@@ -179,11 +201,13 @@ impl Evolution {
     pub fn start(setup: Setup, first: Creature, others: Vec<Creature>) -> Result<Self, Error> {
         let (start, colours) = (setup.start, setup.colours);
         let controls = Arc::default();
-        let (given, warnings) = given(setup, &first, Arc::clone(&controls))?;
+        let hearing = Arc::<Hearing>::default();
+        let (given, warnings) = given(setup, &first, Arc::clone(&controls), Arc::clone(&hearing))?;
         let config = &given.means.config;
         let evolution = Self {
             notes: Arc::new(Notes::new(config.verbose, colours)),
             controls,
+            hearing,
             stop: Arc::default(),
             ended: Arc::default(),
             warnings,
@@ -201,7 +225,8 @@ impl Evolution {
                 Err(panic) => Err(Failure::Panic(panic_message(panic.as_ref()).to_owned())),
             };
             let best = run.best().map(|best| (best.shared(), best.rank()));
-            *ended.lock().unwrap_or_else(PoisonError::into_inner) = Some(Ended { result, best });
+            *ended.lock().unwrap_or_else(PoisonError::into_inner) =
+                Some((Ended { result, best }, run.take_watchdog()));
             notes.close();
         };
         let thread = std::thread::Builder::new().name("neat-ai-evolve".to_owned());
@@ -234,7 +259,24 @@ impl Evolution {
             // Whatever came between those two.
             notes.extend(self.notes.read(Duration::ZERO));
         }
-        (notes, ended)
+        // Whoever scores the creatures is watched until here.
+        (notes, ended.map(|(ended, _)| ended))
+    }
+
+    /// Answers the [`Ask`](super::Ask) of a `generation` with a verdict for each of its
+    /// creatures, in the same order. Says whether the run still waited for that.
+    ///
+    /// # Errors
+    ///
+    /// When there are more or fewer verdicts than creatures.
+    pub fn scored(&self, generation: u32, verdicts: Vec<Verdict>) -> Result<bool, Error> {
+        self.hearing.answer(generation, verdicts)
+    }
+
+    /// Ends the run as failed, because its creatures cannot be scored any more, and
+    /// `why`.
+    pub fn fail(&self, why: &str) {
+        self.hearing.fail(why);
     }
 
     /// Asks it to end after this generation. It still waits for what goes on beside it.

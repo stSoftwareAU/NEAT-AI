@@ -91,6 +91,8 @@ pub(super) struct Run {
     scorer: ScorerTotals,
     points: Vec<Point>,
     cut: Option<Cut>,
+    /// What still watches a run that is over, until its caller has heard of that.
+    watchdog: Option<Watchdog>,
 }
 
 /// Whether a run goes on.
@@ -124,12 +126,19 @@ impl Run {
             scorer: ScorerTotals::default(),
             points: Vec::new(),
             cut: None,
+            watchdog: None,
         }
     }
 
     /// The best creature that a complete generation had.
     pub(super) fn best(&self) -> Option<&Member> {
         self.best.as_ref()
+    }
+
+    /// What watches a run of which the caller is a part. The caller can be stuck as well
+    /// as the run, so it is watched until it has heard of the end.
+    pub(super) fn take_watchdog(&mut self) -> Option<Watchdog> {
+        self.watchdog.take()
     }
 
     /// Evolves the creature `first` with the `others`.
@@ -160,8 +169,11 @@ impl Run {
             None => Ok(()),
         });
         let training_outcomes = state.heavy.regressions().totals();
+        let here = Arc::clone(&state.here);
+        let caller_scores = state.means.corpus.is_none();
         self.tear_down(state);
-        drop(watchdog);
+        here.at("caller");
+        self.watchdog = watchdog.filter(|_| caller_scores);
         saved?;
 
         let time = now() - self.start;
@@ -242,6 +254,7 @@ impl Run {
             operators,
         } = step;
         let score = fittest.rank();
+        let best_uuid = fittest.uuid().to_owned();
         let is_better = is_better_champion(score, self.score);
         if is_better {
             self.error = error_of(&fittest, score)?;
@@ -269,6 +282,7 @@ impl Run {
         self.notes
             .happened(Happening::GenerationComplete(Box::new(Generation {
                 generation: self.generation,
+                best_uuid,
                 best_fitness: score,
                 average_fitness: average,
                 population_size: state.members.len(),

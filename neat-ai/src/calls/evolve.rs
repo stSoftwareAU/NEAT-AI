@@ -16,7 +16,9 @@ use super::{Answer, Request, line, object};
 use crate::Error;
 use crate::colour::Colours;
 use crate::evolve::events::Note;
-use crate::evolve::{Ended, Evolution, Failure, Operators, Setup, training_refusal};
+use crate::evolve::{
+    Ask, Ended, Evolution, Failure, Judge, Operators, Setup, Verdict, training_refusal,
+};
 use crate::ffi::{describe, failure};
 use crate::mutation::operator;
 use crate::options::{Host, Value};
@@ -38,7 +40,10 @@ fn run(request: &Request) -> Result<(u64, Arc<Evolution>), Error> {
 /// Says why a run that trains `trainPerGen` creatures in each generation and measures
 /// them with `costName` cannot start, if it cannot.
 pub(super) fn check(request: &Request) -> Answer {
-    let refusal = training_refusal(request.count("trainPerGen")? as u64, request.text("costName")?);
+    let refusal = training_refusal(
+        request.count("trainPerGen")? as u64,
+        request.text("costName")?,
+    );
     let refusal = refusal.map_or(JsonValue::Null, |(reason, message)| {
         object([
             ("reason", JsonValue::String(reason.to_owned())),
@@ -49,7 +54,9 @@ pub(super) fn check(request: &Request) -> Answer {
 }
 
 /// Starts to evolve the first creature of `lines` on the data in `data`, with the
-/// other ones in its population. Answers with the number of the `run`.
+/// other ones in its population. Answers with the number of the `run`. Without `data`
+/// the caller scores the creatures: `evolve.next` tells which, and `evolve.scored` takes
+/// what came of it.
 ///
 /// It takes the `options` as they were written, with the names of the operators to
 /// `mutate` with, the only `squashDraws` if there are any, and the `dna` to try. Of the
@@ -75,7 +82,10 @@ pub(super) fn start(request: &Request, lines: &[&str]) -> Answer {
             env: request.environment()?,
             debug: request.truthy("debug"),
         },
-        data: request.path("data")?.to_path_buf(),
+        judge: match request.optional("data") {
+            Some(_) => Judge::Data(request.path("data")?.to_path_buf()),
+            None => Judge::Caller,
+        },
         operators: Operators {
             operators: operators.collect::<Result<_, _>>()?,
             squashes: squashes.map(|_| squash_draws(request)).transpose()?,
@@ -98,7 +108,8 @@ pub(super) fn start(request: &Request, lines: &[&str]) -> Answer {
 ///
 /// Answers with its `notes` in order: each is a line for the log, or an `event`. Once
 /// it has ended there is an `outcome` too, or a `failure`, and unless no generation was
-/// complete the best `creature` with its `score`.
+/// complete the best `creature` with its `score`. A run without data may also have a
+/// `generation` of `candidates` to score, each with its `uuid` and its `creature`.
 ///
 /// The caller may tell in `usage` what the process holds.
 pub(super) fn next(request: &Request) -> Answer {
@@ -106,11 +117,31 @@ pub(super) fn next(request: &Request) -> Answer {
     let usage = request.optional("usage").map(|_| usage(request));
     let (number, run) = run(request)?;
     let (notes, ended) = run.next(wait, usage.transpose()?);
-    let notes = notes.into_iter().map(|note| match note {
-        Note::Line(said) => line(said),
-        Note::Event(event) => object([("event", written(&event))]),
+    let mut asked = None;
+    let notes = notes.into_iter().filter_map(|note| match note {
+        Note::Line(said) => Some(line(said)),
+        Note::Event(event) => Some(object([("event", written(&event))])),
+        Note::Ask(ask) => {
+            asked = Some(ask);
+            None
+        }
     });
     let mut answer = vec![("notes", JsonValue::Array(notes.collect()))];
+    if let Some(Ask {
+        generation,
+        creatures,
+    }) = asked
+    {
+        let creatures = creatures.iter().map(|(uuid, creature)| {
+            Ok(object([
+                ("uuid", JsonValue::String(uuid.to_string())),
+                ("creature", text(creature)?),
+            ]))
+        });
+        let creatures = creatures.collect::<Result<_, Error>>()?;
+        answer.push(("generation", JsonValue::Number(f64::from(generation))));
+        answer.push(("candidates", JsonValue::Array(creatures)));
+    }
     if let Some(Ended { result, best }) = ended {
         runs(|runs| runs.1.remove(&number));
         answer.push(match result {
@@ -124,14 +155,58 @@ pub(super) fn next(request: &Request) -> Answer {
             }
         });
         if let Some((best, score)) = best {
-            let best = best.to_json().map_err(|cause| {
-                Error::invalid(format!("the best creature is not sound: {}", cause.message))
-            })?;
+            let best = text(&best)?;
             answer.push(("score", JsonValue::Number(score)));
-            answer.push(("creature", JsonValue::String(best)));
+            answer.push(("creature", best));
         }
     }
     Ok(answer)
+}
+
+fn text(creature: &Creature) -> Result<JsonValue, Error> {
+    let text = creature.to_json().map(JsonValue::String);
+    text.map_err(|cause| Error::invalid(format!("the creature is not sound: {}", cause.message)))
+}
+
+/// Takes the `verdicts` on the `candidates` of a `generation` of the `run`, in their
+/// order. Each has an `error`, or `null` for a creature that is of no use, and may have
+/// `tags` for the creature. The run may not wait for them any more.
+pub(super) fn scored(request: &Request) -> Answer {
+    let verdicts = request.array("verdicts")?.iter().map(|verdict| {
+        let verdict = verdict.as_object().map(Request);
+        let verdict = verdict.ok_or_else(|| Error::invalid("a verdict is not an object"))?;
+        let mut tags = Vec::new();
+        if verdict.optional("tags").is_some() {
+            for (name, value) in verdict.object("tags")?.iter() {
+                let value = value.as_str();
+                let value = value
+                    .ok_or_else(|| Error::invalid(format!("the tag '{name}' is not a text")))?;
+                tags.push((name.to_string(), value.to_owned()));
+            }
+        }
+        let error = match verdict.optional("error") {
+            Some(_) => verdict.number("error")?,
+            None => f64::INFINITY,
+        };
+        Ok(Verdict { error, tags })
+    });
+    let verdicts = verdicts.collect::<Result<_, Error>>()?;
+    let generation = request.count("generation")? as u32;
+    let taken = match run(request) {
+        Ok((_, run)) => run.scored(generation, verdicts)?,
+        Err(_) => false,
+    };
+    Ok(vec![("taken", JsonValue::Bool(taken))])
+}
+
+/// Ends the `run` as failed, as the caller cannot score its creatures, and `why`. There
+/// may be no such run any more.
+pub(super) fn fail(request: &Request) -> Answer {
+    let why = request.text("why")?;
+    if let Ok((_, run)) = run(request) {
+        run.fail(why);
+    }
+    Ok(vec![])
 }
 
 /// Asks the `run` to end after this generation. There may be no such run any more.

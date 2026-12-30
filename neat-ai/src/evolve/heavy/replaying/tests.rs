@@ -110,12 +110,14 @@ fn a_replay_scores_what_helped_before() {
     let data = TempDir::new().unwrap();
     let options = options(folder.path(), r#","discoveryReplayVerifyScores":true"#);
     let means = Means {
-        corpus,
+        corpus: Some(corpus),
         ..means(&data, &options, Environment::default())
     };
     let order = means.replay_of(&source, Some(5.0), None, || Some(1));
     let control = Control::default();
-    let outcome = means.replay(&order.unwrap(), &control).unwrap();
+    let outcome = means
+        .replay(means.corpus.as_ref().unwrap(), &order.unwrap(), &control)
+        .unwrap();
     assert!(!outcome.tried.is_empty());
     assert!(!outcome.timed_out);
     let original = outcome.original.expect("a score to compare with");
@@ -128,13 +130,15 @@ fn a_replay_ends_at_its_deadline() {
     let (source, corpus) = remembered(folder.path());
     let data = TempDir::new().unwrap();
     let mut means = means(&data, "{}", Environment::default());
-    means.corpus = corpus;
+    means.corpus = Some(corpus);
     means.config = Arc::new(config(&options(folder.path(), "")));
     let order = means.replay_of(&source, None, None, || None).unwrap();
     let order = Order {
         hard_deadline: Some(now() - 1.0),
         ..order
     };
-    let outcome = means.replay(&order, &Control::default()).unwrap();
+    let outcome = means
+        .replay(means.corpus.as_ref().unwrap(), &order, &Control::default())
+        .unwrap();
     assert!(outcome.timed_out);
 }

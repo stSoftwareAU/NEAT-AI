@@ -7,6 +7,7 @@ use neat_core::Creature;
 use super::breed::Breeder;
 use super::events::Notes;
 use super::heavy::{Controls, Ends, Heavy, Means};
+use super::judge::Hearing;
 use super::member::Member;
 use super::mutate::{Mutator, Operators, broken};
 use super::plateau::Plateau;
@@ -39,6 +40,8 @@ pub(super) struct Given {
     pub(super) ends: Ends,
     /// Where others find the searches of the run.
     pub(super) controls: Arc<Controls>,
+    /// Where the caller answers what it is asked.
+    pub(super) hearing: Arc<Hearing>,
     pub(super) operators: Operators,
     pub(super) dna: Vec<Piece>,
     /// The seed of the run, and the numbers that follow from it.
@@ -53,6 +56,7 @@ pub(super) struct State {
     /// What it is doing.
     pub(super) here: Arc<Whereabouts>,
     pub(super) ends: Ends,
+    pub(super) hearing: Arc<Hearing>,
     pub(super) numbers: Numbers,
     /// Names the parts that the run itself adds to creatures.
     pub(super) new_uuid: Box<dyn FnMut() -> String + Send>,
@@ -85,6 +89,7 @@ impl State {
             means,
             ends,
             controls,
+            hearing,
             operators,
             mut dna,
             seed,
@@ -110,6 +115,7 @@ impl State {
             notes,
             here: Arc::default(),
             ends,
+            hearing,
             numbers,
             dna,
         })

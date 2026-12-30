@@ -50,7 +50,7 @@ fn the_first_generation_is_the_recorded_one() {
     let events: Vec<_> = events
         .filter_map(|note| match note {
             Note::Event(event) => Some(event.what),
-            Note::Line(_) => None,
+            Note::Line(_) | Note::Ask(_) => None,
         })
         .collect();
     let [

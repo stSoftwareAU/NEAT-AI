@@ -9,7 +9,7 @@ use std::time::Duration;
 use neat_core::{Creature, JsonValue};
 
 use super::events::Note;
-use super::{Evolution, Operators, Setup};
+use super::{Evolution, Judge, Operators, Setup};
 use crate::checkpoint;
 use crate::colour::Colours;
 use crate::discovery::gpu::Gpu;
@@ -75,9 +75,7 @@ impl Asked {
 /// # Errors
 ///
 /// When it cannot start, or fails. The best creature so far is in the result then too.
-pub fn run(
-    words: impl Iterator<Item = String>,
-) -> Result<(), Box<dyn AnyError + Send + Sync>> {
+pub fn run(words: impl Iterator<Item = String>) -> Result<(), Box<dyn AnyError + Send + Sync>> {
     let asked = Asked::read(words).map_err(|wrong| format!("{wrong}\n\n{USAGE}"))?;
     let options = match &asked.options {
         Some(file) => json(file)?,
@@ -154,7 +152,7 @@ fn setup(options: Value, data: PathBuf) -> Result<Setup, Box<dyn AnyError + Send
             env: Environment::of_process(),
             debug: false,
         },
-        data,
+        judge: Judge::Data(data),
         operators,
         dna: list(&options, "CRISPRs")?.to_vec(),
         gpu: Gpu::Beside(std::env::current_exe()?),

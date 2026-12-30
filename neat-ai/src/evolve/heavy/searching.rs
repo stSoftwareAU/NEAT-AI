@@ -13,6 +13,7 @@ use crate::discovery::construction::in_workshop;
 use crate::discovery::proposals::synapse;
 use crate::discovery::recording::ChunkSize;
 use crate::discovery::search::{self, Control, Limits, Outcome, Search};
+use crate::evolve::corpus::Corpus;
 use crate::evolve::events::{Discovered, Notes};
 use crate::evolve::last_eight;
 use crate::evolve::member::Member;
@@ -79,16 +80,21 @@ impl Means {
         parts
     }
 
-    /// Searches, and adds the synapses that were found to the creature of `order`.
+    /// Searches in the data of `corpus`, and adds the synapses that were found to the creature of `order`.
     /// `control` has the log, and can stop it.
     ///
     /// # Errors
     ///
     /// When the search failed or was stopped.
-    pub(super) fn search(&self, order: &Order, control: &Control) -> Result<Found, Error> {
+    pub(super) fn search(
+        &self,
+        corpus: &Corpus,
+        order: &Order,
+        control: &Control,
+    ) -> Result<Found, Error> {
         let started = system_epoch_ms();
         let numbers = Numbers::new(order.seed);
-        let search = self.searching(order, numbers.step_seed());
+        let search = self.searching(corpus, order, numbers.step_seed());
         let found = search.run(control)?;
         let ms = system_epoch_ms().saturating_sub(started) as f64;
         let id = &search.id;
@@ -141,7 +147,7 @@ impl Means {
         Some(better)
     }
 
-    fn searching(&self, order: &Order, seed: Option<u32>) -> Search {
+    fn searching(&self, corpus: &Corpus, order: &Order, seed: Option<u32>) -> Search {
         let config = &self.config;
         let folder = config.discovery_base_directory.as_deref();
         let time = |minutes: f64| minutes.min(LONGEST) * MINUTE;
@@ -149,7 +155,7 @@ impl Means {
         Search {
             creature: order.source.shared(),
             id: order.source.uuid().to_owned(),
-            data: self.corpus.folder.clone(),
+            data: corpus.folder.clone(),
             folder: PathBuf::from(folder.unwrap_or(FOLDER)),
             keep_files: config.discovery_disable_cleanup,
             reuse_recording: config.discovery_skip_record_phase,

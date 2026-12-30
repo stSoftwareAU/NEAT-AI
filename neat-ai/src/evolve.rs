@@ -9,6 +9,7 @@ mod evolution;
 pub mod fitness;
 mod generation;
 mod heavy;
+pub mod judge;
 mod lanes;
 pub mod member;
 mod mutate;
@@ -32,6 +33,7 @@ mod watchdog;
 
 pub(crate) use evolution::cost;
 pub use evolution::{Ended, Evolution, Failure, Setup, training_refusal};
+pub use judge::{Ask, Judge, Verdict};
 pub use mutate::Operators;
 pub use run::{Cut, Outcome};
 

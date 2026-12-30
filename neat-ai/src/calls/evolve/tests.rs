@@ -69,7 +69,10 @@ fn a_run_tells_what_it_does_and_gives_its_best_creature() {
         .map(|event| event["generation"].as_u64().unwrap())
         .collect();
     assert_eq!(generations, [1, 2]);
-    let line = notes.iter().find(|note| note.get("text").is_some()).unwrap();
+    let line = notes
+        .iter()
+        .find(|note| note.get("text").is_some())
+        .unwrap();
     assert!(line["level"].is_string(), "{line}");
 
     let outcome = &last[0]["outcome"];
@@ -114,7 +117,10 @@ fn a_request_that_makes_no_sense_starts_nothing() {
     let (request, creature) = asked(data.path(), &json!({}));
     assert_eq!(failure(&request.to_string()), "the request has no creature");
     let unread = failure(&format!("{request}\n{{}}"));
-    assert!(unread.starts_with("the creature cannot be read: "), "{unread}");
+    assert!(
+        unread.starts_with("the creature cannot be read: "),
+        "{unread}"
+    );
     let mut unknown = request;
     unknown["mutate"] = json!(["ADD_NOISE"]);
     let unknown = failure(&format!("{unknown}\n{creature}"));
@@ -131,4 +137,67 @@ fn whether_a_run_can_train_is_known_before_it_starts() {
     let refusal = check(1, "HINGE");
     assert!(refusal["reason"].is_string(), "{refusal}");
     assert!(refusal["message"].as_str().unwrap().contains("trainPerGen"));
+}
+
+#[test]
+fn a_run_without_data_asks_the_caller_for_scores() {
+    let data = TempDir::new().unwrap();
+    let (mut request, creature) = asked(data.path(), &json!({"iterations": 2}));
+    request.as_object_mut().unwrap().remove("data");
+    let run = &ask(&format!("{request}\n{creature}"))[0]["run"];
+    let next = json!({"call": "evolve.next", "run": run, "waitMs": 60_000}).to_string();
+    let mut generations = Vec::new();
+    let last = loop {
+        let answer = ask(&next);
+        let head = &answer[0];
+        if head.get("outcome").is_some() {
+            break answer;
+        }
+        let Some(generation) = head.get("generation") else {
+            continue;
+        };
+        let candidates = head["candidates"].as_array().unwrap();
+        assert_eq!(
+            answer.len(),
+            1 + candidates.len(),
+            "each creature has a line"
+        );
+        assert!(answer[1..].iter().all(|creature| creature["input"] == 3));
+        let verdicts: Vec<_> = (0..candidates.len())
+            .map(|place| match place {
+                0 => json!({"error": null}),
+                _ => json!({"error": place, "tags": {"meanReward": "12.5"}}),
+            })
+            .collect();
+        let scored = json!({
+            "call": "evolve.scored", "run": run, "generation": generation, "verdicts": verdicts,
+        });
+        assert_eq!(ask(&scored.to_string())[0]["taken"], true);
+        generations.push(generation.as_u64().unwrap());
+    };
+    assert_eq!(generations, [1, 2]);
+    assert_eq!(last[0]["outcome"]["error"], 1.0);
+    let tags = last[1]["tags"].as_array().unwrap();
+    assert!(
+        tags.contains(&json!({"name": "meanReward", "value": "12.5"})),
+        "{tags:?}"
+    );
+
+    // The run is over, and nobody minds.
+    let late = json!({"call": "evolve.scored", "run": run, "generation": 2, "verdicts": []});
+    assert_eq!(ask(&late.to_string())[0]["taken"], false);
+    ask(&json!({"call": "evolve.fail", "run": run, "why": "too late"}).to_string());
+}
+
+#[test]
+fn a_caller_can_say_that_it_cannot_score() {
+    let data = TempDir::new().unwrap();
+    let (mut request, creature) = asked(data.path(), &json!({"iterations": 2}));
+    request.as_object_mut().unwrap().remove("data");
+    let run = &ask(&format!("{request}\n{creature}"))[0]["run"];
+    ask(&json!({"call": "evolve.fail", "run": run, "why": "no simulator"}).to_string());
+    let (_, last) = read(run.as_u64().unwrap());
+    let failure = last[0]["failure"]["message"].as_str().unwrap();
+    assert!(failure.contains("no simulator"), "{failure}");
+    assert_eq!(last.len(), 1, "no generation was complete");
 }

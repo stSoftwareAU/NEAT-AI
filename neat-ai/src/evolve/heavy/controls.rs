@@ -57,7 +57,7 @@ mod tests {
             lines
                 .map(|note| match note {
                     Note::Line(line) => line.text,
-                    Note::Event(event) => panic!("{event:?}"),
+                    other => panic!("{other:?}"),
                 })
                 .collect()
         };

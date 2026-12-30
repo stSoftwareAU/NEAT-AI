@@ -43,7 +43,9 @@ mod tests;
 #[derive(Debug, Clone)]
 pub(super) struct Means {
     pub config: Arc<EvolveConfig>,
-    pub corpus: Arc<Corpus>,
+    /// The training data, if there is any. Without it there is nothing to train, to
+    /// search or to replay with.
+    pub corpus: Option<Arc<Corpus>>,
     pub environment: Arc<Environment>,
     /// What the errors are measured by.
     pub cost: CostKind,
@@ -221,6 +223,9 @@ impl Heavy {
         seed: impl FnOnce() -> Option<u32>,
     ) {
         let uuid = source.uuid();
+        let Some(corpus) = self.means.corpus.clone() else {
+            return;
+        };
         let is_same = |task: &Task| matches!(task.kind, Kind::Training { .. }) && task.uuid == uuid;
         if self.is_closed || self.tasks.values().any(is_same) {
             return;
@@ -257,7 +262,7 @@ impl Heavy {
         let means = self.means.clone();
         let is_started = self.begin(uuid, kind, Length::Long, move |stop, log| {
             let is_trained = || is_trained.store(true, Ordering::Relaxed);
-            let lesson = means.train(&order, &is_trained, &|| stop.asked(), log)?;
+            let lesson = means.train(&corpus, &order, &is_trained, &|| stop.asked(), log)?;
             Ok(Made::Lesson(Box::new(lesson)))
         });
         if is_started {
@@ -299,6 +304,9 @@ impl Heavy {
         minutes: Allowance,
         seed: impl FnOnce() -> Option<u32>,
     ) {
+        let Some(corpus) = self.means.corpus.clone() else {
+            return;
+        };
         // A run without an end has no time to share out.
         let left = match minutes {
             Allowance::Minutes(left) => left,
@@ -338,7 +346,7 @@ impl Heavy {
         let (control, means) = (self.controls.open(), self.means.clone());
         let kind = Kind::Search(Arc::clone(&control));
         self.begin(uuid, kind, Length::Long, move |_, _| {
-            let found = means.search(&order, &control)?;
+            let found = means.search(&corpus, &order, &control)?;
             Ok(Made::Found(Box::new(found)))
         });
     }
@@ -372,11 +380,14 @@ impl Heavy {
         let Some(order) = self.next_replay.take() else {
             return;
         };
+        let Some(corpus) = self.means.corpus.clone() else {
+            return;
+        };
         let (control, means) = (self.controls.open(), self.means.clone());
         let kind = Kind::Replay(Arc::clone(&control));
         let uuid = order.source.uuid().to_owned();
         self.begin(&uuid, kind, Length::Short, move |_, _| {
-            let outcome = means.replay(&order, &control)?;
+            let outcome = means.replay(&corpus, &order, &control)?;
             Ok(Made::Replayed(Box::new(outcome)))
         });
     }

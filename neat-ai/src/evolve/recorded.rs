@@ -74,7 +74,7 @@ pub(super) fn given(data: &Path) -> (Given, Creature) {
     numbers.next();
     let given = Given {
         means: Means {
-            corpus: Arc::new(Corpus::open(data, 3, 2).unwrap()),
+            corpus: Some(Arc::new(Corpus::open(data, 3, 2).unwrap())),
             environment: Arc::new(host.env),
             cost: CostKind::from_name(&config.cost_name).unwrap(),
             gpu: Gpu::Missing("none in a test".to_owned()),
@@ -83,6 +83,7 @@ pub(super) fn given(data: &Path) -> (Given, Creature) {
         },
         ends: Ends::default(),
         controls: Arc::default(),
+        hearing: Arc::default(),
         operators: Operators::usual(),
         dna: Vec::new(),
         seed,

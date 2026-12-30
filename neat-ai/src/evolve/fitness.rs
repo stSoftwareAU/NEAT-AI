@@ -58,7 +58,7 @@ pub struct Entrant<'a> {
 }
 
 /// How well a creature does.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Scored {
     /// Its mean error, which is infinite when it cannot be used.
     pub error: f64,
@@ -68,6 +68,8 @@ pub struct Scored {
     pub ms: f64,
     /// The records that it had seen when it was given up, if it was.
     pub given_up_after: Option<u64>,
+    /// What else it is tagged with.
+    pub tags: Vec<(String, String)>,
 }
 
 /// The scores of a generation.
@@ -327,6 +329,7 @@ impl Fitness<'_> {
                 score: f64::NEG_INFINITY,
                 ms: measured.ms,
                 given_up_after: measured.given_up_after,
+                tags: Vec::new(),
             };
             let given_up_here = measured.given_up_after.is_some();
             let ranked = measured.error.and_then(|error| {

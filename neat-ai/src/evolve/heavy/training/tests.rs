@@ -23,7 +23,13 @@ fn order(weight: f64, error: f64) -> Order {
 
 fn train(trainer: &Means, order: &Order) -> (Result<Lesson, Error>, Vec<String>) {
     let mut log = Log::default();
-    let lesson = trainer.train(order, &|| {}, &|| false, &mut log);
+    let lesson = trainer.train(
+        trainer.corpus.as_ref().unwrap(),
+        order,
+        &|| {},
+        &|| false,
+        &mut log,
+    );
     (
         lesson,
         log.lines.into_iter().map(|line| line.text).collect(),
@@ -39,7 +45,13 @@ fn a_training_gives_a_better_creature_and_others_on_the_way() {
     let order = order(1.0, 0.334);
     let is_trained = Cell::new(false);
     let mut log = Log::default();
-    let lesson = trainer.train(&order, &|| is_trained.set(true), &|| false, &mut log);
+    let lesson = trainer.train(
+        trainer.corpus.as_ref().unwrap(),
+        &order,
+        &|| is_trained.set(true),
+        &|| false,
+        &mut log,
+    );
     let Lesson { trained, effect } = lesson.unwrap();
 
     assert!(is_trained.get());

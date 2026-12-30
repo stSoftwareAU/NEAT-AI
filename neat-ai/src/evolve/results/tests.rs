@@ -141,7 +141,7 @@ fn results_join_as_they_did_in_typescript() {
             .into_iter()
             .filter_map(|note| match note {
                 Note::Event(event) => Some(event.what),
-                Note::Line(_) => None,
+                Note::Line(_) | Note::Ask(_) => None,
             });
         let events = events.map(|what| {
             let what = serde_json::to_string(&what).unwrap();
@@ -173,7 +173,7 @@ fn said(verbose: bool, replayed: replay::Outcome) -> Vec<String> {
     notes
         .map(|note| match note {
             Note::Line(line) => line.text,
-            Note::Event(event) => panic!("{event:?}"),
+            other => panic!("{other:?}"),
         })
         .collect()
 }

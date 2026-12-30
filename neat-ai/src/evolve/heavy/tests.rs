@@ -20,7 +20,7 @@ pub(super) fn means(folder: &TempDir, options: &str, environment: Environment) -
     fs::write(folder.path().join("0.bin"), bytes).unwrap();
     Means {
         config: Arc::new(config(options)),
-        corpus: Arc::new(Corpus::open(folder.path(), 1, 1).unwrap()),
+        corpus: Some(Arc::new(Corpus::open(folder.path(), 1, 1).unwrap())),
         environment: Arc::new(environment),
         cost: CostKind::Mse,
         gpu: Gpu::Missing("none in a test".to_owned()),
@@ -76,7 +76,7 @@ impl Bench {
         let notes = self.notes.read(Duration::ZERO).into_iter();
         let line = |note| match note {
             Note::Line(line) => Some(line.text),
-            Note::Event(_) => None,
+            Note::Event(_) | Note::Ask(_) => None,
         };
         notes.filter_map(line).collect()
     }
@@ -234,13 +234,16 @@ fn there_is_one_replay_at_a_time_and_the_newest_is_next() {
         bench.heavy.replay(source, Allowance::Unlimited, || Some(1));
     }
     assert_eq!(bench.heavy.tasks.len(), 1);
+    let next = bench.heavy.next_replay.as_ref().unwrap();
+    assert_eq!(next.source.uuid(), sources[1].uuid());
 
     end.send(()).unwrap();
-    bench.wait();
-    let replayed: Vec<_> = bench.heavy.tasks.values().map(|task| &task.uuid).collect();
-    assert_eq!(replayed, [sources[1].uuid()]);
-    bench.wait();
-    assert!(!bench.heavy.is_replaying());
+    // The second one may be over as soon as the first is taken in.
+    while bench.heavy.is_replaying() {
+        bench.wait();
+    }
+    assert!(bench.heavy.next_replay.is_none());
+    assert_eq!(bench.heavy.spans.len(), 2);
     assert_eq!(
         bench.said(),
         ["held", "[DiscoveryReplayQueue] Replay failed: let go"]

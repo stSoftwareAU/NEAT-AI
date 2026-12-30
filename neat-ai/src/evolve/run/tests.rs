@@ -5,6 +5,7 @@ use super::*;
 use crate::checkpoint;
 use crate::colour::Colours;
 use crate::evolve::events::Note;
+use crate::evolve::judge::Verdict;
 use crate::evolve::recorded;
 use crate::options::EvolveConfig;
 
@@ -60,6 +61,7 @@ impl Started {
             match note {
                 Note::Line(line) => text += &format!("{}: {}\n", line.level.as_str(), line.text),
                 Note::Event(event) => events.push(event.what),
+                Note::Ask(_) => {}
             }
         }
         (text, events)
@@ -157,6 +159,54 @@ fn a_run_past_its_last_deadline_keeps_what_was_complete() {
     );
     assert!(said.contains(&line), "{said}");
     assert!(said.contains("— abandoning 0 in-flight task(s)"), "{said}");
+}
+
+#[test]
+fn a_run_whose_caller_stops_answering_keeps_what_was_complete() {
+    let mut started = started(|config| config.iterations = 1e6);
+    started.given.means.corpus = None;
+    started.run.deadlines = deadlines(MINUTE, 1_000.0, MINUTE);
+    let (hearing, notes) = (
+        Arc::clone(&started.given.hearing),
+        Arc::clone(&started.run.notes),
+    );
+    // It answers twice, and never again.
+    let caller = std::thread::spawn(move || {
+        let mut generations = Vec::new();
+        while generations.len() < 3 {
+            for note in notes.read(Duration::from_secs(60)) {
+                let Note::Ask(ask) = note else { continue };
+                if generations.len() < 2 {
+                    let verdict = Verdict {
+                        error: 0.5,
+                        tags: Vec::new(),
+                    };
+                    let verdicts = vec![verdict; ask.creatures.len()];
+                    assert!(hearing.answer(ask.generation, verdicts).unwrap());
+                }
+                generations.push(ask.generation);
+            }
+        }
+        generations
+    });
+    let outcome = started.go().unwrap();
+    assert_eq!(caller.join().unwrap(), [1, 2, 3]);
+    assert_eq!(outcome.generation, 2);
+    assert_eq!(outcome.termination_reason, Some(Cut::HardDeadline));
+    assert!(outcome.time >= 1_000.0, "{}", outcome.time);
+    assert_eq!(outcome.error, 0.5);
+    assert!(started.run.best().is_some());
+
+    // The caller may be stuck as well, so somebody watches until it has heard of it.
+    assert!(started.run.take_watchdog().is_some());
+}
+
+#[test]
+fn a_run_with_data_is_watched_until_its_end() {
+    let mut started = started(|config| config.iterations = 1.0);
+    started.run.deadlines = deadlines(MINUTE, MINUTE, MINUTE);
+    started.go().unwrap();
+    assert!(started.run.take_watchdog().is_none());
 }
 
 #[test]

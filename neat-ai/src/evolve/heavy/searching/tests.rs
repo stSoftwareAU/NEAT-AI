@@ -50,7 +50,9 @@ fn a_search_without_a_gpu_changes_no_structure() {
     let means = means(&folder, &options, Environment::default());
     let order = order(wide());
     let control = Control::default();
-    let found = means.search(&order, &control).unwrap();
+    let found = means
+        .search(means.corpus.as_ref().unwrap(), &order, &control)
+        .unwrap();
 
     assert_eq!(found.id, order.source.uuid());
     assert_eq!(found.outcome, Discovered::AnalysisIncomplete);
@@ -77,7 +79,9 @@ fn a_search_that_is_stopped_finds_nothing() {
     let means = means(&folder, &options, Environment::default());
     let control = Control::default();
     control.stop("the run is over");
-    let failed = means.search(&order(wide()), &control).unwrap_err();
+    let failed = means
+        .search(means.corpus.as_ref().unwrap(), &order(wide()), &control)
+        .unwrap_err();
     assert!(failed.to_string().contains("the run is over"), "{failed}");
 }
 
@@ -86,7 +90,7 @@ fn what_was_found_is_added() {
     let folder = TempDir::new().unwrap();
     let means = means(&folder, r#"{"costName":"MSE"}"#, Environment::default());
     let order = order(wide());
-    let search = means.searching(&order, Some(1));
+    let search = means.searching(means.corpus.as_ref().unwrap(), &order, Some(1));
     let improved = |proposals: &str| {
         let proposals = JsonValue::parse(proposals).unwrap();
         let proposals = proposals.as_array().unwrap();

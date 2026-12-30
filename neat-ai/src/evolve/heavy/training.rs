@@ -12,6 +12,7 @@ use crate::Error;
 use crate::colour::Style;
 use crate::discovery::log::{Level, Log};
 use crate::discovery::scoring::score_of;
+use crate::evolve::corpus::Corpus;
 use crate::evolve::last_eight;
 use crate::evolve::member::Member;
 use crate::evolve::regressions::Effect;
@@ -95,7 +96,7 @@ impl Means {
         }
     }
 
-    /// Trains the creature of `order`, and then tries smaller and larger steps the
+    /// Trains the creature of `order` on the data in `corpus`, and then tries smaller and larger steps the
     /// same way. It says that it `is_trained` in between, as only the training has a
     /// deadline. Once `stop` says yes, it ends with what it has.
     ///
@@ -104,6 +105,7 @@ impl Means {
     /// When it can't be trained, or came out with no error to trust.
     pub(super) fn train(
         &self,
+        corpus: &Corpus,
         order: &Order,
         is_trained: &dyn Fn(),
         stop: &dyn Fn() -> bool,
@@ -116,7 +118,7 @@ impl Means {
 
         let capture = self.capture(id, source, log);
         let numbers = Numbers::new(order.seed);
-        let run = self.run(order, id, &numbers, log);
+        let run = self.run(corpus, order, id, &numbers, log);
         is_trained();
         if let Some(capture) = capture {
             capture.remove(log);
@@ -167,7 +169,14 @@ impl Means {
     }
 
     /// Trains by the trainer of NEAT-AI-Backpropagation.
-    fn run(&self, order: &Order, id: &str, numbers: &Numbers, log: &mut Log) -> Result<Run, Error> {
+    fn run(
+        &self,
+        corpus: &Corpus,
+        order: &Order,
+        id: &str,
+        numbers: &Numbers,
+        log: &mut Log,
+    ) -> Result<Run, Error> {
         let config = &self.config;
         let mut creature = order.source.creature().clone();
         let error = order.source.tag("error").unwrap_or("NaN").to_owned();
@@ -196,11 +205,11 @@ impl Means {
             },
             || numbers.next(),
         );
-        let folder = fs::canonicalize(&self.corpus.folder)
-            .map_err(|cause| Error::file(&self.corpus.folder, "read the folder", cause))?;
+        let folder = fs::canonicalize(&corpus.folder)
+            .map_err(|cause| Error::file(&corpus.folder, "read the folder", cause))?;
         let folder = folder.to_string_lossy();
         let plan = Plan {
-            records: self.corpus.records as f64,
+            records: corpus.records as f64,
             settings,
             config: Config {
                 disable_random_samples: chosen.disable_random_samples,

@@ -190,7 +190,7 @@ mod tests {
     fn said(notes: &Notes) -> Vec<String> {
         let text = |note| match note {
             Note::Line(line) => line.text,
-            Note::Event(event) => panic!("{event:?}"),
+            other => panic!("{other:?}"),
         };
         notes.read(Duration::ZERO).into_iter().map(text).collect()
     }

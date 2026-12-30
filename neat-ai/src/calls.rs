@@ -141,6 +141,8 @@ fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error
         "breeding.end" => breeding::end(&request)?,
         "evolve.check" => evolve::check(&request)?,
         "evolve.next" => evolve::next(&request)?,
+        "evolve.scored" => evolve::scored(&request)?,
+        "evolve.fail" => evolve::fail(&request)?,
         "evolve.stop" => evolve::stop(&request)?,
         "budget.deadlines" => budget::deadlines(&request)?,
         "budget.left" => budget::left(&request)?,

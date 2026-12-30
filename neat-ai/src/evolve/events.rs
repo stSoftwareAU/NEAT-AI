@@ -8,6 +8,7 @@ use std::time::Duration;
 use jiff::Timestamp;
 use serde::Serialize;
 
+use super::judge::Ask;
 use super::regressions::Reason;
 use super::statistics::{Phases, Throughput};
 use crate::colour::Colours;
@@ -90,6 +91,8 @@ pub enum Happening {
 #[allow(missing_docs)]
 pub struct Generation {
     pub generation: u32,
+    /// The UUID of the fittest creature so far.
+    pub best_uuid: String,
     pub best_fitness: f64,
     pub average_fitness: f64,
     pub population_size: usize,
@@ -123,6 +126,8 @@ pub enum Note {
     Line(Line),
     /// Something that happened.
     Event(Box<Event>),
+    /// A question about creatures, for which the run waits.
+    Ask(Ask),
 }
 
 #[derive(Debug, Default)]
@@ -165,11 +170,9 @@ impl Notes {
     /// Nobody else gets them again.
     pub fn read(&self, wait: Duration) -> Vec<Note> {
         let unread = self.unread.lock().unwrap_or_else(PoisonError::into_inner);
-        let came = self
-            .came
-            .wait_timeout_while(unread, wait, |unread| {
-                unread.notes.is_empty() && !unread.is_over
-            });
+        let came = self.came.wait_timeout_while(unread, wait, |unread| {
+            unread.notes.is_empty() && !unread.is_over
+        });
         let (mut unread, _) = came.unwrap_or_else(PoisonError::into_inner);
         std::mem::take(&mut unread.notes)
     }
@@ -214,6 +217,10 @@ impl Notes {
         let timestamp = Timestamp::now();
         let timestamp = format!("{timestamp:.3}");
         self.leave([Note::Event(Box::new(Event { timestamp, what }))]);
+    }
+
+    pub(super) fn ask(&self, ask: Ask) {
+        self.leave([Note::Ask(ask)]);
     }
 
     fn say(&self, level: Level, text: impl Into<String>) {

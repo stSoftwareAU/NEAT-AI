@@ -62,6 +62,12 @@ impl Member {
         self.uuid.get_or_init(|| identity(&self.creature).into())
     }
 
+    /// That UUID, for a thread that may outlive this.
+    pub(super) fn name(&self) -> Arc<str> {
+        self.uuid();
+        Arc::clone(self.uuid.get().expect("it was asked for"))
+    }
+
     /// Its score, once it has one.
     pub const fn score(&self) -> Option<f64> {
         self.score

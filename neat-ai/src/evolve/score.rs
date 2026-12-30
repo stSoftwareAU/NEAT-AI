@@ -2,8 +2,11 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::time::Instant;
 
-use super::fitness::{Entrant, Fitness, Scored};
+use super::corpus::Corpus;
+use super::fitness::{Entrant, Fitness, Scored, Scores};
+use super::judge;
 use super::member::Member;
 use super::state::State;
 use super::statistics::{ScorerTotals, Work};
@@ -34,41 +37,15 @@ impl State {
     /// do. Two creatures that are the same are scored once. The answer is `None` once
     /// `go_on` answered `false`, and then no creature has a new score.
     pub(super) fn score(&mut self, go_on: &dyn Fn() -> bool) -> Result<Option<Scoring>, Error> {
-        let config = &*self.means.config;
-        let threads = config.threads as usize;
+        let threads = self.means.config.threads as usize;
         let same = without_score(&self.members);
         let name = |places: &Vec<usize>| &self.members[places[0]];
         let entrants: Vec<_> = same.iter().map(name).collect();
-        let entrants = entrants.into_iter().map(|member| Entrant {
-            name: member.uuid(),
-            creature: member.creature(),
-        });
-        let others = self.members.iter();
-        let others = others.filter_map(|member| Some((member.uuid(), member.score()?)));
-
-        let weights = config.output_weights.as_ref();
-        let weights: Option<Vec<_>> =
-            weights.map(|all| all.iter().map(|&weight| weight as f32).collect());
-        let folder = self.means.environment.text("NEAT_AI_RUST_SCORER_TMP_DIR");
-        let fitness = Fitness {
-            data: &self.means.corpus.folder,
-            cost: self.means.cost,
-            output_weights: weights.as_deref(),
-            feedback_loop: config.feedback_loop,
-            cost_of_growth: config.cost_of_growth,
-            program: &config.rust_scorer,
-            temporary: folder.map_or(&self.means.corpus.folder, Path::new),
-            racing: &config.racing,
-            fewest: config.elitism.max(FEWEST) as usize,
-            threads,
-        };
         let mut log = Log::default();
-        let scores = fitness.score(
-            &entrants.collect::<Vec<_>>(),
-            &others.collect::<Vec<_>>(),
-            &mut log,
-            go_on,
-        );
+        let scores = match &self.means.corpus {
+            Some(corpus) => self.score_on(corpus, &entrants, &mut log, go_on),
+            None => self.ask_caller(&entrants, &mut log, go_on),
+        };
         self.notes.add(log);
         let Some(scores) = scores? else {
             return Ok(None);
@@ -77,7 +54,11 @@ impl State {
         let mut times: HashMap<Id, f64> = HashMap::new();
         for (places, scored) in same.iter().zip(&scores.creatures) {
             for &place in places {
-                self.members[place].set_score(scored.error, scored.score);
+                let member = &mut self.members[place];
+                member.set_score(scored.error, scored.score);
+                for (name, value) in &scored.tags {
+                    member.set_tag(name, value);
+                }
             }
             let first = &mut self.members[places[0]];
             if tag_fidelity(first, scored, scores.records) {
@@ -104,6 +85,64 @@ impl State {
             },
         }))
     }
+
+    /// Scores the `entrants` on the data in `corpus`.
+    fn score_on(
+        &self,
+        corpus: &Corpus,
+        entrants: &[&Member],
+        log: &mut Log,
+        go_on: &dyn Fn() -> bool,
+    ) -> Result<Option<Scores>, Error> {
+        let config = &*self.means.config;
+        let others = self.members.iter();
+        let others = others.filter_map(|member| Some((member.uuid(), member.score()?)));
+        let weights = config.output_weights.as_ref();
+        let weights: Option<Vec<_>> =
+            weights.map(|all| all.iter().map(|&weight| weight as f32).collect());
+        let folder = self.means.environment.text("NEAT_AI_RUST_SCORER_TMP_DIR");
+        let fitness = Fitness {
+            data: &corpus.folder,
+            cost: self.means.cost,
+            output_weights: weights.as_deref(),
+            feedback_loop: config.feedback_loop,
+            cost_of_growth: config.cost_of_growth,
+            program: &config.rust_scorer,
+            temporary: folder.map_or(&corpus.folder, Path::new),
+            racing: &config.racing,
+            fewest: config.elitism.max(FEWEST) as usize,
+            threads: config.threads as usize,
+        };
+        fitness.score(&named(entrants), &others.collect::<Vec<_>>(), log, go_on)
+    }
+
+    /// Lets the caller of the run say how good the `entrants` are.
+    fn ask_caller(
+        &self,
+        entrants: &[&Member],
+        log: &mut Log,
+        go_on: &dyn Fn() -> bool,
+    ) -> Result<Option<Scores>, Error> {
+        let start = Instant::now();
+        let creatures = entrants
+            .iter()
+            .map(|member| (member.name(), member.shared()));
+        let creatures = creatures.collect();
+        let verdicts = self
+            .hearing
+            .ask(self.generation, creatures, &self.notes, go_on)?;
+        let ms = start.elapsed().as_secs_f64() * 1000.0;
+        let growth = self.means.config.cost_of_growth;
+        Ok(verdicts.map(|verdicts| judge::scores(&named(entrants), verdicts, ms, growth, log)))
+    }
+}
+
+fn named<'a>(members: &[&'a Member]) -> Vec<Entrant<'a>> {
+    let named = members.iter().map(|member| Entrant {
+        name: member.uuid(),
+        creature: member.creature(),
+    });
+    named.collect()
 }
 
 /// The places of the creatures without a score. Those that are the same are together.

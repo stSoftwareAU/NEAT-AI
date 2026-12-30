@@ -9,6 +9,7 @@ use crate::Error;
 use crate::discovery::replay::{Outcome, Replay};
 use crate::discovery::scoring::Scorer;
 use crate::discovery::search::Control;
+use crate::evolve::corpus::Corpus;
 use crate::evolve::member::Member;
 
 #[cfg(test)]
@@ -59,13 +60,18 @@ impl Means {
         })
     }
 
-    /// Does the replay of `order`. `control` has the log, and can stop it, which is no
+    /// Does the replay of `order` on the data in `corpus`. `control` has the log, and can stop it, which is no
     /// error.
     ///
     /// # Errors
     ///
     /// When a creature can't be scored, or the caches can't be read or written.
-    pub(super) fn replay(&self, order: &Order, control: &Control) -> Result<Outcome, Error> {
+    pub(super) fn replay(
+        &self,
+        corpus: &Corpus,
+        order: &Order,
+        control: &Control,
+    ) -> Result<Outcome, Error> {
         let config = &self.config;
         let end = order
             .minutes
@@ -90,7 +96,7 @@ impl Means {
         };
         let weights = config.output_weights.as_ref();
         let scorer = Scorer {
-            files: self.corpus.files.clone(),
+            files: corpus.files.clone(),
             cost: self.cost,
             output_weights: weights.map(|all| all.iter().map(|&weight| weight as f32).collect()),
             feedback_loop: config.feedback_loop,
