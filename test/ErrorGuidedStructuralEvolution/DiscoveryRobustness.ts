@@ -1,3 +1,4 @@
+import { usualConfig } from "@config/NeatConfig.ts";
 import { assert, assertEquals, assertExists } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
@@ -12,7 +13,6 @@ import {
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import { Creature } from "@creature";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
-import { DEFAULT_COST_OF_GROWTH } from "@config/NeatConfig.ts";
 import { TANH } from "@methods/activations/types/TANH.ts";
 import { initWasmActivation } from "@wasm/mod.ts";
 
@@ -147,7 +147,7 @@ Deno.test({
     // Asking for more than there are gives every neuron worth looking at.
     const chosen = await discoverStructure.selectNeuronsWeightedByError(
       neuronCount * 2,
-      DEFAULT_COST_OF_GROWTH,
+      usualConfig().costOfGrowth,
     );
     assert(chosen.length > 0, "Should find some neurons with an error");
     assertEquals(new Set(chosen).size, chosen.length, "no neuron twice");
@@ -201,7 +201,7 @@ Deno.test({
     const selectedNeurons = await discoverStructure
       .selectNeuronsWeightedByError(
         10,
-        DEFAULT_COST_OF_GROWTH,
+        usualConfig().costOfGrowth,
       );
 
     assertExists(selectedNeurons, "Should return selected neurons");
@@ -252,7 +252,7 @@ Deno.test({
 
     const chosen = await discoverStructure.selectNeuronsWeightedByError(
       10,
-      DEFAULT_COST_OF_GROWTH,
+      usualConfig().costOfGrowth,
     );
     assertEquals(chosen.length, 10);
 
@@ -307,7 +307,7 @@ Deno.test({
     const selectedNeurons = await discoverStructure
       .selectNeuronsWeightedByError(
         5,
-        DEFAULT_COST_OF_GROWTH,
+        usualConfig().costOfGrowth,
       );
 
     assertExists(selectedNeurons, "Should handle zero-error selection");
@@ -356,7 +356,7 @@ Deno.test({
     // wall-clock budget (Issue #2888).
     const chosen = await discoverStructure.selectNeuronsWeightedByError(
       5,
-      DEFAULT_COST_OF_GROWTH,
+      usualConfig().costOfGrowth,
     );
     const analysisResult = await discoverStructure.analyzeSelectedNeurons(
       chosen,
@@ -429,7 +429,7 @@ Deno.test({
     // wall-clock budget (Issue #2888).
     const chosen = await discoverStructure.selectNeuronsWeightedByError(
       10,
-      DEFAULT_COST_OF_GROWTH,
+      usualConfig().costOfGrowth,
     );
     assertEquals(chosen.length, 10);
 

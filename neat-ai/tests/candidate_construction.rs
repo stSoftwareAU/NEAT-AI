@@ -1,5 +1,6 @@
 //! The candidates that discovery makes, against what the TypeScript that this
-//! replaced made of the same proposals.
+//! replaced made of the same proposals. Since #4617 a combination makes no change
+//! again that another one began with, so two cases warn of a change less often.
 
 mod common;
 

@@ -1,3 +1,4 @@
+import { usualConfig } from "@config/NeatConfig.ts";
 import { assert, assertEquals, assertExists } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
@@ -10,7 +11,6 @@ import {
   shouldSkipRustDiscoveryTests,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import { Creature } from "@creature";
-import { DEFAULT_COST_OF_GROWTH } from "@config/NeatConfig.ts";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { TANH } from "@methods/activations/types/TANH.ts";
 import { initWasmForTests } from "../_initWasm.ts";
@@ -103,7 +103,7 @@ Deno.test({
 
     const selected = await discoverStructure.selectNeuronsWeightedByError(
       3,
-      DEFAULT_COST_OF_GROWTH,
+      usualConfig().costOfGrowth,
     );
     assertEquals(selected.length, 3);
 
@@ -165,7 +165,7 @@ Deno.test({
     // Selection should work without warnings on valid data
     const selected = await discoverStructure.selectNeuronsWeightedByError(
       2,
-      DEFAULT_COST_OF_GROWTH,
+      usualConfig().costOfGrowth,
     );
 
     assertExists(selected, "Should return selection");

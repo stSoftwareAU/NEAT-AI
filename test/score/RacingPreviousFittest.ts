@@ -28,7 +28,7 @@ import {
   __resetRacingSessionRunner,
   __setRacingSessionRunnerForTests,
 } from "../../src/score/RacingScorerSession.ts";
-import { resolveRacingConfig } from "@config/RacingConfig.ts";
+import { createNeatConfig } from "@config/NeatConfig.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 import {
   buildDataSet,
@@ -136,7 +136,7 @@ Deno.test("previousFittest: a scored creature never reaches the scorer", async (
       undefined,
       undefined,
       // Racing on: the exemption must hold on the racing path too.
-      resolveRacingConfig({ enabled: true }),
+      createNeatConfig({ racing: { enabled: true } }).racing,
     );
     await fitness.calculate(population);
 

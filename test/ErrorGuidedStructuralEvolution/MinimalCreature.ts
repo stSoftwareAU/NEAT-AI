@@ -1,3 +1,4 @@
+import { usualConfig } from "@config/NeatConfig.ts";
 import { assert, assertExists } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
@@ -10,7 +11,6 @@ import {
   shouldSkipRustDiscoveryTests,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import { Creature } from "@creature";
-import { DEFAULT_COST_OF_GROWTH } from "@config/NeatConfig.ts";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
@@ -75,7 +75,7 @@ Deno.test({
     // Selection should handle requesting more neurons than exist
     const selected = await discoverStructure.selectNeuronsWeightedByError(
       6,
-      DEFAULT_COST_OF_GROWTH,
+      usualConfig().costOfGrowth,
     );
     assertExists(selected, "Should return selection");
     assert(
@@ -154,7 +154,7 @@ Deno.test({
     // Request more neurons than exist (6 > 2)
     const selected = await discoverStructure.selectNeuronsWeightedByError(
       6,
-      DEFAULT_COST_OF_GROWTH,
+      usualConfig().costOfGrowth,
     );
     assertExists(selected, "Should return selection");
     assert(
@@ -252,7 +252,7 @@ Deno.test({
     // Request 10 neurons when only 3 exist
     const selected = await discoverStructure.selectNeuronsWeightedByError(
       10,
-      DEFAULT_COST_OF_GROWTH,
+      usualConfig().costOfGrowth,
     );
     assertExists(selected, "Should return selection");
     assert(

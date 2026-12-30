@@ -100,7 +100,7 @@ surface:
    - `basePopulationFraction <= maxPopulationFraction`
 6. **Discovery focus neuron UUIDs:** Must be an array of non-empty strings.
 7. **Range constraints:** Many numeric options have minimum/maximum bounds
-   enforced by `parseNumber()`. See the topic detail docs for specific ranges.
+   enforced in Rust. [EVOLVE_OPTIONS.md](../EVOLVE_OPTIONS.md) lists them all.
 
 ## 👀 See also
 
