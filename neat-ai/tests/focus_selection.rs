@@ -6,7 +6,7 @@
 
 mod common;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
@@ -53,6 +53,7 @@ fn choose(case: &JsonObject) -> Focus {
         creature: &Creature::from_json(&creature).expect("a creature"),
         recording: Path::new(NO_RECORDING),
         recorded_errors: &errors,
+        tried: &HashSet::new(),
         count: number(case.get("count")) as usize,
         cost_of_growth: number(case.get("costOfGrowth")),
         random: &mut || draws.next().expect("no more draws than were recorded"),
@@ -216,6 +217,7 @@ struct Ask<'a> {
     hidden: usize,
     recording: &'a Path,
     errors: &'a [(&'a str, f64)],
+    tried: &'a [&'a str],
     count: usize,
     cost: f64,
     draws: &'a [f64],
@@ -227,6 +229,7 @@ impl Default for Ask<'_> {
             hidden: 4,
             recording: Path::new(NO_RECORDING),
             errors: &[],
+            tried: &[],
             count: 2,
             cost: 0.001,
             draws: &[],
@@ -241,6 +244,7 @@ impl Ask<'_> {
             creature: &creature(self.hidden),
             recording: self.recording,
             recorded_errors: &self.errors.iter().copied().collect(),
+            tried: &self.tried.iter().map(|uuid| uuid.to_string()).collect(),
             count: self.count,
             cost_of_growth: self.cost,
             random: &mut || draws.next().expect("another draw"),
@@ -379,6 +383,7 @@ fn times_chosen(most: f64, count: usize) -> Vec<usize> {
             creature: &creature,
             recording: Path::new(NO_RECORDING),
             recorded_errors: &errors.iter().copied().collect(),
+            tried: &HashSet::new(),
             count,
             cost_of_growth: 0.001,
             random: &mut random,
@@ -465,6 +470,46 @@ fn no_neuron_has_more_than_a_quarter_of_the_weight() {
 }
 
 #[test]
+fn every_neuron_has_its_turn_before_any_has_a_second_one() {
+    let names: Vec<_> = (1..100).map(|at| format!("hidden-{at}")).collect();
+    // The errors go from 1 to 10,000, so a few neurons have most of the weight.
+    let errors = names.iter().enumerate();
+    let errors: Vec<_> = errors
+        .map(|(at, name)| (name.as_str(), 10_f64.powf(at as f64 / 24.5)))
+        .collect();
+    // Spread evenly, by the golden ratio.
+    let draws: Vec<_> = (1..200)
+        .map(|at| (f64::from(at) * 0.618_034).fract())
+        .collect();
+    let mut tried: Vec<String> = vec![];
+    while tried.len() < names.len() {
+        let focus = Ask {
+            hidden: 100,
+            errors: &errors,
+            tried: &tried.iter().map(String::as_str).collect::<Vec<_>>(),
+            count: 9,
+            draws: &draws,
+            ..Ask::default()
+        }
+        .focus();
+        let new: Vec<_> = chosen(&focus).into_iter().map(String::from).collect();
+        assert_eq!(new.len(), 9);
+        assert!(new.iter().all(|one| !tried.contains(one)), "{new:?}");
+        tried.extend(new);
+    }
+    let focus = Ask {
+        hidden: 100,
+        errors: &errors,
+        tried: &tried.iter().map(String::as_str).collect::<Vec<_>>(),
+        ..Ask::default()
+    }
+    .focus();
+    assert_eq!(focus.method, Method::NoneViable);
+    assert!(said(&focus, Level::Info, "that are left"));
+    assert!(!said(&focus, Level::Warn, "costOfGrowth"));
+}
+
+#[test]
 fn takes_every_neuron_once_when_there_are_too_few() {
     for hidden in [0, 1, 2, 50] {
         let focus = Ask {
@@ -538,6 +583,7 @@ fn a_creature_that_cannot_be_ranked_is_an_error() {
         creature: &Creature::from_json(creature).expect("a creature"),
         recording: Path::new(NO_RECORDING),
         recorded_errors: &HashMap::new(),
+        tried: &HashSet::new(),
         count: 1,
         cost_of_growth: 0.001,
         random: &mut || 0.0,
