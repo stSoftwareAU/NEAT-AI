@@ -1,0 +1,17 @@
+/home/user/wt-cy/paired/release/deps/arrow-19b457789a49ffdc.d: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/array/mod.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/compute/mod.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/compute/kernels.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/datatypes/mod.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/error.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/tensor.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/util/mod.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/util/string_writer.rs
+
+/home/user/wt-cy/paired/release/deps/libarrow-19b457789a49ffdc.rlib: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/array/mod.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/compute/mod.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/compute/kernels.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/datatypes/mod.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/error.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/tensor.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/util/mod.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/util/string_writer.rs
+
+/home/user/wt-cy/paired/release/deps/libarrow-19b457789a49ffdc.rmeta: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/array/mod.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/compute/mod.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/compute/kernels.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/datatypes/mod.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/error.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/tensor.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/util/mod.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/util/string_writer.rs
+
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/lib.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/array/mod.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/compute/mod.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/compute/kernels.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/datatypes/mod.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/error.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/tensor.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/util/mod.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrow-60.3.0/src/util/string_writer.rs:
+
+# env-dep:CARGO_PKG_VERSION=60.3.0
