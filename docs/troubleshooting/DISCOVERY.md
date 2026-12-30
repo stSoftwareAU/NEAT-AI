@@ -253,10 +253,6 @@ small, too noisy, or not representative of the problem domain:
   ```typescript
   discoverySampleRate: 0.5, // 50% of records (default: 0.2)
   ```
-- **Increase `discoveryBatchSize`** for more observations per batch:
-  ```typescript
-  discoveryBatchSize: 256, // Default: 128
-  ```
 - Ensure your training dataset adequately covers the input space — discovery
   cannot find structural improvements if the data does not expose the weaknesses
   in the current network topology

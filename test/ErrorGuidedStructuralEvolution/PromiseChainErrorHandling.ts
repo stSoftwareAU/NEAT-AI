@@ -1,3 +1,5 @@
+import { stubRecording } from "./_stubRecording.ts";
+import { recordSamples } from "./_recordSamples.ts";
 import { assert } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
@@ -19,14 +21,7 @@ function makeStubDeps() {
   return {
     isRustDiscoveryEnabled: () => true,
     isRustLibraryAvailable: () => true,
-    recordDiscovery: (input: { temp_dir: string }) => ({
-      success: true,
-      file: `${input.temp_dir}/chunk.parquet`,
-    }),
-    mergeDiscoveryParquet: (input: { outputFile: string }) => ({
-      success: true,
-      outputFile: input.outputFile,
-    }),
+    recordTrainingData: stubRecording(),
     analyzeParallel: () => ({
       success: true,
       helpfulNeurons: [],
@@ -85,26 +80,18 @@ Deno.test({
       makeStubDeps(),
     );
 
-    const neuronPromisesMap: Map<number, Promise<void>> = new Map();
-
-    discoverStructure.initialize(neuronPromisesMap);
+    discoverStructure.initialize();
 
     const testData: DataRecordInterface[] = [
       { input: new Float32Array([1.0]), output: new Float32Array([0.5]) },
       { input: new Float32Array([2.0]), output: new Float32Array([1.0]) },
     ];
 
-    const recorded = discoverStructure.record(testData, neuronPromisesMap);
-    assert(recorded, "Record should succeed");
-
-    const flushSuccess = await discoverStructure.flushRustRecording();
-    if (recorded && !flushSuccess) {
-      throw new Error("Rust recording flush failed");
-    }
+    const recorded = await recordSamples(discoverStructure, testData);
+    assert(recorded.complete, "Record should succeed");
 
     // Await all promises directly — if a deadlock occurs the test runner's
     // own timeout will catch it rather than relying on an in-test timer.
-    await Promise.all([...neuronPromisesMap.values()]);
 
     await discoverStructure.cleanUp();
   },

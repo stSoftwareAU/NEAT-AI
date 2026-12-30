@@ -11,6 +11,8 @@
  * 4. Falls back to a single unbatched call when chunking is disabled
  *    (backwards-compatible path).
  */
+import { stubRecording } from "./_stubRecording.ts";
+import { recordSamples } from "./_recordSamples.ts";
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { DiscoverStructure } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
@@ -132,11 +134,7 @@ async function runWithMockedAnalyzeParallel(
   const deps: Partial<DiscoverStructureDeps> = {
     isRustDiscoveryEnabled: () => true,
     isRustLibraryAvailable: () => true,
-    recordDiscovery: () => ({ success: true, file: tempParquetPath }),
-    mergeDiscoveryParquet: () => ({
-      success: true,
-      outputFile: tempParquetPath,
-    }),
+    recordTrainingData: stubRecording({ recording: tempParquetPath }),
     analyseSquashes: noSquashes,
     analyzeParallel: (input) => {
       capturedFocusSizes.push(input.focusNeurons.length);
@@ -151,12 +149,10 @@ async function runWithMockedAnalyzeParallel(
   };
 
   const structure = new DiscoverStructure(creature, 600, 100, deps);
-  const neuronPromises = new Map<number, Promise<void>>();
-  structure.initialize(neuronPromises);
+  structure.initialize();
 
   // Force a parquetFilePath so ensureRustCombinedAnalysis proceeds.
-  structure.record(makeTrainingData(), neuronPromises);
-  await structure.flushRustRecording();
+  await recordSamples(structure, makeTrainingData());
 
   const config = createNeatConfig({
     discoveryAnalysisTimeoutMinutes: 10,

@@ -33,22 +33,12 @@ const MAX_C_STRING_BYTES = 128 * 1024 * 1024; // 128 MiB guard for FFI strings
  * FFI symbols for the Rust library.
  */
 type RustDiscoverySymbols = {
-  "record_discovery": {
-    parameters: ["pointer"];
-    result: "pointer";
-    nonblocking: true;
-  };
   "analyze_parallel": {
     parameters: ["pointer"];
     result: "pointer";
     nonblocking: true;
   };
   "read_discovery_records_ffi": {
-    parameters: ["pointer"];
-    result: "pointer";
-    nonblocking: true;
-  };
-  "merge_discovery_parquet": {
     parameters: ["pointer"];
     result: "pointer";
     nonblocking: true;
@@ -82,22 +72,12 @@ type RustDiscoverySymbols = {
  * blocking.
  */
 export const RUST_DISCOVERY_SYMBOLS: RustDiscoverySymbols = {
-  "record_discovery": {
-    parameters: ["pointer"],
-    result: "pointer",
-    nonblocking: true,
-  },
   "analyze_parallel": {
     parameters: ["pointer"],
     result: "pointer",
     nonblocking: true,
   },
   "read_discovery_records_ffi": {
-    parameters: ["pointer"],
-    result: "pointer",
-    nonblocking: true,
-  },
-  "merge_discovery_parquet": {
     parameters: ["pointer"],
     result: "pointer",
     nonblocking: true,

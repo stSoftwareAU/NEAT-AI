@@ -1,4 +1,5 @@
 import { usualConfig } from "@config/NeatConfig.ts";
+import { recordSamples } from "./_recordSamples.ts";
 import { assert, assertExists } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
@@ -59,18 +60,9 @@ Deno.test({
       60,
       DEFAULT_RUST_FLUSH_RECORDS,
     );
-    const neuronPromisesMap: Map<number, Promise<void>> = new Map();
-
-    discoverStructure.initialize(neuronPromisesMap);
-    const recorded = discoverStructure.record(trainingData, neuronPromisesMap);
-    assert(recorded, "Record should succeed");
-    await Promise.all([...neuronPromisesMap.values()]);
-
-    // Flush Rust recording if using Rust
-    const flushSuccess = await discoverStructure.flushRustRecording();
-    if (recorded && !flushSuccess) {
-      throw new Error("Rust recording flush failed");
-    }
+    discoverStructure.initialize();
+    const recorded = await recordSamples(discoverStructure, trainingData);
+    assert(recorded.complete, "Record should succeed");
 
     // Selection should handle requesting more neurons than exist
     const selected = await discoverStructure.selectNeuronsWeightedByError(
@@ -138,18 +130,9 @@ Deno.test({
       60,
       DEFAULT_RUST_FLUSH_RECORDS,
     );
-    const neuronPromisesMap: Map<number, Promise<void>> = new Map();
-
-    discoverStructure.initialize(neuronPromisesMap);
-    const recorded = discoverStructure.record(trainingData, neuronPromisesMap);
-    assert(recorded, "Record should succeed");
-    await Promise.all([...neuronPromisesMap.values()]);
-
-    // Flush Rust recording if using Rust
-    const flushSuccess = await discoverStructure.flushRustRecording();
-    if (recorded && !flushSuccess) {
-      throw new Error("Rust recording flush failed");
-    }
+    discoverStructure.initialize();
+    const recorded = await recordSamples(discoverStructure, trainingData);
+    assert(recorded.complete, "Record should succeed");
 
     // Request more neurons than exist (6 > 2)
     const selected = await discoverStructure.selectNeuronsWeightedByError(
@@ -236,18 +219,9 @@ Deno.test({
       60,
       DEFAULT_RUST_FLUSH_RECORDS,
     );
-    const neuronPromisesMap: Map<number, Promise<void>> = new Map();
-
-    discoverStructure.initialize(neuronPromisesMap);
-    const recorded = discoverStructure.record(trainingData, neuronPromisesMap);
-    assert(recorded, "Record should succeed");
-    await Promise.all([...neuronPromisesMap.values()]);
-
-    // Flush Rust recording if using Rust
-    const flushSuccess = await discoverStructure.flushRustRecording();
-    if (recorded && !flushSuccess) {
-      throw new Error("Rust recording flush failed");
-    }
+    discoverStructure.initialize();
+    const recorded = await recordSamples(discoverStructure, trainingData);
+    assert(recorded.complete, "Record should succeed");
 
     // Request 10 neurons when only 3 exist
     const selected = await discoverStructure.selectNeuronsWeightedByError(

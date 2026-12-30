@@ -10,6 +10,7 @@
  * The FFI is mocked, so no GPU and no built NEAT-AI-Discovery library are
  * required. The assertions are on the payload NEAT-AI actually hands to Rust.
  */
+import { stubRecording } from "./_stubRecording.ts";
 import { assert, assertEquals } from "@std/assert";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { Creature } from "@creature";
@@ -50,11 +51,7 @@ function makeCapturingDeps(
   return {
     isRustDiscoveryEnabled: () => true,
     isRustLibraryAvailable: () => true,
-    recordDiscovery: () => ({ success: true, file: "chunk.parquet" }),
-    mergeDiscoveryParquet: () => ({
-      success: true,
-      outputFile: "merged.parquet",
-    }),
+    recordTrainingData: stubRecording(),
     analyzeParallel: (input: RustParallelAnalysisInput) => {
       captured.push(input);
       const result: RustParallelAnalysisResult = {

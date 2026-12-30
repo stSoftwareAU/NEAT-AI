@@ -1,3 +1,4 @@
+import { recordSamples } from "./_recordSamples.ts";
 import { assert, fail } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
@@ -141,17 +142,9 @@ Deno.test({
       60,
       DEFAULT_RUST_FLUSH_RECORDS,
     );
-    const neuronPromisesMap: Map<number, Promise<void>> = new Map();
-    discoverStructure.initialize(neuronPromisesMap);
-    const recorded = discoverStructure.record(trainingData, neuronPromisesMap);
-    assert(recorded, "Record should succeed");
-    await Promise.all([...neuronPromisesMap.values()]);
-
-    // Flush Rust recording if using Rust
-    const flushSuccess = await discoverStructure.flushRustRecording();
-    if (recorded && !flushSuccess) {
-      throw new Error("Rust recording flush failed");
-    }
+    discoverStructure.initialize();
+    const recorded = await recordSamples(discoverStructure, trainingData);
+    assert(recorded.complete, "Record should succeed");
 
     const hidden3Id = wireToId.get(hidden3.uuid!);
     assert(hidden3Id !== undefined, "hidden-3 should resolve to a runtime id");

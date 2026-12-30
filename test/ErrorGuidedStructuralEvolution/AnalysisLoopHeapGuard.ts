@@ -15,6 +15,8 @@
  * returning whatever candidates have accumulated so far and recording
  * `perfStats.analysisHeapAborted = true`, instead of pressing on into OOM.
  */
+import { stubRecording } from "./_stubRecording.ts";
+import { recordSamples } from "./_recordSamples.ts";
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { DiscoverStructure } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
@@ -105,11 +107,7 @@ async function runWith(
   const deps: Partial<DiscoverStructureDeps> = {
     isRustDiscoveryEnabled: () => true,
     isRustLibraryAvailable: () => true,
-    recordDiscovery: () => ({ success: true, file: tempParquetPath }),
-    mergeDiscoveryParquet: () => ({
-      success: true,
-      outputFile: tempParquetPath,
-    }),
+    recordTrainingData: stubRecording({ recording: tempParquetPath }),
     analyseSquashes: noSquashes,
     analyzeParallel: (input) => {
       chunkCalls += input.focusNeurons.length > 0 ? 1 : 0;
@@ -132,10 +130,8 @@ async function runWith(
   const structure = new DiscoverStructure(creature, 600, 100, deps, {
     baseDirectory,
   });
-  const neuronPromises = new Map<number, Promise<void>>();
-  structure.initialize(neuronPromises);
-  structure.record(makeTrainingData(), neuronPromises);
-  await structure.flushRustRecording();
+  structure.initialize();
+  await recordSamples(structure, makeTrainingData());
 
   const config = createNeatConfig({
     discoveryAnalysisTimeoutMinutes: 10,

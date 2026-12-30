@@ -11,7 +11,6 @@ Deno.test("formatDiscoveryPerformanceSummary includes coordinated structural can
       recordPhaseTime: 0,
       initializationTime: 0,
       fileProcessingTime: 0,
-      promiseWaitTime: 0,
 
       // Analysis phase stats
       neuronsAnalyzed: 0,

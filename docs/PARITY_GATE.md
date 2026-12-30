@@ -25,7 +25,7 @@ flowchart LR
     Pin["deno.json<br/>neatCore.rev (SHA)"] --> S1["Step 1<br/>Core dependency policy<br/>CoreDependencyPolicy.ts"]
     S1 --> S2["Step 2<br/>./build.sh<br/>sync wasm_activation/pkg"]
     S2 --> S3["Step 3<br/>Rust library<br/>cargo build + cargo test"]
-    S3 --> S4["Step 4<br/>TS ↔ Rust parity tests<br/>WasmJsScoreParity + MSE<br/>+ CreatureRustRoundTrip<br/>+ RustMutationParity<br/>+ RustDistanceParity<br/>+ RustAlignmentParity<br/>+ RustCrossoverParity<br/>+ RustParentChoiceParity<br/>+ FailureCacheParity<br/>+ SuccessCacheParity<br/>+ CandidateSelectionParity<br/>+ CandidateConstructionParity<br/>+ SquashAnalysisParity<br/>+ FocusSelectionParity"]
+    S3 --> S4["Step 4<br/>TS ↔ Rust parity tests<br/>WasmJsScoreParity + MSE<br/>+ CreatureRustRoundTrip<br/>+ RustMutationParity<br/>+ RustDistanceParity<br/>+ RustAlignmentParity<br/>+ RustCrossoverParity<br/>+ RustParentChoiceParity<br/>+ FailureCacheParity<br/>+ SuccessCacheParity<br/>+ CandidateSelectionParity<br/>+ CandidateConstructionParity<br/>+ SquashAnalysisParity<br/>+ FocusSelectionParity<br/>+ RecordingParity"]
     S4 --> Pass{"all pass?"}
     Pass -- "yes" --> Sign["Sign-off / release"]
     Pass -- "no" --> Block["Block repin<br/>(see Failure response)"]
@@ -118,7 +118,8 @@ NEAT_AI_LIB_PATH="$PWD/target/release" deno test \
   test/discovery/CandidateSelectionParity.ts \
   test/discovery/CandidateConstructionParity.ts \
   test/discovery/SquashAnalysisParity.ts \
-  test/discovery/FocusSelectionParity.ts
+  test/discovery/FocusSelectionParity.ts \
+  test/discovery/RecordingParity.ts
 ```
 
 Runs the TypeScript-side tests that cross the native boundary:
@@ -195,6 +196,12 @@ Runs the TypeScript-side tests that cross the native boundary:
   hardly hears is not chosen but offered for removal, and that the file beside
   the recording says so. What the TypeScript chose in 22 cases with the same
   random numbers is compared in step 3.
+- `test/discovery/RecordingParity.ts` — the recording of what a creature does
+  with the training data, which moved to the `neat-ai` crate (Issue #4471).
+  `recording_through_rust_parity` records a neuron that gives twice what it
+  hears and asserts its activations and errors in the file. What the TypeScript
+  recorded of creatures with every kind of neuron is compared in step 3, by
+  `direct_native_recording_analysis_parity`.
 
 **Expected artefact:** `ok | N passed | 0 failed` in the Deno test summary.
 
@@ -212,12 +219,13 @@ Runs the TypeScript-side tests that cross the native boundary:
 > (`FailureCacheParity.ts`, `SuccessCacheParity.ts`), the choice of discovery
 > candidates (`CandidateSelectionParity.ts`), the making of them
 > (`CandidateConstructionParity.ts`), the search for better activation functions
-> (`SquashAnalysisParity.ts`), and the choice of the neurons to look at
-> (`FocusSelectionParity.ts`) — these are the only TS-side surfaces that cross
-> the native boundary in a way that could drift independently. The removed
-> helpers had no remaining TS implementation to compare against, so excluding
-> them from the gate is correct. The creature row goes when #4458 deletes the
-> TypeScript `Creature`.
+> (`SquashAnalysisParity.ts`), the choice of the neurons to look at
+> (`FocusSelectionParity.ts`), and the recording of the training data
+> (`RecordingParity.ts`) — these are the only TS-side surfaces that cross the
+> native boundary in a way that could drift independently. The removed helpers
+> had no remaining TS implementation to compare against, so excluding them from
+> the gate is correct. The creature row goes when #4458 deletes the TypeScript
+> `Creature`.
 
 ## Release checklist
 

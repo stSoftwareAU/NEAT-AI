@@ -36,6 +36,7 @@ use crate::random::{self, SeededRandom};
 mod analysis;
 mod construction;
 mod focus;
+mod recording;
 
 type Answer = Result<Vec<(&'static str, JsonValue)>, Error>;
 
@@ -68,6 +69,8 @@ pub fn answer(request: &str) -> Result<String, Error> {
                 failure_cache::is_cached(request.path("cacheDir")?, &request.candidate()?)?;
             vec![("cached", JsonValue::Bool(cached))]
         }
+        "discovery.record" => recording::record(&request)?,
+        "discovery.stopRecording" => recording::stop(&request)?,
         "discovery.recordFailure" => record_failure(&request)?,
         "discovery.pruneCache" => {
             let left = prune_cache(
@@ -435,6 +438,14 @@ impl<'a> Request<'a> {
     fn milliseconds(&self, name: &str) -> Result<Duration, Error> {
         Duration::try_from_secs_f64(self.number(name)? / 1000.0)
             .map_err(|cause| Error::invalid(format!("'{name}' is not a time span: {cause}")))
+    }
+
+    /// When to stop, in milliseconds since 1970. Never, unless the request says.
+    fn deadline(&self) -> Result<f64, Error> {
+        match self.optional("deadline") {
+            Some(_) => self.number("deadline"),
+            None => Ok(f64::INFINITY),
+        }
     }
 
     fn creature(&self) -> Result<Creature, Error> {

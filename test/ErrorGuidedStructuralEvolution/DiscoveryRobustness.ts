@@ -1,4 +1,5 @@
 import { usualConfig } from "@config/NeatConfig.ts";
+import { recordSamples } from "./_recordSamples.ts";
 import { assert, assertEquals, assertExists } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
@@ -131,18 +132,9 @@ Deno.test({
       5, // Reduced from 60s to 5s for faster tests
       DEFAULT_RUST_FLUSH_RECORDS,
     );
-    const neuronPromisesMap: Map<number, Promise<void>> = new Map();
-
-    discoverStructure.initialize(neuronPromisesMap);
-    const recorded = discoverStructure.record(trainingData, neuronPromisesMap);
-    assert(recorded, "Record should succeed");
-    await Promise.all([...neuronPromisesMap.values()]);
-
-    // Flush Rust recording if using Rust
-    const flushSuccess = await discoverStructure.flushRustRecording();
-    if (recorded && !flushSuccess) {
-      throw new Error("Rust recording flush failed");
-    }
+    discoverStructure.initialize();
+    const recorded = await recordSamples(discoverStructure, trainingData);
+    assert(recorded.complete, "Record should succeed");
 
     // Asking for more than there are gives every neuron worth looking at.
     const chosen = await discoverStructure.selectNeuronsWeightedByError(
@@ -181,18 +173,9 @@ Deno.test({
       5, // Reduced from 60s to 5s for faster tests
       DEFAULT_RUST_FLUSH_RECORDS,
     );
-    const neuronPromisesMap: Map<number, Promise<void>> = new Map();
-
-    discoverStructure.initialize(neuronPromisesMap);
-    const recorded = discoverStructure.record(trainingData, neuronPromisesMap);
-    assert(recorded, "Record should succeed");
-    await Promise.all([...neuronPromisesMap.values()]);
-
-    // Flush Rust recording if using Rust
-    const flushSuccess = await discoverStructure.flushRustRecording();
-    if (recorded && !flushSuccess) {
-      throw new Error("Rust recording flush failed");
-    }
+    discoverStructure.initialize();
+    const recorded = await recordSamples(discoverStructure, trainingData);
+    assert(recorded.complete, "Record should succeed");
 
     // selectNeuronsWeightedByError should complete even if selection is
     // difficult. Termination is the behaviour under test; a genuine infinite
@@ -234,18 +217,9 @@ Deno.test({
       0.1,
       DEFAULT_RUST_FLUSH_RECORDS,
     );
-    const neuronPromisesMap: Map<number, Promise<void>> = new Map();
-
-    discoverStructure.initialize(neuronPromisesMap);
-    const recorded = discoverStructure.record(trainingData, neuronPromisesMap);
-    assert(recorded, "Record should succeed");
-    await Promise.all([...neuronPromisesMap.values()]);
-
-    // Flush Rust recording if using Rust
-    const flushSuccess = await discoverStructure.flushRustRecording();
-    if (recorded && !flushSuccess) {
-      throw new Error("Rust recording flush failed");
-    }
+    discoverStructure.initialize();
+    const recorded = await recordSamples(discoverStructure, trainingData);
+    assert(recorded.complete, "Record should succeed");
 
     // Wait to ensure timeout has passed (0.1s timeout + small buffer)
     await new Promise((resolve) => setTimeout(resolve, 150));
@@ -288,18 +262,9 @@ Deno.test({
       5, // Reduced from 60s to 5s for faster tests
       DEFAULT_RUST_FLUSH_RECORDS,
     );
-    const neuronPromisesMap: Map<number, Promise<void>> = new Map();
-
-    discoverStructure.initialize(neuronPromisesMap);
-    const recorded = discoverStructure.record(trainingData, neuronPromisesMap);
-    assert(recorded, "Record should succeed");
-    await Promise.all([...neuronPromisesMap.values()]);
-
-    // Flush Rust recording if using Rust
-    const flushSuccess = await discoverStructure.flushRustRecording();
-    if (recorded && !flushSuccess) {
-      throw new Error("Rust recording flush failed");
-    }
+    discoverStructure.initialize();
+    const recorded = await recordSamples(discoverStructure, trainingData);
+    assert(recorded.complete, "Record should succeed");
 
     // Selection should not hang with zero total error. Termination is the
     // behaviour under test; a genuine hang is caught by the runner's per-test
@@ -335,18 +300,9 @@ Deno.test({
       0.1,
       DEFAULT_RUST_FLUSH_RECORDS,
     );
-    const neuronPromisesMap: Map<number, Promise<void>> = new Map();
-
-    discoverStructure.initialize(neuronPromisesMap);
-    const recorded = discoverStructure.record(trainingData, neuronPromisesMap);
-    assert(recorded, "Record should succeed");
-    await Promise.all([...neuronPromisesMap.values()]);
-
-    // Flush Rust recording if using Rust
-    const flushSuccess = await discoverStructure.flushRustRecording();
-    if (recorded && !flushSuccess) {
-      throw new Error("Rust recording flush failed");
-    }
+    discoverStructure.initialize();
+    const recorded = await recordSamples(discoverStructure, trainingData);
+    assert(recorded.complete, "Record should succeed");
 
     // Wait for timeout to pass (0.1s timeout + small buffer)
     await new Promise((resolve) => setTimeout(resolve, 150));
@@ -404,26 +360,10 @@ Deno.test({
       5, // Reduced from 60s to 5s for faster tests
       DEFAULT_RUST_FLUSH_RECORDS,
     );
-    const neuronPromisesMap: Map<number, Promise<void>> = new Map();
+    discoverStructure.initialize();
 
-    discoverStructure.initialize(neuronPromisesMap);
-
-    // Should create files for ALL neurons (including inputs) without error
-    assertEquals(
-      neuronPromisesMap.size,
-      creature.neurons.length,
-      "Should initialize files for all neurons",
-    );
-
-    const recorded = discoverStructure.record(trainingData, neuronPromisesMap);
-    assert(recorded, "Record should succeed");
-    await Promise.all([...neuronPromisesMap.values()]);
-
-    // Flush Rust recording if using Rust
-    const flushSuccess = await discoverStructure.flushRustRecording();
-    if (recorded && !flushSuccess) {
-      throw new Error("Rust recording flush failed");
-    }
+    const recorded = await recordSamples(discoverStructure, trainingData);
+    assert(recorded.complete, "Record should succeed");
 
     // A genuine hang is caught by the runner's per-test timeout, not by a
     // wall-clock budget (Issue #2888).

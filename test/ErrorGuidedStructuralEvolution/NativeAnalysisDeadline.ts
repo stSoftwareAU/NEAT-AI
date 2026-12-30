@@ -7,6 +7,8 @@
  * A squash that the deadline stops by itself, inside the race grace, must not
  * be reported as `completed`.
  */
+import { stubRecording } from "./_stubRecording.ts";
+import { recordSamples } from "./_recordSamples.ts";
 import { assert, assertEquals, assertFalse, assertRejects } from "@std/assert";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { DiscoverStructure } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
@@ -109,20 +111,14 @@ async function run(
   const deps: Partial<DiscoverStructureDeps> = {
     isRustDiscoveryEnabled: () => true,
     isRustLibraryAvailable: () => true,
-    recordDiscovery: () => ({ success: true, file: tempParquetPath }),
-    mergeDiscoveryParquet: () => ({
-      success: true,
-      outputFile: tempParquetPath,
-    }),
+    recordTrainingData: stubRecording({ recording: tempParquetPath }),
     analyseSquashes: hooks.analyseSquashes ?? noSquashes,
     analyzeParallel: () => null,
     readDiscoveryRecords: () => ({ success: true, records: [] }),
   };
   const structure = new DiscoverStructure(creature, 600, 100, deps);
-  const neuronPromises = new Map<number, Promise<void>>();
-  structure.initialize(neuronPromises);
-  structure.record(makeTrainingData(), neuronPromises);
-  await structure.flushRustRecording();
+  structure.initialize();
+  await recordSamples(structure, makeTrainingData());
 
   // Runtime ids are derived from the uuid, so resolve them rather than guess.
   const focus = hooks.focusUuids?.map((uuid) => {

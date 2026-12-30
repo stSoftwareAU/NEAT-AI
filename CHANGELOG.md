@@ -171,6 +171,24 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
     `"random-fallback-nan"`. Nothing outside the tests could ask for the first,
     and an error that is no number counts as none.
 
+- **Issue #4471:** Rust, in `libneat_ai`, records what a creature does with the
+  training data, for discovery to go by. The TypeScript that did is deleted. The
+  same files give the same recording, and older recordings still load. Update
+  the library together with the package: `./scripts/runlib.sh`.
+
+  Five things differ:
+
+  - `discoveryBufferSize` and `discoveryDrainEveryNBatches` have no effect. They
+    are still accepted.
+  - `discoveryRustFlushBytes` is measured by the memory that the samples take.
+    It used to be an estimate of their JSON, of which there is none any more.
+  - A recording that fails says so in the log, also when discovery is not to
+    log, and its folder is deleted. The folder used to stay.
+  - A data file that ends halfway through a record is an error that names the
+    file. The part of a record used to be left out with a warning.
+  - The "Promise wait" line and `promiseWaitTime` are gone from the performance
+    summary.
+
 - **Issue #4469:** Rust, in `libneat_ai`, chooses which discovery candidates to
   try, and the TypeScript that did is deleted. The same random numbers choose
   the same candidates and log the same lines, with one difference: a description

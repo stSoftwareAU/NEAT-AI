@@ -17,10 +17,7 @@ pub(super) fn analyse_squashes(request: &Request) -> Answer {
     let activations: Vec<_> = activations
         .map(|activation| activation.as_number().unwrap_or(f64::NAN))
         .collect();
-    let deadline = match request.optional("deadline") {
-        Some(_) => request.number("deadline")?,
-        None => f64::INFINITY,
-    };
+    let deadline = request.deadline()?;
     let neurons = request.array("neurons")?.iter().map(|uuid| {
         let uuid = uuid.as_str();
         uuid.ok_or_else(|| Error::invalid("'neurons' holds something that is not text"))

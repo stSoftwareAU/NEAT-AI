@@ -18,6 +18,8 @@
  *   3. Surface heap / RSS state on the abort log line so future stalls can
  *      be correlated with memory pressure.
  */
+import { stubRecording } from "./_stubRecording.ts";
+import { recordSamples } from "./_recordSamples.ts";
 import { assert, assertFalse } from "@std/assert";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { DiscoverStructure } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
@@ -104,11 +106,7 @@ async function runWith(
   const deps: Partial<DiscoverStructureDeps> = {
     isRustDiscoveryEnabled: () => true,
     isRustLibraryAvailable: () => true,
-    recordDiscovery: () => ({ success: true, file: tempParquetPath }),
-    mergeDiscoveryParquet: () => ({
-      success: true,
-      outputFile: tempParquetPath,
-    }),
+    recordTrainingData: stubRecording({ recording: tempParquetPath }),
     analyseSquashes: noSquashes,
     analyzeParallel: (input) => {
       capturedFocusSizes.push(input.focusNeurons.length);
@@ -118,10 +116,8 @@ async function runWith(
   };
 
   const structure = new DiscoverStructure(creature, 600, 100, deps);
-  const neuronPromises = new Map<number, Promise<void>>();
-  structure.initialize(neuronPromises);
-  structure.record(makeTrainingData(), neuronPromises);
-  await structure.flushRustRecording();
+  structure.initialize();
+  await recordSamples(structure, makeTrainingData());
 
   const config = createNeatConfig({
     discoveryAnalysisTimeoutMinutes: 10,

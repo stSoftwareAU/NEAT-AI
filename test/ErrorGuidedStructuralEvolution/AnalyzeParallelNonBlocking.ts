@@ -28,6 +28,7 @@
  * Analysis cases call `ensureRustCombinedAnalysis` with a mocked
  * `analyzeParallel` that returns a promise, so they run without the Rust library.
  */
+import { stubRecording } from "./_stubRecording.ts";
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { Creature } from "@creature";
@@ -88,7 +89,7 @@ function workerSource(nonblocking: "fromMessage" | false): string {
 /**
  * The child: starts the worker, waits for it to announce it started, terminates
  * it, then prints its last statement. The worker is always sent the flag from
- * the real `RUST_DISCOVERY_SYMBOLS`, which the control ignores.
+ * the real `RUST_DISCOVERY_SYMBOLS` or `NEAT_AI_SYMBOLS`, which the control ignores.
  */
 function childSource(symbol: string): string {
   return `import { RUST_DISCOVERY_SYMBOLS } from ${
@@ -97,6 +98,9 @@ function childSource(symbol: string): string {
         "src/architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts",
       ),
     )
+  };
+import { NEAT_AI_SYMBOLS } from ${
+    JSON.stringify(repoModule("src/utils/NeatAiLibrary.ts"))
   };
 
 const worker = new Worker(new URL("./worker.ts", import.meta.url).href, {
@@ -111,7 +115,9 @@ const started = new Promise<void>((resolve, reject) => {
   });
 });
 worker.postMessage({
-  nonblocking: RUST_DISCOVERY_SYMBOLS[${JSON.stringify(symbol)}].nonblocking,
+  nonblocking: { ...RUST_DISCOVERY_SYMBOLS, ...NEAT_AI_SYMBOLS }[
+    ${JSON.stringify(symbol)}
+  ].nonblocking,
 });
 await started;
 worker.terminate();
@@ -231,9 +237,9 @@ const SKIP_WINDOWS = Deno.build.os === "windows";
 for (
   const symbol of [
     "analyze_parallel",
-    "record_discovery",
     "read_discovery_records_ffi",
-    "merge_discovery_parquet",
+    // Recording, and all else that goes through the neat-ai crate.
+    "neat_ai_call_async",
   ]
 ) {
   Deno.test({
@@ -310,11 +316,7 @@ function makeDeps(
   return {
     isRustDiscoveryEnabled: () => true,
     isRustLibraryAvailable: () => true,
-    recordDiscovery: () => ({ success: true, file: "chunk.parquet" }),
-    mergeDiscoveryParquet: () => ({
-      success: true,
-      outputFile: "merged.parquet",
-    }),
+    recordTrainingData: stubRecording(),
     analyzeParallel,
     readDiscoveryRecords: () => ({ success: true, records: [] }),
   };

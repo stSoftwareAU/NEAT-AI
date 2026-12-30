@@ -33,28 +33,9 @@ export class DiscoveryPerformanceStats {
   // Record phase stats
   recordsProcessed = 0;
   filesProcessed = 0;
-  /** Total binary files discovered for this recording (Issue #3073). */
-  totalFiles = 0;
-  /**
-   * True when the record phase ended because the record-phase timeout fired
-   * before every file was processed (Issue #3073). Used by the record-coverage
-   * guard to decide whether analysis should run on partial data.
-   */
-  recordTimedOut = false;
-  /**
-   * Size of the shuffled-prefix file set the record phase committed to
-   * (GRQ #5914). Equals `totalFiles` unless the measured rate forced a
-   * narrower plan. Undefined until recording has run.
-   */
-  recordFileSetSize?: number;
-  /** Measured records/sec over the whole record phase. */
-  recordsPerSec?: number;
-  /** Projected coverage of the FULL set from that projection. */
-  recordProjectedCoverageFraction?: number;
   recordPhaseTime = 0;
   initializationTime = 0;
   fileProcessingTime = 0;
-  promiseWaitTime = 0;
 
   // Analysis phase stats
   neuronsAnalyzed = 0;
@@ -112,7 +93,6 @@ export class DiscoveryPerformanceStats {
           recordPhaseTime: this.recordPhaseTime,
           initializationTime: this.initializationTime,
           fileProcessingTime: this.fileProcessingTime,
-          promiseWaitTime: this.promiseWaitTime,
 
           // Analysis phase
           neuronsAnalyzed: this.neuronsAnalyzed,
@@ -151,7 +131,6 @@ export interface DiscoveryPerformanceSummarySnapshot {
   recordPhaseTime: number;
   initializationTime: number;
   fileProcessingTime: number;
-  promiseWaitTime: number;
 
   // Analysis phase stats
   neuronsAnalyzed: number;
@@ -208,7 +187,6 @@ export function formatDiscoveryPerformanceSummary(
     `  Files processed: ${formatCount(stats.filesProcessed)}`,
     formatNonZeroTimeLine("Initialization", stats.initializationTime),
     formatNonZeroTimeLine("File processing", stats.fileProcessingTime),
-    formatNonZeroTimeLine("Promise wait", stats.promiseWaitTime),
     `  Total record phase: ${formatTotalTime(stats.recordPhaseTime)}`,
     `  Records/sec: ${
       stats.recordPhaseTime > 0

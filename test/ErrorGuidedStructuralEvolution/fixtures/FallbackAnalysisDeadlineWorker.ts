@@ -15,6 +15,7 @@
  * An `echo` request never answers. The test uses it as a control: a worker
  * terminated with that request in flight could not be stopped cleanly.
  */
+import { recordSamples } from "../_recordSamples.ts";
 import { setupWorkerMessageLoop } from "@workers/workerEntryPoint.ts";
 import { buildWorkerErrorResponse } from "@multithreading/workers/WorkerErrorResponse.ts";
 import type {
@@ -129,11 +130,8 @@ async function runFallbackAnalysis(
     },
   }, { baseDirectory });
   structure.configureLogging({ verbose: true, discoveryID: "worker-4280" });
-  const neuronPromises = new Map<number, Promise<void>>();
-  structure.initialize(neuronPromises);
-  structure.record(makeTrainingData(creature.input), neuronPromises);
-  await Promise.all(neuronPromises.values());
-  await structure.flushRustRecording();
+  structure.initialize();
+  await recordSamples(structure, makeTrainingData(creature.input));
 
   const config = createNeatConfig({
     discoveryAnalysisTimeoutMinutes: 10,

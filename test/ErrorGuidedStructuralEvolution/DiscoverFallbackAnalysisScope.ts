@@ -7,6 +7,8 @@
  * per-chunk deadline. `mapRustAnalysisCandidates` must map a result the caller
  * already holds without issuing another native analysis.
  */
+import { stubRecording } from "./_stubRecording.ts";
+import { recordSamples } from "./_recordSamples.ts";
 import { assert, assertEquals } from "@std/assert";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { DiscoverStructure } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
@@ -91,20 +93,14 @@ async function withStructure(
   const deps: Partial<DiscoverStructureDeps> = {
     isRustDiscoveryEnabled: () => true,
     isRustLibraryAvailable: () => true,
-    recordDiscovery: () => ({ success: true, file: tempParquetPath }),
-    mergeDiscoveryParquet: () => ({
-      success: true,
-      outputFile: tempParquetPath,
-    }),
+    recordTrainingData: stubRecording({ recording: tempParquetPath }),
     analyzeParallel,
     readDiscoveryRecords: () => ({ success: true, records: [] }),
   };
 
   const structure = new DiscoverStructure(creature, 600, 100, deps);
-  const neuronPromises = new Map<number, Promise<void>>();
-  structure.initialize(neuronPromises);
-  structure.record(makeTrainingData(), neuronPromises);
-  await structure.flushRustRecording();
+  structure.initialize();
+  await recordSamples(structure, makeTrainingData());
   structure.extendTimeoutForAnalysis(600);
 
   try {

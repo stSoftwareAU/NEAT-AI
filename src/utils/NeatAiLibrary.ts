@@ -44,7 +44,8 @@ const BUFFER_BYTES = 24;
 
 const NEWLINE = 10;
 
-const SYMBOLS = {
+/** The calls into the library. */
+export const NEAT_AI_SYMBOLS = {
   neat_ai_abi_version: { parameters: [], result: "u32" },
   neat_ai_call: { parameters: ["buffer", "usize", "buffer"], result: "i32" },
   neat_ai_call_async: {
@@ -62,7 +63,7 @@ export const INSTALL_NEAT_AI =
   "Install it with `./scripts/runlib.sh` in the NEAT-AI repository, " +
   "or set NEAT_AI_LIB_PATH to where it is.";
 
-type NeatAiLibrary = Deno.DynamicLibrary<typeof SYMBOLS>;
+type NeatAiLibrary = Deno.DynamicLibrary<typeof NEAT_AI_SYMBOLS>;
 
 /** What `neat_ai_call` answers when it fails. */
 interface Failure {
@@ -131,7 +132,7 @@ export function openNeatAiLibrary(
     );
   }
 
-  const opened = Deno.dlopen(path, SYMBOLS);
+  const opened = Deno.dlopen(path, NEAT_AI_SYMBOLS);
   const version = opened.symbols.neat_ai_abi_version();
   if (version !== ABI_VERSION) {
     opened.close();

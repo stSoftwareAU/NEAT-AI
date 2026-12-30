@@ -9,53 +9,6 @@ import type { RustWireTaskDescriptor } from "@costs/TaskDescriptorRustWire.ts";
 import type { RustDiscoveryErrorKind } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryErrorKind.ts";
 
 /**
- * Result of recording discovery data via Rust module.
- */
-export interface RustRecordBatchStats {
-  sampleCount: number;
-  expectedNeuronCount: number;
-  totalNeuronRecords: number;
-  totalNeuronUuidBytes: number;
-  longestNeuronUuid?: string;
-  longestNeuronUuidLength: number;
-  totalErrorValues: number;
-  maxErrorValuesPerNeuron: number;
-  inputLength?: number;
-  outputLength?: number;
-}
-
-export type RustRecordFailureStage =
-  | "stringify"
-  | "encode"
-  | "ffi"
-  | "parse"
-  | "rust";
-
-/**
- * Captures the failure stage and payload sizing information when a Rust
- * recording attempt does not succeed, allowing downstream callers to triage the
- * issue without repeating discovery.
- */
-export interface RustRecordErrorDetails {
-  stage: RustRecordFailureStage;
-  inputJsonLength?: number;
-  inputBytesLength?: number;
-  stats: RustRecordBatchStats;
-}
-
-/**
- * Mirrors the Rust FFI response emitted by `record_discovery`, including the
- * success flag, any produced artefact paths, and enriched error metadata.
- */
-export interface RustRecordResult {
-  success: boolean;
-  "temp_dir"?: string;
-  file?: string;
-  error?: string;
-  errorDetails?: RustRecordErrorDetails;
-}
-
-/**
  * Aggregated neuron statistics emitted by the Rust analyser describing error
  * and activation behaviour across the sampled training set.
  */
@@ -325,7 +278,7 @@ export interface RustAnalyzeAllResult {
  */
 export interface RustParallelAnalysisInput {
   parquetFile: string;
-  creature: RustRecordInput["creature"];
+  creature: RustCreature;
   focusNeurons: string[];
   maxSynapseCandidates?: number;
   maxNeuronCandidates?: number;
@@ -520,57 +473,21 @@ export interface RustNeuronDiagnostic {
   detail?: RustNeuronDiagnosticDetail;
 }
 
-/**
- * Input structure for Rust record_discovery function.
- * Matches the RecordDiscoveryInput struct in Rust.
- *
- * Note: The Rust module currently has TODOs for creature activation.
- * For now, we'll pass pre-computed neuron data along with training data.
- * The Rust module will use the pre-computed data if available.
- */
-export interface RustRecordInput {
-  creature: {
-    neurons: Array<{
-      uuid: string;
-      type: string;
-      squash: string;
-      bias: number;
-    }>;
-    synapses: Array<{
-      from_uuid: string;
-      to_uuid: string;
-      weight: number;
-    }>;
-    input: number;
-    output: number;
-  };
-  "training_data": Array<{
-    input: number[];
-    output: number[];
-    // Pre-computed neuron data (activations and errors)
-    // This will be used by Rust instead of activating the creature
-    neuron_data?: Array<{
-      neuron_uuid: string;
-      activation: number;
-      value?: number;
-      errors: number[]; // Array of error values
-    }>;
+/** A creature in the shape that NEAT-AI-Discovery reads. */
+export interface RustCreature {
+  neurons: Array<{
+    uuid: string;
+    type: string;
+    squash: string;
+    bias: number;
   }>;
-  "temp_dir": string;
-  "binary_file_path"?: string;
-  "record_indices"?: number[];
-  "timeout_seconds"?: number;
-  /**
-   * Structural descriptor of the configured cost on the FFI wire (Issues #2785,
-   * #3012). PascalCase shape NEAT-AI-Discovery deserialises — built-in costs
-   * carry their canonical structure; custom JS costs collapse to the neutral
-   * `Unknown` / `Unbounded` / `Any` descriptor so the real custom name never
-   * leaves the process.
-   *
-   * Optional on the wire: an older Discovery build that ignores this field
-   * still works (backward compatible).
-   */
-  taskDescriptor?: RustWireTaskDescriptor;
+  synapses: Array<{
+    from_uuid: string;
+    to_uuid: string;
+    weight: number;
+  }>;
+  input: number;
+  output: number;
 }
 
 /**
@@ -593,24 +510,5 @@ export interface RustReadResult {
     activation: number;
     errors: number[];
   }>;
-  error?: string;
-}
-
-/**
- * Defines the output artefact and source shards that should be merged into a
- * consolidated discovery Parquet file.
- */
-export interface RustMergeParquetInput {
-  outputFile: string;
-  inputFiles: string[];
-}
-
-/**
- * Reports whether the Parquet merge succeeded and where the merged file was
- * written, or describes any error returned by Rust.
- */
-export interface RustMergeParquetResult {
-  success: boolean;
-  outputFile?: string;
   error?: string;
 }

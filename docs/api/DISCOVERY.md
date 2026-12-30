@@ -54,7 +54,8 @@ Discovery is configured via `NeatOptions` fields (full definitions in the
 - `discoverySampleRate` (default `0.2`) — fraction of training data used.
 - `discoveryRecordTimeOutMinutes` (default `5`) — recording phase timeout.
 - `discoveryAnalysisTimeoutMinutes` (default `10`) — analysis phase timeout.
-- `discoveryBatchSize` (default `128`) — samples per batch.
+- `discoveryBatchSize` (default `128`) — samples read between two looks at the
+  chunk's size.
 - `discoveryMaxNeurons` (default `6`) — max neurons per iteration.
 
 ## 📊 DiscoveryEvaluationSummary

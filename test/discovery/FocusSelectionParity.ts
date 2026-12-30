@@ -1,6 +1,6 @@
+import { recordSamples } from "../ErrorGuidedStructuralEvolution/_recordSamples.ts";
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { DiscoverStructure } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
-import { recordDiscovery } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryOperations.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { Creature } from "@creature";
 import { TopologyError } from "@errors/TopologyError.ts";
@@ -78,25 +78,23 @@ async function withRecording(
   const creature = fading();
   CreatureUtil.makeUUID(creature);
   const folder = await Deno.makeTempDir();
-  const structure = new DiscoverStructure(creature, 600, 1000, {
-    recordDiscovery,
-  }, { baseDirectory: folder });
+  const structure = new DiscoverStructure(creature, 600, 1000, {}, {
+    baseDirectory: folder,
+  });
   const logger = getLogger();
   const lines: string[] = [];
   const log = (...parts: unknown[]) => void lines.push(parts.join(" "));
   setLogger({ debug: log, info: log, warn: log, error: log });
   try {
     structure.configureLogging({ verbose, discoveryID: "focus" });
-    const pending = new Map<number, Promise<void>>();
-    structure.initialize(pending);
+    structure.initialize();
     if (record) {
       const samples = Array.from({ length: 100 }, (_, at) => ({
         input: Float32Array.of(at / 25 - 2),
         output: Float32Array.of(3),
       }));
-      assert(structure.record(samples, pending));
-      await Promise.all(pending.values());
-      assert(await structure.flushRustRecording());
+      const { complete } = await recordSamples(structure, samples);
+      assert(complete);
     }
     lines.length = 0;
     await look({

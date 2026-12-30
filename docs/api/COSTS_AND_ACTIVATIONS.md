@@ -265,7 +265,7 @@ interface RustWireTaskDescriptor {
 ```mermaid
 flowchart LR
   A["costNameToTaskDescriptor<br/>(snake_case internal)"] --> B["taskDescriptorToRustWire<br/>(PascalCase wire)"]
-  B --> C["recordDiscovery /<br/>analyzeParallel FFI"]
+  B --> C["analyzeParallel FFI"]
   C --> D["NEAT-AI-Discovery (Rust)"]
 ```
 

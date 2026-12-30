@@ -30,9 +30,6 @@ export type {
   DiscoverStructureOptions,
   FocusSelectionSummaryEntry,
   NeuronStats,
-  RustFlushAggregation,
-  RustFlushDiagnostics,
-  RustFlushMetrics,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
 export type {
   FocusSelectionMode,

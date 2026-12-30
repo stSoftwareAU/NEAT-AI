@@ -80,7 +80,7 @@ Deno.test({
     );
 
     try {
-      discovery.initialize(new Map<number, Promise<void>>());
+      discovery.initialize();
 
       const error = await assertRejects(() => discovery.cleanUp(), Error);
       assertStringIncludes(error.message, tempDir);
@@ -115,7 +115,7 @@ Deno.test({
     );
 
     try {
-      discovery.initialize(new Map<number, Promise<void>>());
+      discovery.initialize();
       // A non-empty directory must still be removed — the removal is recursive.
       await Deno.writeTextFile(`${tempDir}/discovery_data.parquet`, "parquet");
 

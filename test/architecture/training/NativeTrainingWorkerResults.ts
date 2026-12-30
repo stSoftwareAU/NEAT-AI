@@ -153,8 +153,6 @@ for (
   const symbol of [
     "check_gpu_available_in_lifecycle",
     "read_discovery_records_ffi",
-    "merge_discovery_parquet",
-    "record_discovery",
   ]
 ) {
   Deno.test({

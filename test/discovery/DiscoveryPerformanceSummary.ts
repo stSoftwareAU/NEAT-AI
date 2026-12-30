@@ -12,7 +12,6 @@ Deno.test("Discovery performance summary omits unrecorded (zero) phase timings",
       filesProcessed: 2,
       initializationTime: 3,
       fileProcessingTime: 2_000,
-      promiseWaitTime: 0, // unrecorded
       recordPhaseTime: 2_003,
 
       // Analysis phase
@@ -85,7 +84,6 @@ Deno.test("Discovery performance summary clamps non-finite total times to zero (
       filesProcessed: 1,
       initializationTime: 0,
       fileProcessingTime: 0,
-      promiseWaitTime: 0,
       recordPhaseTime: Number.POSITIVE_INFINITY,
 
       // Analysis phase — NaN total

@@ -1,9 +1,8 @@
 /**
  * DataRecorder class: orchestrates discovery recording and analysis.
  *
- * Reads binary data files, submits sampled records to the DiscoverStructure
- * for Rust-backed recording, then delegates the analysis phase to
- * DataRecorderAnalysis for candidate discovery.
+ * Has the DiscoverStructure record the files in Rust, then delegates the
+ * analysis phase to DataRecorderAnalysis for candidate discovery.
  */
 
 import { assert } from "@std/assert";
@@ -35,11 +34,6 @@ import {
   buildEmptyDiscoverResult,
   resolveDegradedAnalysisBoundary,
 } from "@architecture/ErrorGuidedStructuralEvolution/AnalysisExtensionBoundary.ts";
-import {
-  computeRecordCoverage,
-  formatRecordCoverage,
-  shouldSkipAnalysisForCoverage,
-} from "@architecture/ErrorGuidedStructuralEvolution/RecordCoverage.ts";
 import { getLogger } from "@utils/Logger.ts";
 import { INSTALL_NEAT_AI } from "@utils/NeatAiLibrary.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
@@ -115,10 +109,6 @@ export async function recordDirectory(
 export const CLEANUP_DEADLINE_GRACE_MS = 2_000;
 
 export class DataRecorder {
-  private readonly BYTES_PER_RECORD: number;
-  private readonly BATCH_SIZE: number;
-  private readonly sampleRate: number;
-  private readonly discoveryBatchSize: number;
   private readonly ID: string;
   private timeoutTS: number;
   private readonly timeoutSeconds: number;
@@ -132,7 +122,6 @@ export class DataRecorder {
    */
   private readonly discoveryHardDeadlineTS?: number;
   private readonly discoveryMaxNeurons: number;
-  private readonly drainEveryNBatches: number;
   private readonly rustFlushRecords: number;
   private readonly discoverDeps: Partial<DiscoverStructureDeps>;
   private readonly discoverStructureOptions: DiscoverStructureOptions;
@@ -142,18 +131,6 @@ export class DataRecorder {
     private readonly config: NeatConfig,
     deps: Partial<DiscoverStructureDeps>,
   ) {
-    this.BYTES_PER_RECORD = (creature.input + creature.output) * 4;
-    // Config values are concrete - discoveryBufferSize defaults to 0 meaning use 128k
-    const discoveryBufferSize = config.discoveryBufferSize || 128 * 1024;
-    this.BATCH_SIZE = Math.max(
-      1,
-      Math.floor(discoveryBufferSize / this.BYTES_PER_RECORD),
-    );
-
-    // Config values are concrete with validated defaults
-    this.sampleRate = config.discoverySampleRate;
-    this.discoveryBatchSize = config.discoveryBatchSize;
-
     // Issue #3790: the run directory is `${baseDir}/${creature.uuid}` in
     // DiscoverStructureBase. Keep this ID the same so the worker checkpoint
     // (and GRQ's snapshot) see one top-level discovery dir, not a sibling
@@ -183,7 +160,6 @@ export class DataRecorder {
     this.analysisTimeoutSeconds = analysisTimeoutMinutes * 60;
 
     this.discoveryMaxNeurons = config.discoveryMaxNeurons;
-    this.drainEveryNBatches = config.discoveryDrainEveryNBatches;
     this.rustFlushRecords = config.discoveryRustFlushRecords;
     this.discoverDeps = deps;
 
@@ -295,9 +271,9 @@ export class DataRecorder {
         `Discovery ${
           blue(this.ID)
         } with ${binaryFiles.length} binary files, sample rate: ${
-          this.fp(this.sampleRate)
+          this.fp(config.discoverySampleRate)
         }, batch size: ${
-          yellow(this.discoveryBatchSize.toLocaleString("en-AU"))
+          yellow(config.discoveryBatchSize.toLocaleString("en-AU"))
         }`,
       );
     }
@@ -317,10 +293,8 @@ export class DataRecorder {
     if (Array.isArray(focusOverride) && focusOverride.length > 0) {
       discoverStructure.setForcedFocusNeurons(focusOverride);
     }
-    const neuronPromisesMap: Map<number, Promise<void>> = new Map();
-
     const initializeStartTime = Date.now();
-    discoverStructure.initialize(neuronPromisesMap);
+    discoverStructure.initialize();
     const initializeTime = Date.now() - initializeStartTime;
     perfStats.initializationTime = initializeTime;
 
@@ -335,96 +309,62 @@ export class DataRecorder {
       );
     }
 
-    // Check if we should skip recording and use existing parquet files
-    const skipRecording = discoverStructure.shouldSkipRecording();
-
     try {
       // --- Recording Phase ---
-      const recordingCtx = {
-        inputCount: creature.input,
-        outputCount: creature.output,
-        BYTES_PER_RECORD: this.BYTES_PER_RECORD,
-        sampleRate: this.sampleRate,
-        discoveryBatchSize: this.discoveryBatchSize,
-        timeoutTS: this.timeoutTS,
-        drainEveryNBatches: this.drainEveryNBatches,
-        config: this.config,
-        ID: this.ID,
-      };
-      const recordingSuccess = await runRecordingPhase(
-        recordingCtx,
-        binaryFiles,
-        discoverStructure,
-        neuronPromisesMap,
-        phaseDiagnostics,
-        perfStats,
-        startTime,
-        skipRecording,
-      );
-      fileProcessTime = perfStats.fileProcessingTime;
-
-      if (!recordingSuccess) {
-        return buildEmptyDiscoverResult(this.ID, {
-          analysisOutcome: "skipped-recording-failed",
+      if (discoverStructure.shouldSkipRecording()) {
+        if (shouldLogDiscovery(config)) {
+          getLogger().info(
+            `Discovery ${
+              blue(this.ID)
+            } skipping record phase - using existing parquet files from: ${discoverStructure.getTempDir()}`,
+          );
+        }
+      } else {
+        const recorded = await runRecordingPhase({
+          ID: this.ID,
+          config,
+          discoverStructure,
+          files: binaryFiles,
+          deadline: this.timeoutTS,
+          startTime,
+          phaseDiagnostics,
+          perfStats,
         });
-      }
+        fileProcessTime = recorded.elapsed;
 
-      // Issue #3073: Record-coverage guard. When recording timed out having
-      // sampled too little of the dataset, the focus-neuron Parquet coverage is
-      // too sparse for a meaningful analysis pass — running analysis would only
-      // burn the analysis budget and produce zero-candidate passes. Skip
-      // analysis with a clear reason and return the same empty result shape as
-      // the other partial-result paths. Only fires on a genuine timeout that
-      // left part of a multi-file dataset unread; complete recordings are
-      // unaffected.
-      const coverage = computeRecordCoverage({
-        recordsProcessed: perfStats.recordsProcessed,
-        filesProcessed: perfStats.filesProcessed,
-        totalFiles: perfStats.recordFileSetSize ?? perfStats.totalFiles,
-        timedOut: perfStats.recordTimedOut,
-        narrowed: (perfStats.recordFileSetSize ?? perfStats.totalFiles) <
-          perfStats.totalFiles,
-      });
-      if (
-        shouldSkipAnalysisForCoverage(
-          coverage,
-          config.discoveryMinRecordCoverage,
-        )
-      ) {
-        getLogger().warn(
-          `⏭️  Discovery ${
-            blue(this.ID)
-          } skipping analysis: record phase timed out with insufficient ` +
-            `coverage of its ${coverage.totalFiles}/${perfStats.totalFiles} ` +
-            `file set (${formatRecordCoverage(coverage)}, minimum ${
-              (config.discoveryMinRecordCoverage * 100).toFixed(0)
-            }%).`,
-        );
-        await this.runCleanup(discoverStructure, perfStats, startTime);
-        return buildEmptyDiscoverResult(this.ID, {
-          analysisOutcome: "skipped-record-coverage",
-          recordCoverage: {
-            filesProcessed: perfStats.filesProcessed,
-            fileSetSize: coverage.totalFiles,
-            totalFiles: perfStats.totalFiles,
-            recordsProcessed: perfStats.recordsProcessed,
-            coverageFraction: coverage.coverageFraction,
-            projectedCoverageFraction:
-              perfStats.recordProjectedCoverageFraction ?? null,
-            recordsPerSec: perfStats.recordsPerSec ?? null,
-          },
-        });
-      }
+        if (!recorded.complete) {
+          getLogger().warn(
+            `⚠️  Discovery ${
+              blue(this.ID)
+            }: Rust recording failed, discovery skipped.`,
+          );
+          await this.runCleanup(discoverStructure, perfStats, startTime);
+          return buildEmptyDiscoverResult(this.ID, {
+            analysisOutcome: "skipped-recording-failed",
+          });
+        }
 
-      // Issue #3026: Release record-phase JS retainers before sampling the
-      // heap at the analysis-extension boundary. The recording phase has
-      // already persisted its output (merged parquet + selected_indices.json),
-      // so the in-memory sample accumulators and per-file index map are dead
-      // weight on the small default worker V8 heap. Dropping them here lowers
-      // the heap sample the guard reads — the #2642 chunk-cache release applied
-      // to the record→analysis handoff — without touching analysis-needed
-      // state or recorded output.
-      discoverStructure.releaseRecordingRetainers();
+        // Issue #3073: with too few of the samples recorded, an analysis would
+        // only use up its time and find nothing.
+        if (recorded.tooLittle !== null) {
+          getLogger().warn(`Discovery ${blue(this.ID)} ${recorded.tooLittle}`);
+          await this.runCleanup(discoverStructure, perfStats, startTime);
+          return buildEmptyDiscoverResult(this.ID, {
+            analysisOutcome: "skipped-record-coverage",
+            recordCoverage: {
+              filesProcessed: recorded.files,
+              fileSetSize: recorded.fileSet,
+              totalFiles: binaryFiles.length,
+              recordsProcessed: recorded.records,
+              coverageFraction: recorded.coverage,
+              projectedCoverageFraction: recorded.projectedCoverage,
+              recordsPerSec: recorded.records > 0 && recorded.elapsed > 0
+                ? recorded.records / (recorded.elapsed / 1000)
+                : null,
+            },
+          });
+        }
+      }
 
       // Issue #2594/#3025/#3296: Heap-aware extension boundary — degrade, don't
       // abort. Before extending the timeout for analysis, sample the heap. If

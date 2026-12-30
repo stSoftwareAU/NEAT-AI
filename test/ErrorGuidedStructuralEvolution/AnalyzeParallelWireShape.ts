@@ -11,6 +11,7 @@
  * The FFI is mocked, so these assertions run everywhere — including CI, where
  * no NEAT-AI-Discovery library is built and every live-FFI test is skipped.
  */
+import { stubRecording } from "./_stubRecording.ts";
 import { assert, assertEquals } from "@std/assert";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { Creature } from "@creature";
@@ -51,11 +52,7 @@ function makeCapturingDeps(
   return {
     isRustDiscoveryEnabled: () => true,
     isRustLibraryAvailable: () => true,
-    recordDiscovery: () => ({ success: true, file: "chunk.parquet" }),
-    mergeDiscoveryParquet: () => ({
-      success: true,
-      outputFile: "merged.parquet",
-    }),
+    recordTrainingData: stubRecording(),
     analyzeParallel: (input: RustParallelAnalysisInput) => {
       captured.push(input);
       const result: RustParallelAnalysisResult = {

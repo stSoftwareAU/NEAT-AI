@@ -5,7 +5,6 @@
  * recording, analysis, focus selection, and application phases.
  */
 
-import type { RustRecordBatchStats } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import type {
   CoordinatedStructuralCandidate,
   RemoveNeuronCompensationData,
@@ -197,35 +196,6 @@ export interface FocusSelectionSummary {
   weightConcentrationRatio?: number;
 }
 
-export interface RustFlushMetrics extends RustRecordBatchStats {
-  recordsWithNoNeuronData: number;
-  recordsWithMismatchedNeuronCount: number;
-  recordsWithInputMismatch: number;
-  recordsWithOutputMismatch: number;
-  missingUuidEntries: number;
-  nonFiniteActivationCount: number;
-  nonFiniteValueCount: number;
-  nonFiniteErrorCount: number;
-  firstMissingUuidLocation?: string;
-  firstNonFiniteActivationLocation?: string;
-  firstNonFiniteValueLocation?: string;
-  firstNonFiniteErrorLocation?: string;
-}
-
-export interface RustFlushDiagnostics {
-  summary: string;
-  warnings: string[];
-  errors: string[];
-  metrics: RustFlushMetrics;
-}
-
-export interface RustFlushAggregation {
-  expectedInputLength: number;
-  expectedOutputLength: number;
-  expectedNeuronCount: number;
-  metrics: RustFlushMetrics;
-}
-
 /**
  * Options for configuring DiscoverStructure behaviour (primarily for debugging/testing).
  */
@@ -257,8 +227,8 @@ export interface DiscoverStructureOptions {
 
   /**
    * Structural descriptor of the configured cost (Issue #2785), sent to
-   * Discovery on `recordDiscovery` and `analyzeParallel`. When omitted, the
-   * neutral `OTHER` descriptor is used.
+   * Discovery on `analyzeParallel`. When omitted, the neutral `OTHER`
+   * descriptor is used.
    */
   taskDescriptor?: TaskDescriptor;
 

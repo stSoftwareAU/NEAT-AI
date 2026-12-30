@@ -118,17 +118,11 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
       return [];
     }
 
-    const idToWire = buildRuntimeIdToWireMap(this.creature);
-    const recordedErrors: Record<string, number> = {};
-    for (const [id, error] of this.recordedNeuronTotalAbsError) {
-      const uuid = idToWire.get(id);
-      if (uuid) recordedErrors[uuid] = error;
-    }
     const select = this.deps.selectFocusNeurons ?? selectFocusNeurons;
     const { removals, lines, neurons, ...chosen } = await select({
       creature: this.creature,
       recording: this.parquetFilePath,
-      recordedErrors,
+      recordedErrors: this.recordedErrors,
       count,
       costOfGrowth,
       folder: this.tempDir,

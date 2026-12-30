@@ -1,3 +1,4 @@
+import { recordSamples } from "./_recordSamples.ts";
 import { assert, assertEquals } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
@@ -107,28 +108,10 @@ Deno.test({
         5, // Reduced from 60s to 5s for faster tests
         DEFAULT_RUST_FLUSH_RECORDS,
       );
-      const neuronPromisesMap: Map<number, Promise<void>> = new Map();
+      discoverStructure.initialize();
 
-      discoverStructure.initialize(neuronPromisesMap);
-
-      const recordIndices = Array.from(
-        { length: trainingData.length },
-        (_, i) => i,
-      );
-      const binaryFilePath = `${dataDir}/0.bin`;
-
-      const recorded = discoverStructure.record(
-        trainingData,
-        neuronPromisesMap,
-        binaryFilePath,
-        recordIndices,
-      );
-      assert(recorded, "Record should succeed");
-      await Promise.all([...neuronPromisesMap.values()]);
-
-      // Flush Rust recording (required for Parquet file creation)
-      const flushSuccess = await discoverStructure.flushRustRecording();
-      assert(flushSuccess, "Rust flush should succeed");
+      const recorded = await recordSamples(discoverStructure, trainingData);
+      assert(recorded.complete, "Record should succeed");
 
       // Access the private loadNeuronRecords method to verify input neurons are readable
       const testAccess =

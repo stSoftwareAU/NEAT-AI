@@ -1,5 +1,5 @@
 /**
- * Rust discovery FFI operations: recording, analysis, reading, and merging.
+ * Rust discovery FFI operations: analysis and reading.
  *
  * These functions call the Rust library via FFI to perform discovery
  * data operations.
@@ -7,18 +7,11 @@
 
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import type {
-  RustMergeParquetInput,
-  RustMergeParquetResult,
   RustParallelAnalysisInput,
   RustParallelAnalysisResult,
   RustReadInput,
   RustReadResult,
-  RustRecordErrorDetails,
-  RustRecordFailureStage,
-  RustRecordInput,
-  RustRecordResult,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryTypes.ts";
-import { computeRustRecordStats } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryInput.ts";
 import { discoveryGpuRefusalReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryGpuPolicy.ts";
 import {
   discoveryNativeLifecycleId,
@@ -40,10 +33,6 @@ import {
  * result has been consumed, even when decoding throws.
  */
 async function callDiscoveryData<T>(
-  symbol:
-    | "record_discovery"
-    | "read_discovery_records_ffi"
-    | "merge_discovery_parquet",
   inputBuffer: Uint8Array,
   decode: (resultPtr: Deno.PointerObject) => T,
 ): Promise<T> {
@@ -58,7 +47,7 @@ async function callDiscoveryData<T>(
       }
       try {
         const symbols = getRustLibSymbols();
-        const resultPtr = await symbols[symbol](
+        const resultPtr = await symbols.read_discovery_records_ffi(
           Deno.UnsafePointer.of(inputBuffer),
         );
         if (resultPtr === null) {
@@ -106,7 +95,6 @@ export async function readDiscoveryRecords(
     inputBuffer[inputBytes.length] = 0; // Null terminator
 
     return await callDiscoveryData(
-      "read_discovery_records_ffi",
       inputBuffer,
       (resultPtr) => JSON.parse(readCString(resultPtr)) as RustReadResult,
     );
@@ -115,138 +103,6 @@ export async function readDiscoveryRecords(
       success: false,
       error: error instanceof Error ? error.message : String(error),
     };
-  }
-}
-
-export async function mergeDiscoveryParquet(
-  input: RustMergeParquetInput,
-): Promise<RustMergeParquetResult | null> {
-  if (!isRustLibraryAvailable()) {
-    return null;
-  }
-
-  try {
-    const inputJson = JSON.stringify(input);
-    const inputBytes = new TextEncoder().encode(inputJson);
-    const inputBuffer = new Uint8Array(inputBytes.length + 1);
-    inputBuffer.set(inputBytes);
-    inputBuffer[inputBytes.length] = 0;
-
-    return await callDiscoveryData(
-      "merge_discovery_parquet",
-      inputBuffer,
-      (resultPtr) =>
-        JSON.parse(readCString(resultPtr)) as RustMergeParquetResult,
-    );
-  } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : String(error),
-    };
-  }
-}
-
-/**
- * Records discovery data using the Rust module.
- *
- * @param input - The discovery input data.
- * @returns The recording result, or null if the Rust library is unavailable.
- */
-export async function recordDiscovery(
-  input: RustRecordInput,
-): Promise<RustRecordResult | null> {
-  if (!isRustLibraryAvailable()) {
-    return null;
-  }
-
-  const stats = computeRustRecordStats(input);
-
-  let inputJson: string | undefined;
-  let inputBytes: Uint8Array | undefined;
-
-  const buildFailure = (
-    stage: RustRecordFailureStage,
-    message: string,
-    overrides: Partial<RustRecordErrorDetails> = {},
-  ): RustRecordResult => {
-    const details: RustRecordErrorDetails = {
-      stage,
-      stats,
-      ...(overrides.stats ? { stats: overrides.stats } : {}),
-      ...overrides,
-    };
-
-    if (
-      details.inputJsonLength === undefined && typeof inputJson === "string"
-    ) {
-      details.inputJsonLength = inputJson.length;
-    }
-
-    if (
-      details.inputBytesLength === undefined && inputBytes !== undefined
-    ) {
-      details.inputBytesLength = inputBytes.length;
-    }
-
-    return {
-      success: false,
-      error: message,
-      errorDetails: details,
-    };
-  };
-
-  try {
-    inputJson = JSON.stringify(input);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return buildFailure("stringify", message);
-  }
-
-  try {
-    inputBytes = new TextEncoder().encode(inputJson);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return buildFailure("encode", message, {
-      inputJsonLength: inputJson.length,
-    });
-  }
-
-  // Allocate memory for input string (C string - null terminated)
-  const inputBuffer = new Uint8Array(inputBytes.length + 1);
-  inputBuffer.set(inputBytes);
-  inputBuffer[inputBytes.length] = 0; // Null terminator
-
-  let currentStage: RustRecordFailureStage = "ffi";
-  try {
-    return await callDiscoveryData(
-      "record_discovery",
-      inputBuffer,
-      (resultPtr) => {
-        const resultJson = readCString(resultPtr);
-        currentStage = "parse";
-        const parsed = JSON.parse(resultJson) as RustRecordResult;
-        if (
-          !parsed.success && parsed.error?.includes("Invalid string length") &&
-          !parsed.errorDetails
-        ) {
-          return {
-            ...parsed,
-            errorDetails: {
-              stage: "rust",
-              inputJsonLength: inputJson.length,
-              inputBytesLength: inputBytes.length,
-              stats,
-            },
-          };
-        }
-        return parsed;
-      },
-    );
-  } catch (error) {
-    return buildFailure(
-      currentStage,
-      error instanceof Error ? error.message : String(error),
-    );
   }
 }
 

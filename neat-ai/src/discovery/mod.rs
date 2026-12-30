@@ -13,6 +13,7 @@ pub mod focus_trace;
 pub mod log;
 pub mod neuron_impact;
 pub mod prediction_trace;
+pub mod recording;
 pub mod squash_analysis;
 pub mod subnetwork_index;
 pub mod success_cache;
