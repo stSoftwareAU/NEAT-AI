@@ -36,7 +36,7 @@ interface Stage {
   lane: WorkerHandler;
   threads: EvolutionThreads;
   dir: string;
-  /** What was warned of. */
+  /** What was warned of the lane. The machine's own warnings aren't here. */
   warnings: string[];
 }
 
@@ -51,7 +51,10 @@ async function onLane(body: (stage: Stage) => Promise<void>) {
   setLogger({
     ...logger,
     error: () => {},
-    warn: (...args: unknown[]) => warnings.push(args.join(" ")),
+    warn: (...args: unknown[]) => {
+      const text = args.join(" ");
+      if (!text.includes("No GPU detected")) warnings.push(text);
+    },
   });
   let running = 0;
   try {
