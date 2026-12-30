@@ -44,9 +44,11 @@ pub(super) trait Steps {
     fn memory_is_short(&mut self) -> bool;
     /// How much memory is in use, for the log.
     fn memory(&self) -> String;
-    /// Chooses `count` neurons. `retry` is the number of the pass, after the first.
+    /// Chooses `count` neurons that are not among the `tried` ones. `retry` is the
+    /// number of the pass, after the first.
     fn choose(
         &mut self,
+        tried: &HashSet<String>,
         count: usize,
         retry: Option<usize>,
         patience: f64,
@@ -307,7 +309,7 @@ impl<S: Steps> Run<'_, S> {
         let retry = (pass > 0).then_some(pass);
         let chosen = self
             .steps
-            .choose(rules.footprint.neurons, retry, patience)?;
+            .choose(&self.tried, rules.footprint.neurons, retry, patience)?;
         let took = self.steps.now() - started;
         self.found.effort.choosing += took;
         let Timed::Done(chosen) = chosen else {

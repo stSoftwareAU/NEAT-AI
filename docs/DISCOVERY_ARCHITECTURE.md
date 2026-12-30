@@ -821,7 +821,9 @@ Before analysis, `neat-ai/src/discovery/focus.rs` chooses which neurons to look
 at. It goes in these steps:
 
 1. NEAT-AI-Discovery ranks the neurons by **impact**: how much of the output
-   goes through each (0.0–1.0). It knows the creature's shape alone.
+   goes through each (0.0–1.0). It knows the creature's shape alone. Neurons
+   that an earlier pass looked at are left out here, so that each pass draws new
+   ones and a search ends early only when all had their turn (#4588).
 2. Each gets its **total error**, the absolute error that was added up during
    the recording (Issue #3531).
 3. What a neuron could take off the creature's error is `totalError × impact`,
