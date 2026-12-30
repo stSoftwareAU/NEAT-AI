@@ -116,6 +116,8 @@ Deno.test("Genus - every generation tells how its species do", async () => {
     targetError: 0.001,
     populationSize: 10,
     threads: 1,
+    // Training needs a library that the parity gate does without.
+    trainPerGen: 0,
     onTrainingEvent: (event) => {
       events.push(event);
     },
