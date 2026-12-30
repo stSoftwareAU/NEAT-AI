@@ -236,6 +236,13 @@ fn places(scores: &[&[f64]], places: u64, least: u64) -> Vec<u64> {
         .collect()
 }
 
+/// The first three species of [`places`], by where they stand there.
+fn in_order_of_keys() -> Vec<usize> {
+    let mut species = vec![0, 1, 2];
+    species.sort_by_key(|at| plain(at * 10 + 1, "TANH").likeness().key());
+    species
+}
+
 #[test]
 fn places_go_by_the_mean_score_after_the_least_of_each() {
     assert_eq!(places(&[&[3.0, 3.0], &[1.0]], 10, 1), [7, 3]);
@@ -252,13 +259,13 @@ fn a_species_of_no_worth_gets_only_the_least() {
 
 #[test]
 fn places_go_evenly_when_no_species_has_a_score_above_0() {
-    for scores in [0.0, -1.0, f64::NAN] {
-        let even = places(&[&[scores], &[scores], &[scores]], 11, 1);
-        assert_eq!(even.iter().sum::<u64>(), 11, "{scores}");
-        assert!(
-            even.iter().all(|places| [3, 4].contains(places)),
-            "{even:?}"
-        );
+    // The keys that come first get the odd ones.
+    let last = *in_order_of_keys().last().expect("three species");
+    let mut expected = [4, 4, 4];
+    expected[last] = 3;
+    for score in [0.0, -1.0, f64::NAN] {
+        let even = places(&[&[score], &[score], &[score]], 11, 1);
+        assert_eq!(even, expected, "{score}");
     }
 }
 
@@ -280,10 +287,6 @@ fn species_take_turns_when_there_are_too_few_places() {
     let four = places(&scores, 4, 3);
     let more = four.iter().position(|&places| places == 2);
     // The key that comes first gets the odd one, whatever its score.
-    let mut keys: Vec<_> = (0..3)
-        .map(|at| (plain(at * 10 + 1, "TANH").likeness().key(), at))
-        .collect();
-    keys.sort();
-    assert_eq!(more, Some(keys[0].1));
+    assert_eq!(more, Some(in_order_of_keys()[0]));
     assert!(Genus::default().places(5, 1).is_empty());
 }
