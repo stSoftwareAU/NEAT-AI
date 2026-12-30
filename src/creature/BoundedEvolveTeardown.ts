@@ -35,12 +35,6 @@
  *     the persist.
  *  3. **Say what was left behind.** One summary line names every abandoned
  *     step, so a future silent-child log is diagnosable rather than a mystery.
- *  4. **Guard the exit (Issue #4126).** A worker that could not be stopped —
- *     detached, or terminated while its thread is still blocked in native code
- *     — may keep the process alive after the run returns. One warning names the
- *     count. When the caller opted in (`exitOnUnreclaimableWorkers`), the exit
- *     is armed as the very last step, after the persist and the replay drain,
- *     so no persisted work is lost.
  *
  * The clock is injectable and the deadline is polled (never armed as a single
  * `setTimeout`), so tests drive every branch with no real waits — the
@@ -52,7 +46,6 @@ import {
   HARD_DEADLINE_BREACHED,
 } from "@neat/HardDeadlineRace.ts";
 import { getLogger } from "@utils/Logger.ts";
-import { armUnreclaimableWorkerExit } from "@workers/UnreclaimableWorkerExit.ts";
 
 /**
  * Default budget, in milliseconds, for each blocking teardown step.
@@ -74,26 +67,15 @@ export const TEARDOWN_POLL_INTERVAL_MS = 50;
 export interface TerminableWorker {
   terminate(): void | Promise<unknown>;
   /**
-   * True when the thread may outlive `terminate()` and keep the process alive
-   * (a thread blocked in native code ignores it). Optional: a worker that does
-   * not report it is treated as reclaimable.
+   * Tells the worker that teardown has begun, so it starts nothing new (Issue
+   * #4200). Must return promptly. Optional: a worker that does not support it is
+   * only terminated.
    */
-  couldNotBeStopped?(): boolean;
+  beginTeardown?(): void;
   /**
-   * Tells the worker thread that teardown has begun, so it starts no new GPU
-   * probe, native Discovery analysis or Discovery library load (Issue #4200).
-   * Optional: a worker that does not support it is only terminated.
-   *
-   * Must return promptly: it only closes admission and starts any native drain
-   * in the background, which {@link awaitNativeIdle} collects after the persist.
-   * `drainBudgetMS` is the shared teardown budget that drain may use.
-   */
-  beginTeardown?(drainBudgetMS?: number): void;
-  /**
-   * Resolves `true` once the worker has no native Discovery call in flight, or
-   * `false` when the timeout passes first (Issue #4200). Called after
-   * `beginTeardown()` and the persist, so a native pass dispatched before
-   * teardown has returned before the worker is terminated. Optional.
+   * Resolves `true` once nothing that the worker was given still runs, or `false`
+   * when the timeout passes first (Issue #4200). Called after `beginTeardown()`
+   * and the persist. Optional.
    */
   awaitNativeIdle?(timeoutMS: number): Promise<boolean>;
 }
@@ -122,12 +104,6 @@ export interface BoundedEvolveTeardownReport {
   workersTerminated: number;
   /** Workers left detached: `terminate()` threw or outlived the budget. */
   workersAbandoned: number;
-  /**
-   * Workers that may outlive `terminate()` and keep the process alive: every
-   * detached worker, plus every terminated worker still reporting
-   * `couldNotBeStopped()`. Each worker is counted once (Issue #4126).
-   */
-  workersUnreclaimable: number;
   /** True when the replay queue drained inside its budget. */
   replayDrained: boolean;
   /** True when the in-flight replay was signalled to abort and left running. */
@@ -173,24 +149,6 @@ export interface BoundedEvolveTeardownOptions {
   budgetMS?: number;
   /** Deadline poll interval. Defaults to {@link TEARDOWN_POLL_INTERVAL_MS}. */
   pollIntervalMS?: number;
-  /**
-   * Exit the process after a grace period when any worker could not be stopped
-   * (Issue #4126). Off by default: the caller is warned and must call
-   * `Deno.exit()` itself once its work is done.
-   */
-  exitOnUnreclaimableWorkers?: boolean;
-  /** Called once the unreclaimable-worker report has been handled. */
-  onUnreclaimableWorkersHandled?: () => void;
-  /**
-   * Grace period, exit function and scheduler for the unreclaimable-worker exit
-   * guard. Forwarded to `armUnreclaimableWorkerExit`; only read when
-   * `exitOnUnreclaimableWorkers` is true and a worker is unreclaimable.
-   */
-  exitGuard?: {
-    graceMS?: number;
-    exit?: (code: number) => void;
-    schedule?: (fn: () => void, ms: number) => void;
-  };
 }
 
 /** A positive, finite budget; anything else falls back to the default. */
@@ -203,18 +161,17 @@ function normaliseBudget(budgetMS: number | undefined): number {
 /**
  * Tell every worker that teardown has begun (Issue #4200), before the persist
  * and before any `terminate()`. A worker still busy while the checkpoint is
- * written must not start a GPU probe or a native analysis pass in that window;
- * on a GPU-off host that initialisation is what loaded Mesa and aborted
- * GRQ-7. A worker whose signal throws is logged and left to `terminate()`.
+ * written must not start a GPU probe or an analysis pass in that window; on a
+ * GPU-off host that initialisation is what loaded Mesa and aborted GRQ-7. A
+ * worker whose signal throws is logged and left to `terminate()`.
  */
 function beginWorkerTeardown(
   label: string,
   workers: readonly TerminableWorker[],
-  budgetMS: number,
 ): void {
   for (let i = 0; i < workers.length; i++) {
     try {
-      workers[i].beginTeardown?.(budgetMS);
+      workers[i].beginTeardown?.();
     } catch (error) {
       getLogger().warn(
         `[${label}] teardown: worker ${i} beginTeardown() failed — ` +
@@ -226,16 +183,14 @@ function beginWorkerTeardown(
 }
 
 /**
- * Give native Discovery calls dispatched before teardown time to return
- * (Issue #4200), on one budget shared by every worker.
+ * Give work that began before teardown time to end (Issue #4200), on one budget
+ * shared by every worker.
  *
- * `beginTeardown()` refuses new calls but cannot reach one already inside
- * NEAT-AI-Discovery, which creates its own wgpu instance on a thread of its
- * own. Terminating the worker under it would leave that thread to initialise a
- * GPU driver while the process winds down, so the calls are awaited first. A
- * worker that does not go idle inside the budget is named and terminated
- * anyway. A pending native driver step is not proof of physical closure;
- * the handler retains its library and reports itself unreclaimable.
+ * `beginTeardown()` refuses new work but cannot reach a call that runs. One inside
+ * NEAT-AI-Discovery may be starting a GPU driver, which must not happen while the
+ * process winds down, so it is awaited first. A worker that is still busy after the
+ * budget is named and terminated anyway, and its call ends by itself or with the
+ * process.
  */
 async function awaitNativeIdle(
   label: string,
@@ -261,9 +216,8 @@ async function awaitNativeIdle(
       pending.then((idle) => {
         if (!idle) {
           getLogger().warn(
-            `[${label}] teardown: worker ${i} still had a native Discovery ` +
-              `call in flight after ${budgetMS} ms — terminating it anyway; ` +
-              `native closure is not confirmed`,
+            `[${label}] teardown: worker ${i} still had work running after ` +
+              `${budgetMS} ms — terminating it anyway`,
           );
         }
       }, (error) => {
@@ -282,7 +236,7 @@ async function awaitNativeIdle(
  * Invoke `terminate()`, returning the promise to bound, `undefined` when it
  * completed synchronously, or the thrown error.
  *
- * A synchronous `terminate()` — what a production Deno `Worker` does — needs no
+ * A synchronous `terminate()` — what `WorkerHandler` does — needs no
  * race at all, so the common path stays allocation-free.
  */
 function beginTerminate(
@@ -305,10 +259,6 @@ function beginTerminate(
  * as abandoned and named in the log rather than waited on. Termination is not
  * cancellable, so an abandoned worker keeps running — the caller's process may
  * therefore outlive this function, which is why the abandon is logged loudly.
- * A worker that returned from `terminate()` but still reports
- * `couldNotBeStopped()` is terminated and unreclaimable at once (Issue #4126):
- * its thread can outlive the teardown too. Each worker is counted once as
- * unreclaimable, whichever way it ended up there.
  */
 async function terminateWorkers(
   label: string,
@@ -316,11 +266,10 @@ async function terminateWorkers(
   now: () => number,
   budgetMS: number,
   pollIntervalMS: number,
-): Promise<{ terminated: number; abandoned: number; unreclaimable: number }> {
+): Promise<{ terminated: number; abandoned: number }> {
   let terminated = 0;
   let abandoned = 0;
-  let unreclaimable = 0;
-  if (workers.length === 0) return { terminated, abandoned, unreclaimable };
+  if (workers.length === 0) return { terminated, abandoned };
 
   const deadlineMS = now() + budgetMS;
 
@@ -328,7 +277,6 @@ async function terminateWorkers(
     const { pending, error } = beginTerminate(workers[i]);
     if (error !== undefined) {
       abandoned++;
-      unreclaimable++;
       getLogger().warn(
         `[${label}] teardown: worker ${i} terminate() failed — detaching it ` +
           `and continuing`,
@@ -338,7 +286,6 @@ async function terminateWorkers(
     }
     if (pending === undefined) {
       terminated++;
-      if (workers[i].couldNotBeStopped?.() === true) unreclaimable++;
       continue;
     }
     // deno-lint-ignore no-await-in-loop
@@ -356,42 +303,12 @@ async function terminateWorkers(
     );
     if (outcome === HARD_DEADLINE_BREACHED) {
       abandoned++;
-      unreclaimable++;
     } else {
       terminated++;
-      if (workers[i].couldNotBeStopped?.() === true) unreclaimable++;
     }
   }
 
-  return { terminated, abandoned, unreclaimable };
-}
-
-/**
- * Warn once that `count` worker(s) could not be stopped, and — only when the
- * caller opted in — arm the exit guard. Call it last: the guard must follow the
- * persist and the replay drain so persisted work is never lost (Issue #4126).
- */
-export function handleUnreclaimableWorkers(
-  options: Pick<
-    BoundedEvolveTeardownOptions,
-    "exitOnUnreclaimableWorkers" | "exitGuard" | "onUnreclaimableWorkersHandled"
-  >,
-  label: string,
-  count: number,
-): void {
-  options.onUnreclaimableWorkersHandled?.();
-  if (count === 0) return;
-  const exitOnUnreclaimable = options.exitOnUnreclaimableWorkers === true;
-  const cause = `${count} worker(s) could not be stopped — native work ` +
-    `may still be running after terminate()`;
-  getLogger().warn(
-    exitOnUnreclaimable
-      ? `[${label}] teardown: ${cause}; it will be exited after the grace period`
-      : `[${label}] teardown: ${cause}; call Deno.exit() once your work is done`,
-  );
-  if (exitOnUnreclaimable) {
-    armUnreclaimableWorkerExit({ label, count, ...options.exitGuard });
-  }
+  return { terminated, abandoned };
 }
 
 /**
@@ -451,15 +368,13 @@ async function drainReplayQueue(
  * Run the bounded post-loop teardown shared by `evolveDir` and `evolveRL`.
  *
  * Order matters: tell the workers teardown has begun, then persist, then let
- * native Discovery calls already dispatched return, then terminate workers, then name unmerged work, then
- * drain the replay queue, then warn about and (if opted in) arm the exit for any
- * unreclaimable worker. Persisting before the blocking steps is what protects
+ * work that already runs end, then terminate workers, then name unmerged work, then
+ * drain the replay queue. Persisting before the blocking steps is what protects
  * the evolved improvement — every later step can be abandoned without losing
  * it.
  *
  * @throws Whatever `persist` threw, re-thrown after the workers are down so a
- *         failed checkpoint write is loud and still leaves nothing running. The
- *         unreclaimable-worker exit is armed before that rethrow (Issue #4126).
+ *         failed checkpoint write is loud and still leaves nothing running.
  */
 export async function runBoundedEvolveTeardown(
   options: BoundedEvolveTeardownOptions,
@@ -470,7 +385,7 @@ export async function runBoundedEvolveTeardown(
   const label = options.label;
 
   // 0. From here on no worker may start new GPU/driver work (Issue #4200).
-  beginWorkerTeardown(label, options.workers ?? [], budgetMS);
+  beginWorkerTeardown(label, options.workers ?? []);
 
   // 1. Persist before anything that can block: a wedged worker or replay must
   //    never cost us the generations already evolved.
@@ -487,13 +402,13 @@ export async function runBoundedEvolveTeardown(
     );
   }
 
-  // 1b. Let native Discovery work already dispatched return before any worker
-  //     is terminated (Issue #4200). After the persist, so it can never cost
+  // 1b. Let work that already runs end before any worker is terminated (Issue
+  //     #4200). After the persist, so it can never cost
   //     the checkpoint; bounded, so a call that never returns cannot hang us.
   await awaitNativeIdle(label, options.workers ?? [], budgetMS);
 
   // 2. Workers, on a shared budget.
-  const { terminated, abandoned, unreclaimable } = await terminateWorkers(
+  const { terminated, abandoned } = await terminateWorkers(
     label,
     options.workers ?? [],
     now,
@@ -511,12 +426,7 @@ export async function runBoundedEvolveTeardown(
   // A failed persist is re-thrown here — after the workers are down, so the
   // caller is not left with a live pool, and before the replay drain, which
   // exists only to protect work this run can no longer produce.
-  // The unreclaimable-worker guard is armed here too, before the rethrow: the
-  // caller gets no later chance to exit and a live worker would hang it.
-  if (persistFailed) {
-    handleUnreclaimableWorkers(options, label, unreclaimable);
-    throw persistError;
-  }
+  if (persistFailed) throw persistError;
 
   // 3. Replay queue, on its own budget.
   const { drained, abandoned: replayAbandoned } = await drainReplayQueue(
@@ -533,7 +443,6 @@ export async function runBoundedEvolveTeardown(
     tasksAbandoned,
     workersTerminated: terminated,
     workersAbandoned: abandoned,
-    workersUnreclaimable: unreclaimable,
     replayDrained: drained,
     replayAbandoned,
   };
@@ -550,10 +459,6 @@ export async function runBoundedEvolveTeardown(
   } else {
     getLogger().info(summary);
   }
-
-  // 5. Unreclaimable workers (Issue #4126). Last, so the exit guard, if armed,
-  //    fires only after every persist and replay step has run.
-  handleUnreclaimableWorkers(options, label, unreclaimable);
 
   return report;
 }

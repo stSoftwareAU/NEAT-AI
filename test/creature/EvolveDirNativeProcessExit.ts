@@ -31,26 +31,28 @@ async function runQuarantine(args: string[], marks: string[]): Promise<void> {
     new TextDecoder().decode(bytes)
   );
   const text = `${stdout}\n${stderr}`;
-  assertEquals(output.code, 0, text);
+  // The code that the caller set.
+  assertEquals(output.code, 7, text);
   assertEquals(
     stdout.split("\n").filter((line) => /^[A-Z_]+$/.test(line)),
     marks,
     text,
   );
   assert(text.includes("quarantined — training task"), text);
-  assert(text.includes("native work may still be running"), text);
 }
 
 Deno.test("evolveDir's process exits while a quarantined training run goes on", () =>
   runQuarantine([], [
     "TRAINING_QUARANTINED",
+    "LEFT_RUNNING",
     "EVOLVE_RETURNED",
     "CALLER_LAST_STATEMENT",
   ]));
 
-Deno.test("a training run can finish after evolveDir ended its worker", () =>
+Deno.test("a training run can finish after evolveDir gave it up", () =>
   runQuarantine(["--late-return"], [
     "TRAINING_QUARANTINED",
+    "LEFT_RUNNING",
     "EVOLVE_RETURNED",
     "NATIVE_TRAIN_FINISHED",
     "CALLER_LAST_STATEMENT",
@@ -59,6 +61,7 @@ Deno.test("a training run can finish after evolveDir ended its worker", () =>
 Deno.test("evolveDir's process with threads=1 exits while a quarantined training run goes on", () =>
   runQuarantine(["--single-thread"], [
     "TRAINING_QUARANTINED",
+    "LEFT_RUNNING",
     "EVOLVE_RETURNED",
     "CALLER_LAST_STATEMENT",
   ]));

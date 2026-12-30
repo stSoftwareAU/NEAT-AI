@@ -224,7 +224,6 @@ export class WorkerHandler {
   private healthy = true;
   /** Why no task is taken any more. */
   private closed?: Error;
-  private isTerminated = false;
 
   private busySinceMs = 0;
   private busyMs = 0;
@@ -447,15 +446,6 @@ export class WorkerHandler {
   }
 
   /**
-   * Whether it is out of service while a task that was given up still runs
-   * (Issue #4126).
-   */
-  couldNotBeStopped(): boolean {
-    return (!this.healthy || this.isTerminated) &&
-      this.stillRunning().length > 0;
-  }
-
-  /**
    * Why a training that missed its deadline did: `fallback`, unless it never got to
    * start.
    */
@@ -494,12 +484,9 @@ export class WorkerHandler {
   /**
    * Gives up on every task. One with a label is told that it was in the way of what
    * `reason` is about, because it did nothing wrong itself (Issue #4095).
-   *
-   * @returns How many there were.
    */
-  cancelAllTasks(reason: string, cause?: Error): number {
-    const tasks = [...this.pending];
-    for (const [taskID, task] of tasks) {
+  private cancelAllTasks(reason: string, cause?: Error): void {
+    for (const [taskID, task] of [...this.pending]) {
       const { label } = task;
       const why = label === undefined ? reason : (
         `task ${label} was ${
@@ -510,7 +497,6 @@ export class WorkerHandler {
       );
       this.cancelTask(taskID, why, cause);
     }
-    return tasks.length;
   }
 
   /**
@@ -558,7 +544,6 @@ export class WorkerHandler {
   terminate(): void {
     this.beginTeardown();
     this.withdraw();
-    this.isTerminated = true;
     if (!this.isBusy()) return;
     const lost = [...this.pending.keys()];
     getLogger().warn(

@@ -145,21 +145,11 @@ export interface NeatArguments {
   timeoutMinutes: number;
 
   /**
-   * When true, the library exits the process via `Deno.exit()` — preserving
-   * `Deno.exitCode` — 10 s after teardown, instead of letting the process hang
-   * until an external watchdog kills it. The guard is armed only when `evolveDir`
-   * returns or throws while a worker could not be stopped: one it quarantined or
-   * terminated with a task still unanswered, or one it detached because `terminate()` threw or outlived
-   * the teardown budget (a thread blocked in native code ignores
-   * `Worker.terminate()`).
+   * Has no effect. It ended the process when a worker could not be stopped, which
+   * kept the process alive. The threads that do a run's work now do not (Issue
+   * #4502).
    *
-   * Takes effect in `evolveDir`, the entry point that schedules native-trainer
-   * tasks. It is accepted but has no effect in `evolveRL` today: its
-   * EpisodeWorkerPool does not report unstoppable workers.
-   *
-   * Default false: a library does not exit its host unasked. Only enable it in a
-   * script that has nothing left to do after the evolve call returns (or finishes
-   * within the grace period).
+   * @deprecated Accepted so that callers that still pass it need no change.
    */
   exitOnUnreclaimableWorkers: boolean;
 

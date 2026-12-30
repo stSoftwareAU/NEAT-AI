@@ -38,15 +38,28 @@ export function startEvolveLanes(
   const lanes = config.threads;
   const long = lanes + config.maxConcurrentDiscoveries;
   const threads = startThreads(lanes + long, long);
+  return { threads, workers: lanesOn(threads, dataSetDir, config) };
+}
+
+/**
+ * The lanes of a run on the threads that started, which are no more than those
+ * threads. The log names the threads that did not start.
+ */
+export function lanesOn(
+  threads: EvolutionThreads,
+  dataSetDir: string,
+  config: Pick<NeatConfig, "threads" | "costName" | "outputWeights">,
+): WorkerHandler[] {
   const { refused } = threads;
   if (refused.length > 0) {
     getLogger().warn(
-      `[Creature.evolveDir] ${refused.length} of ${lanes + long} threads did ` +
+      `[Creature.evolveDir] ${refused.length} of ` +
+        `${threads.threads + refused.length} threads did ` +
         `not start, and the run goes on with the others: ${refused[0]}`,
     );
   }
-  const workers = Array.from(
-    { length: Math.min(lanes, threads.threads) },
+  return Array.from(
+    { length: Math.min(config.threads, threads.threads) },
     () =>
       new WorkerHandler(
         dataSetDir,
@@ -55,7 +68,6 @@ export function startEvolveLanes(
         config.outputWeights,
       ),
   );
-  return { threads, workers };
 }
 
 function startThreads(threads: number, long: number): EvolutionThreads {

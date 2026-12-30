@@ -72,9 +72,7 @@ import {
   snapshotEvolveCaller,
 } from "@creature/EvolveTeardown.ts";
 import {
-  type BoundedEvolveTeardownOptions,
   DEFAULT_TEARDOWN_STEP_BUDGET_MS,
-  handleUnreclaimableWorkers,
   runBoundedEvolveTeardown,
 } from "@creature/BoundedEvolveTeardown.ts";
 import { finishGeneration } from "@creature/EvolveGenerationTail.ts";
@@ -159,13 +157,6 @@ export interface EvolveDirDeps {
    * {@link DEFAULT_TEARDOWN_STEP_BUDGET_MS}.
    */
   teardownBudgetMS?: number;
-  /**
-   * Grace period, exit function and scheduler for the unreclaimable-worker exit
-   * guard (Issue #4126). Tests inject them so no real `Deno.exit()` or timer is
-   * involved; production omits it. Only read when
-   * `exitOnUnreclaimableWorkers` is true and a worker could not be stopped.
-   */
-  exitGuard?: BoundedEvolveTeardownOptions["exitGuard"];
   /**
    * Arms the off-main-thread event-loop watchdog (Issue #4067). Defaults to
    * `armEventLoopWatchdog`; in-process tests stub it so no Worker is spawned.
@@ -282,8 +273,6 @@ export async function evolveDir(
   let neatForCleanup: Neat | undefined;
   let bestCreature: Creature | undefined;
   let tornDown = false;
-  let exitOnUnreclaimableWorkers = false;
-  let unreclaimableWorkersHandled = false;
   try {
     // Issue #2902: `deps?.startTimeMS` is a test-only override that anchors both
     // the soft `endTimeMS` and the absolute T+15 hard cap to an injected (past)
@@ -291,7 +280,6 @@ export async function evolveDir(
     const start = deps?.startTimeMS ?? Date.now();
     const config = createNeatConfig(options);
     assertOutputWeightsMatchOutputs(config.outputWeights, creature.output);
-    exitOnUnreclaimableWorkers = config.exitOnUnreclaimableWorkers;
     // Issues #4262, #4309: refuse to start a training run whose library cannot
     // train or whose cost the Rust trainer does not take.
     assertBackpropReadyForRun(
@@ -568,11 +556,6 @@ export async function evolveDir(
       await runBoundedEvolveTeardown({
         label: "evolveDir",
         neat,
-        exitOnUnreclaimableWorkers: config.exitOnUnreclaimableWorkers,
-        exitGuard: deps?.exitGuard,
-        onUnreclaimableWorkersHandled: () => {
-          unreclaimableWorkersHandled = true;
-        },
         persist: async () => {
           await persistEvolveOutcome({
             source: neat,
@@ -663,16 +646,9 @@ export async function evolveDir(
       await Promise.all(
         workers.map((worker) => worker.awaitNativeIdle(waitMs)),
       );
-      let unreclaimable = 0;
       for (let index = workers.length - 1; index >= 0; index--) {
         const worker = workers[index];
-        runFailureCleanup("evolveDir", () => {
-          try {
-            worker.terminate();
-          } finally {
-            if (worker.couldNotBeStopped()) unreclaimable++;
-          }
-        });
+        runFailureCleanup("evolveDir", () => worker.terminate());
       }
       // Issue #4099: name the tasks the failed run leaves behind, so each
       // still gets a terminal line (a terminated worker never settles them).
@@ -691,17 +667,15 @@ export async function evolveDir(
       );
       runFailureCleanup("evolveDir", () => bestCreature?.dispose());
       runFailureCleanup("evolveDir", () => releaseEvolveCaches());
-      if (!unreclaimableWorkersHandled) {
-        runFailureCleanup("evolveDir", () =>
-          handleUnreclaimableWorkers(
-            { exitOnUnreclaimableWorkers, exitGuard: deps?.exitGuard },
-            "evolveDir",
-            unreclaimable,
-          ));
-      }
     }
-    // Not before the lanes have said which of them could not be stopped.
-    runFailureCleanup("evolveDir", () => evolutionThreads?.stop());
+    runFailureCleanup("evolveDir", () => {
+      const running = evolutionThreads?.stop() ?? 0;
+      if (running === 0) return;
+      getLogger().warn(
+        `[evolveDir] ${running} native call(s) that nobody waits for still ` +
+          `run; each ends by itself, or with this process at the latest`,
+      );
+    });
     Deno.removeSignalListener("SIGTERM", signalListener);
   }
 }
@@ -1348,7 +1322,6 @@ export async function evolveRL<S, A>(
       await runBoundedEvolveTeardown({
         label: "evolveRL",
         neat,
-        exitOnUnreclaimableWorkers: config.exitOnUnreclaimableWorkers,
         persist: async () => {
           await persistEvolveOutcome({
             source: neat,

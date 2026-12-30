@@ -1,12 +1,11 @@
-// Child process: real scheduling, worker processing, quarantine and evolveDir
-// teardown, around a run of the Rust trainer that goes on after its worker ends.
+// Child process: real scheduling, lanes, quarantine and evolveDir teardown,
+// around a run of the Rust trainer that goes on after its lane was given up.
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { evolveDir } from "@creature/CreatureTraining.ts";
 import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import { getLogger } from "@utils/Logger.ts";
-import { callNeatAiForCreatures } from "@utils/NeatAiLibrary.ts";
 import {
   distantCreature,
   distantData,
@@ -14,13 +13,17 @@ import {
 } from "../../_endlessTraining.ts";
 import { initWasmForTests } from "../../_initWasm.ts";
 
-/** Whether the first run of this process still trains. A run that is over is taken. */
-function stillTrains(): boolean {
-  const { answer } = callNeatAiForCreatures<{ running?: boolean }>(
-    "training.take",
-    { run: 1 },
-  );
-  return answer.running === true;
+/** The threads that are left of the run's pool, by the names they go by. */
+function threadsLeft(): number {
+  return Array.from(Deno.readDirSync("/proc/self/task"))
+    .map(({ name }) => {
+      try {
+        return Deno.readTextFileSync(`/proc/self/task/${name}/comm`);
+      } catch {
+        return ""; // It ended meanwhile.
+      }
+    })
+    .filter((name) => name.startsWith("neat-ai-")).length;
 }
 
 if (import.meta.main) {
@@ -29,6 +32,12 @@ if (import.meta.main) {
   const entered = Promise.withResolvers<void>();
   const logger = {
     ...getLogger(),
+    warn: (...args: unknown[]) => {
+      if (args.join(" ").includes("1 native call(s) that nobody waits for")) {
+        console.log("LEFT_RUNNING");
+      }
+      console.warn(...args);
+    },
     info: (...args: unknown[]) => {
       if (args.join(" ").includes("[training-backend]")) entered.resolve();
       console.info(...args);
@@ -57,7 +66,6 @@ if (import.meta.main) {
       trainPerGen: 0,
       discoverySampleRate: 0,
       rustScorer: { enabled: false },
-      exitOnUnreclaimableWorkers: false,
     }, {
       onNeatReady: (neat) => {
         const evolve = neat.evolve.bind(neat);
@@ -85,10 +93,10 @@ if (import.meta.main) {
     });
     assert(Number.isFinite(result.score));
     assertEquals(result.generation, 1);
-    assert(stillTrains(), "the run goes on after evolveDir");
+    assert(threadsLeft() > 0, "the training goes on after evolveDir");
     console.log("EVOLVE_RETURNED");
     if (lateReturn) {
-      while (stillTrains()) {
+      while (threadsLeft() > 0) {
         // deno-lint-ignore no-await-in-loop
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
@@ -97,5 +105,6 @@ if (import.meta.main) {
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
+  Deno.exitCode = 7;
   console.log("CALLER_LAST_STATEMENT");
 }
