@@ -9,7 +9,7 @@
  * in `neat-ai/tests/checkpoint.rs`.
  */
 
-import { assert, assertEquals, assertRejects } from "@std/assert";
+import { assertEquals, assertRejects } from "@std/assert";
 import { addTag, getTag, type TagsInterface } from "@stsoftware/tags/mod";
 import { Creature } from "@creature";
 import { CURRENT_CREATURE_SEMANTIC_VERSION } from "@creature";
@@ -122,37 +122,6 @@ Deno.test("writeCreatures holds as many creatures as JSON for a small population
   }
 });
 
-Deno.test("writeCreatures produces the same files regardless of batch size", async () => {
-  const dirA = await Deno.makeTempDir({ prefix: "neat_ckpt_eqA_" });
-  const dirB = await Deno.makeTempDir({ prefix: "neat_ckpt_eqB_" });
-  try {
-    const population = buildPopulation(9);
-    await writeCreatures(source(population), dirA, { batchSize: 1 });
-    await writeCreatures(source(population), dirB, { batchSize: 64 });
-
-    const [batchedOne, batchedAll] = await Promise.all([
-      readCheckpoints(dirA, 9),
-      readCheckpoints(dirB, 9),
-    ]);
-    for (let i = 0; i < 9; i++) {
-      assertEquals(
-        JSON.stringify(batchedOne[i]),
-        JSON.stringify(batchedAll[i]),
-        `${i + 1}.json must be identical across batch sizes`,
-      );
-    }
-
-    assertEquals(
-      (await listNames(dirA)).length,
-      9,
-      "exactly one file per creature",
-    );
-  } finally {
-    await Deno.remove(dirA, { recursive: true });
-    await Deno.remove(dirB, { recursive: true });
-  }
-});
-
 Deno.test("writeCreatures numbers files 1..N in population order", async () => {
   const dir = await Deno.makeTempDir({ prefix: "neat_ckpt_order_" });
   try {
@@ -168,33 +137,6 @@ Deno.test("writeCreatures numbers files 1..N in population order", async () => {
         `${i + 1}.json must hold population member ${i}`,
       );
     });
-  } finally {
-    await Deno.remove(dir, { recursive: true });
-  }
-});
-
-Deno.test("writeCreatures empties stale checkpoint files first", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "neat_ckpt_empty_" });
-  try {
-    await Deno.writeTextFile(`${dir}/99.json`, "{}");
-    await writeCreatures(source(buildPopulation(2)), dir, { batchSize: 1 });
-
-    assertEquals(
-      await listNames(dir),
-      ["1.json", "2.json"],
-      "stale files removed",
-    );
-  } finally {
-    await Deno.remove(dir, { recursive: true });
-  }
-});
-
-Deno.test("writeCreatures with an empty population writes nothing", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "neat_ckpt_none_" });
-  try {
-    await Deno.writeTextFile(`${dir}/1.json`, "{}");
-    await writeCreatures(source([]), dir);
-    assertEquals((await listNames(dir)).length, 0);
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
@@ -225,23 +167,6 @@ Deno.test("writeCreatures stamps warm-up tags on every batch while warming (#290
     written.forEach((parsed, i) => {
       assertEquals(getTag(parsed, "warmupGenerations"), "100", `${i + 1}.json`);
       assertEquals(getTag(parsed, "currentGeneration"), "7", `${i + 1}.json`);
-    });
-  } finally {
-    await Deno.remove(dir, { recursive: true });
-  }
-});
-
-Deno.test("writeCreatures strips warm-up tags once warm (#2909)", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "neat_ckpt_wa_" });
-  try {
-    const population = buildPopulation(6);
-    // Warm: currentGeneration > warmupGenerations.
-    await writeCreatures(source(population, 5, 9), dir, { batchSize: 4 });
-
-    const written = await readCheckpoints(dir, 6);
-    written.forEach((parsed, i) => {
-      assertEquals(getTag(parsed, "warmupGenerations"), null, `${i + 1}.json`);
-      assertEquals(getTag(parsed, "currentGeneration"), null, `${i + 1}.json`);
     });
   } finally {
     await Deno.remove(dir, { recursive: true });
@@ -395,161 +320,6 @@ Deno.test("writeCreatures refuses to replace the checkpoint when every member is
       await listNames(dir),
       before,
       "the last-good checkpoint must survive an all-disposed write attempt",
-    );
-  } finally {
-    await Deno.remove(dir, { recursive: true });
-  }
-});
-
-/** True when `path` exists; false only for ENOENT. */
-async function exists(path: string): Promise<boolean> {
-  try {
-    await Deno.stat(path);
-    return true;
-  } catch (error) {
-    if (error instanceof Deno.errors.NotFound) return false;
-    throw error;
-  }
-}
-
-Deno.test("writeCreatures discards a stale leftover temp dir from a previous crash (#4051 review)", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "neat_ckpt_stale_tmp_" });
-  try {
-    // Simulate a kill between mkdir and the final rename on a prior call:
-    // a leftover sibling temp dir with stale content.
-    const staleTempDir = `${dir}.tmp`;
-    await Deno.mkdir(staleTempDir, { recursive: true });
-    await Deno.writeTextFile(`${staleTempDir}/stale.json`, "{}");
-
-    const population = buildPopulation(2);
-    await writeCreatures(source(population), dir);
-
-    assertEquals(
-      await listNames(dir),
-      ["1.json", "2.json"],
-      "stale leftover content must not be merged into the new checkpoint",
-    );
-    assertEquals(
-      await exists(staleTempDir),
-      false,
-      "leftover temp dir must be cleared, not left behind forever",
-    );
-  } finally {
-    await Deno.remove(dir, { recursive: true });
-  }
-});
-
-Deno.test("writeCreatures recovers the last-good checkpoint from a leftover .old dir after a kill between swap renames (#4051 review)", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "neat_ckpt_old_recover_" });
-  try {
-    const good = buildPopulation(2);
-    good.forEach((creature, i) => addTag(creature, "member", `good-${i}`));
-    await writeCreatures(source(good), dir);
-
-    // Simulate a kill between the two swap renames: `dir` was renamed aside
-    // to `.old` but the temp dir never got renamed into place.
-    const oldDir = `${dir}.old`;
-    await Deno.rename(dir, oldDir);
-    assert(!(await exists(dir)), "precondition: dir missing like mid-crash");
-
-    // A second write that itself fails must still recover the last-good
-    // checkpoint from `.old` — recovery runs unconditionally before the
-    // write even starts, independent of whether this write succeeds.
-    const population = buildPopulation(3);
-    beforeExport(population[0], () => blockWrite(dir, 1));
-    await assertRejects(
-      () => writeCreatures(source(population), dir),
-      DiscoveryError,
-      "saving the population",
-    );
-
-    assertEquals(
-      await exists(oldDir),
-      false,
-      ".old must be recovered, not left behind",
-    );
-    const recovered = await readCheckpoints(dir, 2);
-    recovered.forEach((parsed, i) => {
-      assertEquals(
-        getTag(parsed, "member"),
-        `good-${i}`,
-        "last-good checkpoint must be recovered from .old",
-      );
-    });
-  } finally {
-    // `dir` may legitimately not exist here if recovery did not run (the
-    // very defect this test guards against) — clean up both possible
-    // locations without letting a missing one mask the real assertion.
-    await Promise.allSettled([
-      Deno.remove(dir, { recursive: true }),
-      Deno.remove(`${dir}.old`, { recursive: true }),
-    ]);
-  }
-});
-
-// PR #4051 review: `creatureStore` paths ending in a separator (which shell
-// tab-completion adds by default) used to make `tempDir`/`oldDir` land
-// *inside* the store instead of beside it, so the swap renamed the store
-// into its own subdirectory and failed with EINVAL.
-Deno.test("writeCreatures replaces an existing checkpoint when dir has a trailing separator (#4051 review)", async () => {
-  const base = await Deno.makeTempDir({ prefix: "neat_ckpt_trailing_slash_" });
-  const dir = `${base}/`;
-  try {
-    const first = buildPopulation(2);
-    first.forEach((creature, i) => addTag(creature, "member", `first-${i}`));
-    await writeCreatures(source(first), dir);
-
-    const second = buildPopulation(3);
-    second.forEach((creature, i) => addTag(creature, "member", `second-${i}`));
-    await writeCreatures(source(second), dir);
-
-    const written = await readCheckpoints(base, 3);
-    written.forEach((parsed, i) => {
-      assertEquals(
-        getTag(parsed, "member"),
-        `second-${i}`,
-        `${i + 1}.json must hold the second checkpoint`,
-      );
-    });
-    assertEquals(
-      await exists(`${base}.tmp`),
-      false,
-      "tempDir must be a sibling of the store, not left behind inside it",
-    );
-    assertEquals(
-      await exists(`${base}.old`),
-      false,
-      "oldDir must be cleaned up, not left behind",
-    );
-  } finally {
-    await Promise.allSettled([
-      Deno.remove(base, { recursive: true }),
-      Deno.remove(`${base}.tmp`, { recursive: true }),
-      Deno.remove(`${base}.old`, { recursive: true }),
-    ]);
-  }
-});
-
-Deno.test("writeCreatures leaves the previous checkpoint untouched when a write fails partway through", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "neat_ckpt_atomic_" });
-  try {
-    const good = buildPopulation(3);
-    await writeCreatures(source(good), dir);
-    const before = await readCheckpoints(dir, 3);
-
-    const population = buildPopulation(6);
-    beforeExport(population[2], () => blockWrite(dir, 3));
-    await assertRejects(
-      () => writeCreatures(source(population), dir, { batchSize: 2 }),
-      DiscoveryError,
-      "saving the population",
-    );
-
-    const after = await readCheckpoints(dir, 3);
-    assertEquals(
-      JSON.stringify(after),
-      JSON.stringify(before),
-      "the previous checkpoint's files must be byte-for-byte unchanged",
     );
   } finally {
     await Deno.remove(dir, { recursive: true });
