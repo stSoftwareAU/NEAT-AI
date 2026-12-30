@@ -235,6 +235,29 @@ fn a_cancelled_job_that_runs_is_asked_to_stop() {
 }
 
 #[test]
+fn a_long_job_starts_when_the_one_before_it_is_cancelled() {
+    let threads = threads(4, 1, 8);
+    let first = hold(&threads, Length::Long, None, 1).runs();
+    let second = hold(&threads, Length::Long, None, 2);
+    assert!(second.waits());
+    assert_eq!(threads.cancel(first.ticket), Place::Running);
+    second.runs();
+}
+
+#[test]
+fn a_long_job_starts_when_the_one_before_it_is_overdue() {
+    let threads = threads(4, 1, 8);
+    // Late enough for the first job to have started on a busy machine.
+    let soon = Some(Instant::now() + Duration::from_millis(500));
+    let first = hold(&threads, Length::Long, soon, 1).runs();
+    let second = hold(&threads, Length::Long, None, 2);
+    assert!(second.waits());
+    let done = threads.next(LONG_ENOUGH).map(|done| done.ticket);
+    assert_eq!(done, Some(first.ticket));
+    second.runs();
+}
+
+#[test]
 fn a_result_that_comes_after_a_cancel_is_dropped() {
     let threads = threads(2, 1, 8);
     let late = hold(&threads, Length::Short, None, 1).runs();

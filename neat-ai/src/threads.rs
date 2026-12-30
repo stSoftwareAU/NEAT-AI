@@ -282,7 +282,7 @@ impl<T: Send + 'static> Threads<T> {
         let mut state = self.shared.state();
         loop {
             let now = Instant::now();
-            state.forget_overdue(now);
+            self.shared.forget_overdue(&mut state, now);
             if let Some(done) = state.done.pop_front() {
                 return Some(done);
             }
@@ -319,6 +319,7 @@ impl<T: Send + 'static> Threads<T> {
         match state.running.get_mut(&ticket) {
             Some(running) => {
                 running.forget();
+                self.shared.job.notify_all();
                 Place::Running
             }
             None => Place::Unknown,
@@ -392,6 +393,7 @@ impl<T> Shared<T> {
     fn run(&self) {
         let mut state = self.state();
         loop {
+            self.forget_overdue(&mut state, Instant::now());
             let Some((job, length)) = state.take_job() else {
                 if state.closed {
                     return;
@@ -417,7 +419,7 @@ impl<T> Shared<T> {
 
             state = self.state();
             // A job that is over its time but not forgotten yet is so now.
-            state.forget_overdue(Instant::now());
+            self.forget_overdue(&mut state, Instant::now());
             let wanted = state
                 .running
                 .remove(&ticket)
@@ -426,6 +428,14 @@ impl<T> Shared<T> {
                 state.done.push_back(Done { ticket, result });
             }
             self.end.notify_all();
+        }
+    }
+
+    /// Gives up on the jobs whose time is up at `now`. That can make room for a long
+    /// job that waits.
+    fn forget_overdue(&self, state: &mut State<T>, now: Instant) {
+        if state.forget_overdue(now) {
+            self.job.notify_all();
         }
     }
 }
@@ -449,7 +459,6 @@ impl<T> State<T> {
     /// The next job for a thread. A long one goes first, for the limit on those
     /// leaves the other threads to the short ones.
     fn take_job(&mut self) -> Option<(Job<T>, Length)> {
-        self.forget_overdue(Instant::now());
         let running = self.running.values().filter(|job| !job.forgotten);
         let long = running.filter(|job| job.length == Length::Long).count();
         if long < self.may_run(Length::Long)
@@ -500,8 +509,8 @@ impl<T> State<T> {
             .filter_map(|stop| stop.deadline)
     }
 
-    /// Gives up on the jobs whose time is up at `now`.
-    fn forget_overdue(&mut self, now: Instant) {
+    /// Gives up on the jobs whose time is up at `now`. Answers whether there were any.
+    fn forget_overdue(&mut self, now: Instant) -> bool {
         let is_over = |stop: &Stop| stop.deadline.is_some_and(|deadline| now >= deadline);
         let mut over = Vec::new();
         for waiting in [&mut self.short, &mut self.long] {
@@ -519,11 +528,13 @@ impl<T> State<T> {
                 over.push(*ticket);
             }
         }
+        let is_any = !over.is_empty();
         over.sort_unstable();
         self.done.extend(over.into_iter().map(|ticket| Done {
             ticket,
             result: Err(Failure::Overdue),
         }));
+        is_any
     }
 }
 
