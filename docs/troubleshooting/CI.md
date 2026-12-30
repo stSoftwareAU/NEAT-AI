@@ -289,10 +289,10 @@ The `quality.sh` script runs these steps in order:
 ### 🦀 `ScorerStrictError` during `deno test` (Issue #3815)
 
 A `rust_scorer` exec or parse failure throws instead of logging a warning and
-falling back to WASM scoring. The failure text carries the scorer's stderr
-verbatim under a `--- rust_scorer stderr ---` heading — read that first: it is
-the real fault, and a fallback would otherwise have reconciled an entirely dead
-native scoring path to a green run (Issue #3810).
+scoring another way. The failure text carries the scorer's stderr verbatim under
+a `--- rust_scorer stderr ---` heading — read that first: it is the real fault,
+and a fallback would otherwise have reconciled an entirely dead native scoring
+path to a green run (Issue #3810).
 
 **There is no longer an opt-out** (Issue #3871). Issue #3815 made the throw
 opt-in, Issue #3864 made it the default, and Issue #3871 deleted the degrading
@@ -302,12 +302,12 @@ an operator who asked for a degraded run instead of a failed one has to be told
 the choice no longer exists. `=1` is still accepted, as a no-op.
 
 A missing or too-old binary is still a graceful skip for the **library** — the
-request never reached the native engine, so the TypeScript/WASM engine serves
-it. `quality.sh` is stricter: `rust_scorer` is a hard requirement of the test
-run and the gate fails loud when it cannot be resolved from `PATH`,
-`--rust-scorer-bin=`, or a sibling `../NEAT-AI-scorer` checkout. The
-`--wasm-scorer` and `--test-both-scorers` comparison lanes were removed with the
-fallback; passing either now names the removal and exits 1.
+request never reached the program, so `libneat_ai` scores instead. `quality.sh`
+is stricter: `rust_scorer` is a hard requirement of the test run and the gate
+fails loud when it cannot be resolved from `PATH`, `--rust-scorer-bin=`, or a
+sibling `../NEAT-AI-scorer` checkout. The `--wasm-scorer` and
+`--test-both-scorers` comparison lanes were removed with the fallback; passing
+either now names the removal and exits 1.
 
 **A corrupt dataset is not a `ScorerStrictError`** (Issue #3831). `evaluateDir`
 checks each `.bin` file's length against the record size before the native

@@ -28,40 +28,39 @@ surface exposes that hook to a subprocess caller, which is what NEAT-AI is.
 
 ```mermaid
 sequenceDiagram
-    participant F as Fitness.calculate
-    participant P as RacingPolicy
+    participant L as libneat_ai
     participant S as rust_scorer --race-stdio
-    F->>S: creatures dir + data dir
+    L->>S: creatures dir + data dir
     loop every scored chunk
-        S-->>P: {"racing":"chunk","partials":[…]}
-        P->>P: floor? leader? Hoeffding bound?
-        P-->>S: continue | abort [indices] | abortAll
+        S-->>L: {"racing":"chunk","partials":[…]}
+        L->>L: floor? leader? Hoeffding bound?
+        L-->>S: continue | abort [indices] | abortAll
     end
-    S-->>F: result map (survivors full corpus,<br/>abandoned frozen at partial recordCount)
-    F->>F: rank abandoned below every fully-scored creature
+    S-->>L: result map (survivors full corpus,<br/>abandoned frozen at partial recordCount)
+    L->>L: rank abandoned below every fully-scored creature
 ```
+
+The race is in `neat-ai/src/evolve/racing.rs`, and what is said to the program
+is in `scorer_program.rs` beside it (Issue #4506).
 
 ## 📏 The decision rule
 
 A creature `c` is abandoned only when **all** of these hold:
 
-1. **The corpus size is known.** It is learnt from the widest sweep any scorer
-   result reported in this run, so the first scored generation is always a full
-   sweep. Without it the corpus-fraction floor below cannot be enforced, and the
-   policy refuses to abandon anyone rather than guessing.
-2. **`c` is past the floor** — it has been scored against at least
-   `minCorpusFraction` of the corpus. Records arrive in **corpus order**, which
-   is not a random sample, so an early prefix is not evidence about the whole
-   corpus however tight the bound looks.
-3. **`c` is not the leader**, is not an **exempt** key, and abandoning it would
+1. **`c` is past the floor** — it has been scored against at least
+   `minCorpusFraction` of the corpus. The size of the data files says how many
+   records there are, so the first generation races too (Issue #4506). Records
+   arrive in **corpus order**, which is not a random sample, so an early prefix
+   is not evidence about the whole corpus however tight the bound looks.
+2. **`c` is not the leader**, is not an **exempt** key, and abandoning it would
    still leave at least `minSurvivors` creatures finishing the corpus.
    `minSurvivors` is the run's `elitism` (floor 2), so every elite slot can be
    filled from a creature holding an exact score. Without that cap a generation
    where too few candidates finished would promote an abandoned creature into an
-   elite slot — and `Fitness` never re-scores a creature that already has a
-   score, so the fabricated rank would follow it for the rest of the run. When
-   the cap bites, the worst candidates are abandoned first.
-4. **`c` is outside the confidence bound** — its running mean error exceeds the
+   elite slot — and nothing re-scores a creature that already has a score, so
+   the fabricated rank would follow it for the rest of the run. When the cap
+   bites, the worst candidates are abandoned first.
+3. **`c` is outside the confidence bound** — its running mean error exceeds the
    leader's by more than the combined
    [Hoeffding](comparison/REFERENCES.md#-surrogate-assisted-search-and-racing)
    radius on both means:
@@ -88,10 +87,10 @@ Out-of-range values are rejected, never clamped: a typo that silently became
 
 ## 🥇 Elites, `previousFittest`, and the breeding sort
 
-- **Elites are never raced.** `Fitness.calculate` only evaluates creatures whose
-  `score` is `undefined`, so an elite carried into the next generation never
-  reaches the scorer at all; the policy additionally refuses to abandon any
-  exempt key. A partial score can never enter an elitism comparison.
+- **Elites are never raced.** Only creatures without a `score` are scored, so an
+  elite carried into the next generation never reaches the scorer at all; the
+  race also refuses to abandon any exempt key. A partial score can never enter
+  an elitism comparison.
 - **`previousFittest` is not re-scored.** Within one run of `evolveDir` neither
   the training data nor the champion changes, so its score cannot meaningfully
   change. It is carried forward as a `shallowClone` holding the exact cached

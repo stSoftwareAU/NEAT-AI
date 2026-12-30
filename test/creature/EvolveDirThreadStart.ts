@@ -52,17 +52,17 @@ Deno.test("a run goes on with the threads that started", async () => {
   try {
     const lanes = lanesOn(threads, dir, config);
     const answers = await Promise.all(
-      lanes.map((lane) => lane.evaluate(distantCreature(), false)),
+      lanes.map((lane) => lane.train(distantCreature(), { iterations: 1 })),
     );
 
     assertEquals(warnings, [
       "[Creature.evolveDir] 2 of 4 threads did not start, and the run goes on " +
       "with the others: no memory for thread 3",
     ]);
-    assertEquals(answers.map(({ evaluate }) => evaluate?.error), [
-      99_999 ** 2,
-      99_999 ** 2,
-    ]);
+    assertEquals(
+      answers.map(({ train, error }) => [train !== undefined, error]),
+      [[true, undefined], [true, undefined]],
+    );
   } finally {
     setLogger(logger);
     threads.stop();

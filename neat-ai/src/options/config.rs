@@ -652,7 +652,7 @@ options! {
 options! {
     /// How creatures are scored side by side.
     pub struct ParallelEvaluation {
-        /// Scores creatures of one shape together.
+        /// Changes nothing. It is still accepted.
         topology_grouping: bool = "topologyGrouping", switch(true);
     }
 }

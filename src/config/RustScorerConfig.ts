@@ -71,3 +71,35 @@ export interface RequiredRustScorerConfig {
   env: Record<string, string>;
   batch: boolean;
 }
+
+const VARIABLES = [
+  "NEAT_AI_RUST_SCORER_ENABLED",
+  "NEAT_AI_RUST_SCORER_BINARY_PATH",
+  "NEAT_AI_RUST_SCORER_TIMEOUT_MS",
+  "NEAT_AI_RUST_SCORER_ENV",
+  "NEAT_AI_RUST_SCORER_BATCH",
+  "NEAT_AI_RUST_SCORER_STRICT",
+];
+
+/** The environment variables with settings of the scorer that say something. */
+export function rustScorerVariables(): Record<string, string> {
+  const found = VARIABLES.map((name) => [name, readVariable(name)]);
+  return Object.fromEntries(found.filter(([, value]) => value !== undefined));
+}
+
+/**
+ * Where the scorer finds its creatures. Without one that is the folder with the
+ * training data.
+ */
+export function rustScorerFolder(): string | undefined {
+  return readVariable("NEAT_AI_RUST_SCORER_TMP_DIR");
+}
+
+/** Nothing when it is blank, or may not be read. */
+function readVariable(name: string): string | undefined {
+  try {
+    return Deno.env.get(name)?.trim() ? Deno.env.get(name) : undefined;
+  } catch {
+    return undefined;
+  }
+}

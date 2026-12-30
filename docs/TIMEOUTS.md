@@ -1266,11 +1266,11 @@ Stalls whose last phase was `fitness`, with that generation's `[Timing]` values
 
 **What it shows.** A block that starts while the phase reads `fitness` and is
 only noticed in `breeding` or `deduplication` runs on through main-thread work
-that no `[Timing]` phase covers. The batch scorer awaits a subprocess
-(`Deno.Command.output()` in `src/score/RustScorerBridgeInternal.ts`), and timers
-keep firing during that await (checked on this host: a 2 s child, maximum timer
-gap 108 ms). So paging is not needed to explain a multi-second block that starts
-at the end of fitness. Such blocks occur on this 24 GB host, which has no
+that no `[Timing]` phase covers. The batch scorer awaits a subprocess (at the
+time through `Deno.Command.output()`, and in the library since Issue #4506), and
+timers keep firing during that await (checked on this host: a 2 s child, maximum
+timer gap 108 ms). So paging is not needed to explain a multi-second block that
+starts at the end of fitness. Such blocks occur on this 24 GB host, which has no
 swap-backed heap grant.
 
 **Candidate for the unitemised time (inferred, not measured in the field).** The

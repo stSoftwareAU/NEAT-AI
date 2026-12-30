@@ -55,11 +55,7 @@ Deno.test("Creature with constant output achieves perfect score on matching data
   const workers = [
     new TestWorker(dataSetDir, config.costName),
   ];
-  const fitness = new Fitness(
-    workers,
-    config.costOfGrowth,
-    config.feedbackLoop,
-  );
+  const fitness = new Fitness(workers, config);
 
   await fitness.calculate([complex]);
 

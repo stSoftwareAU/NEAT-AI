@@ -95,6 +95,22 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4506:** Rust, in `libneat_ai`, scores a population. It has
+  NEAT-AI-scorer's code built in, so a generation no longer needs WASM, and it
+  starts the `rust_scorer` program, reads its answers and holds the race.
+  `src/score/` and `src/multithreading/EvaluationScheduling.ts` are gone.
+  - A program that is missing, or too old for what is asked, is not used. The
+    library scores in its place, and the log says so once.
+  - The program gets the output weights too, and creatures with loops when
+    `feedbackLoop` is off.
+  - `rustScorer.batch: false` has the library score a generation, in place of
+    one process for each creature.
+  - The first generation races too, because the size of the data files says how
+    many records there are.
+  - `parallelEvaluation.topologyGrouping` is still accepted and changes nothing.
+  - When no worker can score any more, the run stops with an error. It used to
+    give the work to the workers that it had already given up.
+
 - **Issue #4506:** Rust, in `libneat_ai`, reads CRISPR DNA and puts it into a
   creature. What `CRISPR`, `validateDNA`, `Upgrade.CRISPR` and `editAliases`
   take and give is the same, apart from this:
@@ -645,6 +661,11 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `await-breeding-reply` per worker queue) instead of `untracked`.
 
 ### Fixed
+
+- **Issue #4506:** scoring a creature with loops and a cost of your own, or with
+  output ranges, gives the same error each time. The files were read in another
+  order each time, and the first record started with what the creature
+  remembered from before.
 
 - **A discovery that adds no synapse no longer counts as failed.** The Rust
   library answered "no creature" with a line that said `null`, and TypeScript

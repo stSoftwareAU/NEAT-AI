@@ -33,6 +33,11 @@ import type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
 import { scoreText } from "@blackbox/FineTune.ts";
 import type { CrossoverOptions } from "@breed/CrossoverOptions.ts";
 import type { NeatConfig } from "@config/NeatConfig.ts";
+import type { RequiredRacingConfig } from "@config/RacingConfig.ts";
+import {
+  type RequiredRustScorerConfig,
+  rustScorerFolder,
+} from "@config/RustScorerConfig.ts";
 import type { BreedingSubPhaseTiming } from "@config/TrainingEvent.ts";
 import type { TrainOptions } from "@config/TrainOptions.ts";
 import { type CostName, Costs } from "@costs";
@@ -50,9 +55,53 @@ import type {
 import { addTag, getTag } from "@stsoftware/tags/mod";
 import { toError } from "@utils/ErrorSerialisation.ts";
 import { getLogger } from "@utils/Logger.ts";
-import { callNeatAiAboutAsync, type Sender } from "@utils/NeatAiLibrary.ts";
+import { callNeatAiOnEachAsync, type Sender } from "@utils/NeatAiLibrary.ts";
 import { seedForElsewhere } from "@utils/RandomNumberGenerator.ts";
 import { WorkerTaskCancelledError } from "@workers/WorkerTaskCancelledError.ts";
+
+/** How to score a generation. */
+export interface ScoringRules {
+  /** The other creatures of the population, with the scores they have. */
+  scored: { uuid: string; score?: string }[];
+  costOfGrowth: number;
+  feedbackLoop: boolean;
+  rustScorer: RequiredRustScorerConfig;
+  racing: RequiredRacingConfig;
+  /** So many creatures at least are scored on all records. */
+  elitism: number;
+  threads: number;
+}
+
+/** The scores of a generation, in the order in which its creatures were given. */
+export interface GenerationScores {
+  scores: {
+    error: string;
+    score: string;
+    ms: number;
+    /** After how many records it was given up, when it lost its race. */
+    givenUpAfter: number | null;
+  }[];
+  /** The records of the training data. */
+  records: number;
+  race: {
+    abandoned: number;
+    raced: number;
+    meanAbandonFraction: number;
+    recordsSavedFraction: number;
+  } | null;
+  /** Times the scorer program was started. */
+  calls: number;
+  byProgram: number;
+  byLibrary: number;
+  /** What the creatures that the library scored took, all added up. */
+  libraryMs: number;
+  /** What it took to work the scores out from the errors. */
+  scoringMs: number;
+}
+
+interface LogLines {
+  lines: { level: "info" | "warn"; text: string }[];
+}
 
 /** What came of a task of a {@link WorkerHandler}. */
 export interface ResponseData {
@@ -71,11 +120,8 @@ export interface ResponseData {
     /** Stack trace (when available) */
     stack?: string;
   };
-  /** Evaluation response */
-  evaluate?: {
-    /** Error value from the evaluation */
-    error: number;
-  };
+  /** The scores of a generation. */
+  evaluate?: GenerationScores;
   /** Training response */
   train?: {
     /** Unique identifier for the training session */
@@ -206,8 +252,8 @@ let lanes = 0;
  * ```ts
  * const threads = new EvolutionThreads({ threads: 4, long: 2 });
  * const lane = new WorkerHandler("./data", "MSE", threads);
- * const { evaluate } = await lane.evaluate(creature, false);
- * getLogger().info(`Evaluation error: ${evaluate?.error}`);
+ * const { breed } = await lane.breed(mother, father, options);
+ * getLogger().info(`A child: ${breed?.success}`);
  * ```
  */
 export class WorkerHandler {
@@ -241,23 +287,41 @@ export class WorkerHandler {
     private readonly outputWeights?: readonly number[],
   ) {}
 
-  /** Scores a creature. A failure scores it with an infinite error. */
-  evaluate(creature: Creature, feedbackLoop: boolean): Promise<ResponseData> {
-    const json = creature.exportJSON();
+  /**
+   * Scores `creatures`, each with a uuid of its own, on `rules.threads` threads.
+   *
+   * It is one task, however many creatures there are. Unlike the others it rejects
+   * when it goes wrong, for then something is wrong with the training data or the
+   * scorer. A creature that can't be scored gets the worst score.
+   */
+  score(
+    creatures: Creature[],
+    rules: ScoringRules,
+  ): { taskID: number; response: Promise<ResponseData> } {
+    const json = creatures.map((creature) => creature.exportJSON());
     return this.dispatch("evaluate", async (task) => {
-      const { answer } = await callNeatAiAboutAsync<{ error: string }>(
-        "scoring.error",
+      const scores = await callNeatAiOnEachAsync<GenerationScores & LogLines>(
+        "scoring.generation",
         json,
         {
+          candidates: creatures.map(({ uuid }) => ({ uuid })),
           data: this.dataSetDir,
           costName: this.costName,
           outputWeights: this.outputWeights,
-          feedbackLoop,
+          temporary: rustScorerFolder(),
+          ...rules,
         },
         this.sender(task),
       );
-      return { evaluate: { error: Number(answer.error) } };
-    }).response;
+      const { lines, ...evaluate } = scores;
+      if (!task.givenUp) {
+        for (const { level, text } of lines) getLogger()[level](text);
+        // This lane stands for all lanes whose threads did the work.
+        const wallMs = Date.now() - task.beganAtMs;
+        this.busyMs += Math.max(0, evaluate.libraryMs - wallMs);
+      }
+      return { evaluate };
+    });
   }
 
   /** Trains a creature. */
@@ -584,7 +648,12 @@ export class WorkerHandler {
       this.end(taskID);
       resolve({ taskID, duration: Date.now() - task.beganAtMs, ...outcome });
     };
-    work(task).then(answer, (error) => answer(failure(kind, toError(error))));
+    work(task).then(answer, (error) => {
+      if (kind !== "evaluate") return answer(failure(kind, toError(error)));
+      if (task.givenUp) return;
+      this.end(taskID);
+      reject(error);
+    });
     return { taskID, response };
   }
 
@@ -640,15 +709,12 @@ export class WorkerHandler {
 
 /** The answer to a task that failed (Issue #1761). */
 function failure(
-  kind: TaskKind,
+  kind: Exclude<TaskKind, "evaluate">,
   cause: Error,
 ): Outcome & Pick<ResponseData, "error"> {
   const { name, message, stack } = cause;
   const error = { name, message, stack };
   switch (kind) {
-    case "evaluate":
-      getLogger().error(cause);
-      return { error, evaluate: { error: Infinity } };
     case "discover":
       return { error, discover: { ID: "error" } };
     case "breed":

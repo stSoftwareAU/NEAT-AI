@@ -10,11 +10,15 @@ import {
   WARMUP_GENERATIONS_TAG,
 } from "@architecture/CreatureFactory.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
+import { createNeatConfig, usualConfig } from "@config/NeatConfig.ts";
 import { Creature } from "@creature";
 import { Costs } from "@costs";
+import { DatasetError } from "@errors/DatasetError.ts";
 import { EvolutionThreads } from "@multithreading/EvolutionThreads.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
+import {
+  type ScoringRules,
+  WorkerHandler,
+} from "@multithreading/workers/WorkerHandler.ts";
 import { addTag, getTag } from "@stsoftware/tags/mod";
 import { getLogger, setLogger } from "@utils/Logger.ts";
 import { closeNeatAiLibrary } from "@utils/NeatAiLibrary.ts";
@@ -24,7 +28,18 @@ import { initWasmForTests } from "../_initWasm.ts";
 import { hold } from "./_hold.ts";
 
 /** What {@link distantCreature} scores with {@link distantData}. */
-const ERROR = 99_999 ** 2;
+const ERROR = `${99_999 ** 2}`;
+
+const { racing, rustScorer } = usualConfig();
+const RULES: ScoringRules = {
+  scored: [],
+  costOfGrowth: 0,
+  feedbackLoop: false,
+  racing,
+  rustScorer,
+  elitism: 2,
+  threads: 1,
+};
 
 const CROSSING = {
   geneticCompatibilityThreshold: 0,
@@ -66,6 +81,13 @@ async function onLane(body: (stage: Stage) => Promise<void>) {
   assertEquals(running, 0);
 }
 
+/** What `lane` says about the error of `creature`. */
+async function score(lane: WorkerHandler, creature: Creature): Promise<string> {
+  CreatureUtil.makeUUID(creature);
+  const { evaluate } = await lane.score([creature], RULES).response;
+  return evaluate!.scores[0].error;
+}
+
 function creatureOf(hidden: number): Creature {
   return new Creature(1, 1, { layers: [{ count: hidden }] });
 }
@@ -82,16 +104,21 @@ function discoveryConfig(dir: string) {
   });
 }
 
-Deno.test("a lane scores a creature as the creature does itself", () =>
+Deno.test("a lane scores creatures as they do themselves", () =>
   onLane(async ({ lane, dir }) => {
-    const creature = distantCreature();
-    const { evaluate, error, taskID } = await lane.evaluate(creature, false);
-    assertEquals(error, undefined);
+    const creatures = [distantCreature(), distantCreature()];
+    creatures[1].neurons[1].bias = 99_999;
+    creatures.forEach((creature) => CreatureUtil.makeUUID(creature));
+    const { taskID, response } = lane.score(creatures, RULES);
     assertEquals(taskID, 1);
-    assertEquals(evaluate, { error: ERROR });
+    const { evaluate } = await response;
+    assertEquals(evaluate?.scores.map(({ error }) => error), [ERROR, "0"]);
+    assertEquals(evaluate?.records, 1);
     assertEquals(
-      await creature.evaluateDir(dir, Costs.find("MSE"), false),
-      { error: ERROR },
+      `${
+        (await creatures[0].evaluateDir(dir, Costs.find("MSE"), false)).error
+      }`,
+      ERROR,
     );
   }));
 
@@ -99,11 +126,11 @@ Deno.test("a lane works with the creature as it was when it was given", () =>
   onLane(async ({ lane, threads }) => {
     await using held = await hold(threads);
     const creature = distantCreature();
-    const scored = lane.evaluate(creature, false);
+    const scored = score(lane, creature);
     creature.neurons[1].bias = 5;
     creature.dispose();
     await held.letGo();
-    assertEquals((await scored).evaluate, { error: ERROR });
+    assertEquals(await scored, ERROR);
   }));
 
 Deno.test("a lane is busy while a task of it has no answer", () =>
@@ -111,8 +138,8 @@ Deno.test("a lane is busy while a task of it has no answer", () =>
     assertEquals([lane.isBusy(), lane.getCumulativeBusyMs()], [false, 0]);
     await using held = await hold(threads);
     const tasks = [
-      lane.evaluate(distantCreature(), false),
-      lane.evaluate(distantCreature(), false),
+      score(lane, distantCreature()),
+      score(lane, distantCreature()),
     ];
     assertEquals([lane.isBusy(), lane.getPendingTaskCount()], [true, 2]);
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -174,7 +201,6 @@ Deno.test("a task that fails says why, each in its own way (Issue #1761)", () =>
       exportJSON: () => ({ input: -1 }),
     });
     const answers = await Promise.all([
-      lane.evaluate(distantCreature(), false),
       lane.train(distantCreature(), { iterations: 1 }),
       lane.discover(distantCreature(), discoveryConfig(`${dir}/discovery`)),
       lane.breed(
@@ -190,11 +216,16 @@ Deno.test("a task that fails says why, each in its own way (Issue #1761)", () =>
       },
     );
     assertEquals(outcomes, [
-      { evaluate: { error: Infinity } },
       {},
       { discover: { ID: "error" } },
       { breed: { success: false } },
     ]);
+    // Without scores there is no next generation, so this one is thrown.
+    await assertRejects(
+      () => score(lane, distantCreature()),
+      DatasetError,
+      gone,
+    );
   }));
 
 Deno.test("a task that was cancelled before it began never runs (GRQ #4489)", () =>
@@ -206,7 +237,7 @@ Deno.test("a task that was cancelled before it began never runs (GRQ #4489)", ()
       "wanted",
     );
     const refused = assertRejects(() => response, WorkerTaskCancelledError);
-    const scored = lane.evaluate(distantCreature(), false);
+    const scored = score(lane, distantCreature());
     const cause = new Error("the deadline");
 
     assertEquals(lane.cancelTask(taskID, "it took too long", cause), true);
@@ -222,7 +253,7 @@ Deno.test("a task that was cancelled before it began never runs (GRQ #4489)", ()
     // The lane goes on, and so do its other tasks.
     assertEquals([lane.isHealthy(), lane.getPendingTaskCount()], [true, 1]);
     await held.letGo();
-    assertEquals((await scored).evaluate, { error: ERROR });
+    assertEquals(await scored, ERROR);
   }));
 
 Deno.test("a quarantine names each task as one that was in the way (Issue #4095)", () =>
@@ -234,7 +265,7 @@ Deno.test("a quarantine names each task as one that was in the way (Issue #4095)
       lane.train(creatures[0], ENDLESS),
       lane.trainTracked(creatures[1], ENDLESS, uuids[1]).response,
       lane.discover(creatures[2], discoveryConfig(`${dir}/discovery`)),
-      lane.evaluate(distantCreature(), false),
+      score(lane, distantCreature()),
     ];
     assertEquals(lane.hasDiscoveryInFlight(), true);
 
@@ -261,30 +292,30 @@ Deno.test("a quarantine names each task as one that was in the way (Issue #4095)
       1,
     );
     await assertRejects(
-      () => lane.evaluate(distantCreature(), false),
+      () => score(lane, distantCreature()),
       Error,
       `takes no more tasks: it was quarantined: ${why}`,
     );
 
     // The threads go on with the work of other lanes.
     const other = new WorkerHandler(dir, "MSE", threads);
-    const scored = other.evaluate(distantCreature(), false);
+    const scored = score(other, distantCreature());
     await held.letGo();
-    assertEquals((await scored).evaluate, { error: ERROR });
+    assertEquals(await scored, ERROR);
   }));
 
 Deno.test("a lane that takes no more tasks finishes those that it has", () =>
   onLane(async ({ lane, threads }) => {
     await using held = await hold(threads);
-    const scored = lane.evaluate(distantCreature(), false);
+    const scored = score(lane, distantCreature());
     lane.beginTeardown();
     await assertRejects(
-      () => lane.evaluate(distantCreature(), false),
+      () => score(lane, distantCreature()),
       Error,
       "takes no more tasks: the run is ending",
     );
     await held.letGo();
-    assertEquals((await scored).evaluate, { error: ERROR });
+    assertEquals(await scored, ERROR);
   }));
 
 Deno.test("a lane that ends says which tasks are lost (GRQ #4489)", () =>
@@ -292,7 +323,7 @@ Deno.test("a lane that ends says which tasks are lost (GRQ #4489)", () =>
     await using held = await hold(threads);
     let settled = false;
     for (const creature of [distantCreature(), distantCreature()]) {
-      lane.evaluate(creature, false).finally(() => settled = true);
+      score(lane, creature).finally(() => settled = true);
     }
     // Neither has begun, so nothing of them runs.
     assertEquals(await lane.awaitNativeIdle(0), true);

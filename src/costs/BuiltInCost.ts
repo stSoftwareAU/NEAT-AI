@@ -25,6 +25,10 @@ export const BUILT_IN_COST_NAMES = [
 /** Union of built-in cost name string literals. */
 export type BuiltInCostName = typeof BUILT_IN_COST_NAMES[number];
 
+export function isBuiltInCostName(name: string): name is BuiltInCostName {
+  return (BUILT_IN_COST_NAMES as readonly string[]).includes(name);
+}
+
 /**
  * A cost that NEAT-AI-core calculates (Issue #4487). `docs/api/COSTS_AND_ACTIVATIONS.md`
  * describes each one.

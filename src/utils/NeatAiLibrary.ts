@@ -22,7 +22,12 @@ import {
   ConfigurationError,
   type ConfigurationErrorReason,
 } from "@errors/ConfigurationError.ts";
+import { DatasetError, type DatasetErrorReason } from "@errors/DatasetError.ts";
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
+import {
+  ScorerStrictError,
+  type ScorerStrictReason,
+} from "@errors/ScorerStrictError.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
 import { getLogger } from "@utils/Logger.ts";
@@ -70,16 +75,22 @@ export interface Failure {
     | "invalid"
     | "file"
     | "option"
+    | "data"
+    | "scorer"
     | "analysis"
     | "training"
     | "threads"
     | "panic"
     | "overdue";
   message: string;
-  /** With `option`: why it was refused. */
-  why?: ConfigurationErrorReason | "OTHER";
-  /** The file or folder a `file` failure is about. */
+  /** With `option`, `data` and `scorer`: what is wrong. */
+  why?: string;
+  /** The file or folder a `file` or `data` failure is about. */
   path?: string;
+  /** With `scorer`: the exit code of the scorer program, when it had one. */
+  exitCode?: number | null;
+  /** With `scorer`: what the program wrote to its standard error. */
+  stderr?: string;
 }
 
 type FileError = (message: string, path: string) => Error;
@@ -336,7 +347,7 @@ function readAnswer(
 /** The error that says how `call` failed. */
 export function failed(
   call: string,
-  { kind, message, why, path }: Failure,
+  { kind, message, why, path, exitCode, stderr }: Failure,
   fileError: FileError = (message) =>
     new DiscoveryError(message, "CACHE_UNUSABLE"),
 ): Error {
@@ -348,7 +359,14 @@ export function failed(
     case "option":
       return why === undefined || why === "OTHER"
         ? new ValidationError(message, "OTHER")
-        : new ConfigurationError(message, why);
+        : new ConfigurationError(message, why as ConfigurationErrorReason);
+    case "data":
+      return new DatasetError(message, why as DatasetErrorReason, path ?? "");
+    case "scorer":
+      return new ScorerStrictError(message, why as ScorerStrictReason, {
+        exitCode: exitCode ?? undefined,
+        stderr,
+      });
     default:
       return new DiscoveryError(`${call} failed: ${message}`, "FFI_CRASH");
   }

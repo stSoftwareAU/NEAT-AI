@@ -57,75 +57,47 @@ Rust scorer's `CostKind` list (NEAT-AI-scorer#340).
 > a non-linear function of a mean has the same problem — implement it so that
 > `calculate` is the per-record value that averages correctly.
 
-### 🦀 Native scorer off-load (`--cost`)
+### 🦀 What scores a dataset
 
-When the optional `rust_scorer` binary is enabled
-(`NEAT_AI_RUST_SCORER_ENABLED`), NEAT-AI passes the configured `costName` to the
-binary via `--cost <NAME>`. **All seven `BUILT_IN_COST_NAMES` values are
-eligible for native off-load** once the scorer release containing
-[NEAT-AI-scorer#134](https://github.com/stSoftwareAU/NEAT-AI-scorer/issues/134)
-is deployed.
+`libneat_ai`, NEAT-AI's Rust library, scores creatures against a dataset, with
+the code of NEAT-AI-scorer built in (Issue #4506). It takes every built-in cost.
 
-- If the probed binary does not advertise `--cost`, a non-`MSE` cost falls back
-  to WASM scoring (MSE is the binary's historical default and stays compatible
-  without the flag).
-- Custom (user-registered) costs are never off-loaded — they stay on the TS/WASM
-  path because the binary cannot resolve them. The file-path `customCost` option
-  has been removed, so a configured run always names a built-in cost and the
-  batch (once-per-generation) path decides from `costName` alone.
+NEAT-AI-scorer is also a program of its own, `rust_scorer`, which can use the
+GPU. When it is enabled (`NEAT_AI_RUST_SCORER_ENABLED` or `rustScorer.enabled`),
+it gets the creatures of a generation in one call, with `--cost <NAME>`. The
+library scores the creatures that the program cannot take:
 
-#### When the TypeScript path keeps a dataset score (Issue #3854)
+- all of them, when the program is missing, or too old to know the cost or the
+  output weights. The log says so once;
+- creatures with loops, when `feedbackLoop` is on or when the program is too old
+  to take them. The program forgets each record before the next.
 
-One predicate —
-[`nativeDatasetScoringEligibility`](../../src/score/NativeDatasetScoringEligibility.ts)
-— owns the whole decision, and both call sites (`evaluateDir` and the `Fitness`
-batch partition) ask it rather than re-deriving the rule. It refuses to off-load
-whenever the native engine cannot reproduce the semantics the call was asked
-for:
+Two requests of `evaluateDir` stay in TypeScript, and activate the creature
+through WASM (WebAssembly) for one record after another:
 
-| Refusal         | Trigger                                       | Why the native engine cannot serve it                        |
-| --------------- | --------------------------------------------- | ------------------------------------------------------------ |
-| `CUSTOM_COST`   | user-registered cost                          | `rust_scorer` cannot resolve a JavaScript `CostInterface`    |
-| `OUTPUT_RANGES` | `evaluateDir` was given output ranges         | the out-of-range penalty (Issue #1620) has no native concept |
-| `FEEDBACK_LOOP` | recurrent creature scored with `feedbackLoop` | the native recurrent path resets state per record            |
-
-Before this gate the last two delegated anyway and returned a number computed
-under different rules — the range penalty was dropped entirely, and a recurrent
-creature with `feedbackLoop: true` was scored as if it were `false`.
+- a cost of your own, because it is a JavaScript function;
+- output ranges, whose penalty (Issue #1620) only TypeScript knows.
 
 ```mermaid
 flowchart TD
-    A[evaluateDir / Fitness batch] --> B{nativeDatasetScoringEligibility}
-    B -- "CUSTOM_COST" --> T[TypeScript/WASM path]
-    B -- "OUTPUT_RANGES" --> T
-    B -- "FEEDBACK_LOOP" --> T
-    B -- "eligible" --> R[rust_scorer --cost NAME]
-    R -- "disabled / absent / too old" --> T
-    R -- "present and failed" --> X[ScorerStrictError<br/>run aborts]
+    A[evolveDir / evaluateDir] --> B{A cost of your own<br/>or output ranges?}
+    B -- "yes" --> T[TypeScript and WASM]
+    B -- "no" --> P{rust_scorer enabled<br/>and fit for the job?}
+    P -- "no" --> L[libneat_ai]
+    P -- "yes" --> R[rust_scorer --cost NAME]
+    R -- "failed" --> X[ScorerStrictError<br/>run aborts]
 ```
 
 > [!IMPORTANT]
-> **A refusal routes here; a failure does not** (Issue #3871). The
-> TypeScript/WASM path serves requests the native engine was never asked to take
-> — a refusal above, or a scorer that is disabled, absent, or too old. A
-> `rust_scorer` that _was_ asked and failed throws instead: re-scoring on the
-> other engine would hand back a number computed under different rules, which is
-> what Issue #3810 exposed. `CUSTOM_COST` is a **permanent** refusal (decision 2
-> of Issue #3863), so this path is demoted, never deleted.
+> **A failure is never covered up** (Issue #3871). When `rust_scorer` starts a
+> job and fails, the run stops with a `ScorerStrictError`. Nothing else scores
+> the creatures in its place, because that would hide the fault, as Issue #3810
+> showed.
 
-`test/score/RustScorerDatasetParity.ts` runs the real binary and the TypeScript
-path over the same dataset for every built-in cost and both topology styles, and
-asserts they agree. It is skipped when no binary can be resolved; `quality.sh`
-resolves one for the default run.
-
-The same file also compares the `score` field `rust_scorer` returns — which
-`Fitness` discards in favour of recomputing with `Score.ts` — against
-`Score.ts`'s `calculate` over the scorer's own error (Issue #3867). Given the
-same error and the same growth cost the two formulae agree **bit-for-bit**, so
-the only thing separating `record.score` from `creature.score` is the growth
-cost: `rust_scorer` hardcodes it at the default `costOfGrowth` and offers no
-flag, while `Fitness` passes whatever the run configured. Both facts are pinned
-as assertions, so a formula move on either side fails the lane.
+`test/score/RustScorerParity.ts` has the real program and the library score the
+same dataset for every built-in cost, with and without loops, and compares the
+errors. Without a program it is skipped. `quality.sh` finds one for the default
+run.
 
 ### 🦀 Training costs (`trainDir`, Issue #4241)
 

@@ -179,5 +179,18 @@ fn one_creature_can_go_to_the_program_too() {
         },
     });
     let expected = json!({"error": "0.125", "lines": []}).to_string();
-    assert_eq!(answer(&format!("{request}\n{}", creature())), Ok(expected));
+    let says = |request| answer(&format!("{request}\n{}", creature()));
+    assert_eq!(says(request.clone()), Ok(expected.clone()));
+
+    // What the options leave out may come from the environment.
+    let mut request = request;
+    request["rustScorer"] = json!({"env": {"FAKE_ERRORS": "creature=0.125"}});
+    assert_ne!(says(request.clone()), Ok(expected.clone()));
+    request["env"] = json!({
+        "NEAT_AI_RUST_SCORER_ENABLED": "1",
+        "NEAT_AI_RUST_SCORER_BINARY_PATH": program,
+    });
+    assert_eq!(says(request.clone()), Ok(expected.clone()));
+    request["rustScorer"]["enabled"] = json!(false);
+    assert_ne!(says(request), Ok(expected));
 }

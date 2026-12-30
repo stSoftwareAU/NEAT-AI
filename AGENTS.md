@@ -643,8 +643,7 @@ things faster), write a benchmark in `bench/`.
 - Never call `Deno.env.set` / `Deno.env.delete` from a test: every file under
   `deno test --parallel` shares one process environment, so the mutation leaks
   into sibling tests. Inject the value instead — an `EnvReader` /
-  `(key) => string | undefined` parameter on the code under test, or a
-  per-isolate test hook such as `__setRustScorerTmpDirForTests` — or run the
+  `(key) => string | undefined` parameter on the code under test — or run the
   case in a child process as `test/config/RustScorerOption.ts` does (Issue
   #4034).
 

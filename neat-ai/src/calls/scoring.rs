@@ -3,8 +3,8 @@
 //! The folder `data` holds it, `costName` is the cost function, `outputWeights` says
 //! how much each output counts when they differ, and with `feedbackLoop` a creature
 //! with loops remembers one record for the next. `rustScorer` has the settings of the
-//! scorer that is a program of its own, and `temporary` is where that finds its
-//! creatures.
+//! scorer that is a program of its own, with those in the environment variables `env`
+//! behind them, and `temporary` is where that finds its creatures.
 
 use std::path::Path;
 
@@ -106,12 +106,15 @@ impl<'a> Rules<'a> {
             options.map_or(Value::Undefined, Value::from_json)
         };
         let data = request.path("data")?;
+        let environment = request
+            .optional("env")
+            .map_or_else(|| Ok(Environment::default()), |_| request.environment())?;
         Ok(Self {
             data,
             cost: cost(request.text("costName")?)?,
             output_weights: output_weights(request)?,
             feedback_loop: request.truthy("feedbackLoop"),
-            program: RustScorer::resolve(&options("rustScorer"), &Environment::default())?,
+            program: RustScorer::resolve(&options("rustScorer"), &environment)?,
             temporary: request.optional_text("temporary")?.map_or(data, Path::new),
             racing: Racing::read(&options("racing"))?,
         })
