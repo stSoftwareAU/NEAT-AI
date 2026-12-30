@@ -1,3 +1,4 @@
+import { crossoverOptions } from "@breed/CrossoverOptions.ts";
 import type { EvolutionWork } from "@neat/EvolutionWork.ts";
 import { assert } from "@std/assert";
 import type { Creature } from "../../mod.ts";
@@ -178,9 +179,7 @@ export class Breed {
       mum,
       dad,
       {
-        geneticCompatibilityThreshold: config.geneticCompatibilityThreshold,
-        interSpeciesCrossoverThreshold: config.interSpeciesCrossoverThreshold,
-        forwardOnly: config.feedbackLoop !== true,
+        ...crossoverOptions(config),
         onStage: (stage) => work?.report(stage, mum),
       },
     );

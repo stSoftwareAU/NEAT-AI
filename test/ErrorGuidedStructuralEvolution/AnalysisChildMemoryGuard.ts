@@ -6,22 +6,20 @@
  * host-plus-child RSS above it: the pass is cancelled. A healthy one is left
  * alone.
  */
+import { usualConfig } from "@config/NeatConfig.ts";
 import { assertEquals } from "@std/assert";
 import {
   type DiscoveryAnalysisMemoryDeps,
   runAnalysisUnderMemoryGuard,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryAnalysisMemory.ts";
-import {
-  DEFAULT_MEMORY_CONFIG,
-  type RequiredMemoryConfig,
-} from "@config/MemoryConfig.ts";
+import type { RequiredMemoryConfig } from "@config/MemoryConfig.ts";
 import type { MemoryUsageSample } from "@neat/MemoryMonitor.ts";
 import { SILENT_LOGGER } from "@utils/Logger.ts";
 
 const MB = 1024 * 1024;
 
 const memoryConfig: RequiredMemoryConfig = {
-  ...DEFAULT_MEMORY_CONFIG,
+  ...usualConfig().memory,
   nativeBudgetBytes: 1000 * MB,
 };
 

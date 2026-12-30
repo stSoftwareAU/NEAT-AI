@@ -433,8 +433,8 @@ const { isRustLibraryAvailable } = await import(${
             "architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts",
           ))
         });
-const { DEFAULT_MEMORY_CONFIG } = await import(${
-          JSON.stringify(moduleUrl("config/MemoryConfig.ts"))
+const { usualConfig } = await import(${
+          JSON.stringify(moduleUrl("config/NeatConfig.ts"))
         });
 self.onmessage = async ({ data }) => {
   adoptDiscoveryTeardownLatch(data.buffer, data.id);
@@ -443,7 +443,7 @@ self.onmessage = async ({ data }) => {
   isRustLibraryAvailable();
   const mb = 1024 * 1024;
   const result = await runAnalysisUnderMemoryGuard(
-    { ...DEFAULT_MEMORY_CONFIG, nativeBudgetBytes: 1000 * mb },
+    { ...usualConfig().memory, nativeBudgetBytes: 1000 * mb },
     () => callNeatAiAsync("discovery.analyseNeurons", {
       recording: "/nonexistent/child-memory.parquet",
       creature: {

@@ -34,10 +34,6 @@ const STRIPPED_MODULES: readonly StrippedModule[] = [
     removed: ["removeKnownSign"],
   },
   {
-    specifier: "../../src/config/parsers/MutationParsers.ts",
-    removed: ["parseDiversityAwareMCMC"],
-  },
-  {
     specifier: "../../src/wasm/WasmBundleCache.ts",
     removed: [
       "DEFAULT_MAX_ATTEMPTS",

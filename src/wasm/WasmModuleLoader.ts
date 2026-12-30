@@ -471,7 +471,6 @@ function assignFunctionPointers(module: WasmModule): void {
   // Issue #1960 - Batch topology validation
   validateTopologyBatchFn = module.validate_topology_batch;
   // Issue #1521 - Score scan functions
-  // Issue #1519 - Standalone elastic error distribution
   computeScoreComponentsFn = module.compute_score_components;
   scanMaxWeightFn = module.scan_max_weight;
   scanMaxBiasFn = module.scan_max_bias;

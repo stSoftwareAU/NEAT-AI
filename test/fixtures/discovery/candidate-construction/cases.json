@@ -5925,18 +5925,6 @@
           "text": "[DiscoveryCandidates] Validation failed for remove-synapse change: hidden neuron agg-min has no inward connections. Calling fix(): this is a bug in how the change is made"
         },
         {
-          "level": "warn",
-          "text": "[DiscoveryCandidates] Validation failed for remove-synapse change: hidden neuron agg-min has no outward connections. Calling fix(): this is a bug in how the change is made"
-        },
-        {
-          "level": "warn",
-          "text": "[DiscoveryCandidates] Validation failed for remove-synapse change: hidden neuron agg-min has no inward connections. Calling fix(): this is a bug in how the change is made"
-        },
-        {
-          "level": "warn",
-          "text": "[DiscoveryCandidates] Validation failed for remove-synapse change: hidden neuron agg-min has no outward connections. Calling fix(): this is a bug in how the change is made"
-        },
-        {
           "level": "info",
           "text": "[DiscoveryCandidates] Generated 11 combination candidates from 4 successful singles"
         }
@@ -7378,14 +7366,6 @@
         },
         {
           "level": "warn",
-          "text": "[DiscoveryCandidates] Validation failed for add-synapses change: 'constant' neuron 1101388 has inward connections: 1. Calling fix(): this is a bug in how the change is made"
-        },
-        {
-          "level": "warn",
-          "text": "[DiscoveryCandidates] Failed to apply add-synapses change during combination: Constant h-1 has an inward synapse"
-        },
-        {
-          "level": "warn",
           "text": "[DiscoveryCandidates] Failed to apply change-squash change during combination: constants should not have a squash was: ArcTan"
         },
         {
@@ -7399,14 +7379,6 @@
         {
           "level": "warn",
           "text": "[DiscoveryCandidates] Failed to apply change-squash change during combination: constants should not have a squash was: ArcTan"
-        },
-        {
-          "level": "warn",
-          "text": "[DiscoveryCandidates] Validation failed for add-synapses change: 'constant' neuron 1101388 has inward connections: 1. Calling fix(): this is a bug in how the change is made"
-        },
-        {
-          "level": "warn",
-          "text": "[DiscoveryCandidates] Failed to apply add-synapses change during combination: Constant h-1 has an inward synapse"
         },
         {
           "level": "warn",

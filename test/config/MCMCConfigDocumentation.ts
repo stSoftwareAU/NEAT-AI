@@ -6,12 +6,12 @@
  * and that MCMCConfig is properly exported from the public API.
  */
 
+import { usualConfig } from "@config/NeatConfig.ts";
 import { assertEquals } from "@std/assert";
-import { DEFAULT_MCMC_CONFIG } from "@config/MCMCConfig.ts";
 import type { MCMCConfig, RequiredMCMCConfig } from "@config/MCMCConfig.ts";
 
 // Verify public API exports work
-import { DEFAULT_MCMC_CONFIG as PUBLIC_DEFAULT } from "../../mod.ts";
+import { createNeatConfig } from "../../mod.ts";
 import type {
   MCMCConfig as PublicMCMCConfig,
   RequiredMCMCConfig as PublicRequiredMCMCConfig,
@@ -19,27 +19,27 @@ import type {
 
 Deno.test("MCMC documentation - defaults match CONFIGURATION_GUIDE values", () => {
   // These values are documented in docs/CONFIGURATION_GUIDE.md
-  assertEquals(DEFAULT_MCMC_CONFIG.enabled, false);
-  assertEquals(DEFAULT_MCMC_CONFIG.initialTemperature, 1.0);
-  assertEquals(DEFAULT_MCMC_CONFIG.minTemperature, 0.01);
-  assertEquals(DEFAULT_MCMC_CONFIG.coolingRate, 0.995);
-  assertEquals(DEFAULT_MCMC_CONFIG.targetAcceptanceRate, 0.234);
-  assertEquals(DEFAULT_MCMC_CONFIG.adjustmentRate, 0.02);
-  assertEquals(DEFAULT_MCMC_CONFIG.toleranceRate, 0.05);
+  assertEquals(usualConfig().mcmc.enabled, false);
+  assertEquals(usualConfig().mcmc.initialTemperature, 1.0);
+  assertEquals(usualConfig().mcmc.minTemperature, 0.01);
+  assertEquals(usualConfig().mcmc.coolingRate, 0.995);
+  assertEquals(usualConfig().mcmc.targetAcceptanceRate, 0.234);
+  assertEquals(usualConfig().mcmc.adjustmentRate, 0.02);
+  assertEquals(usualConfig().mcmc.toleranceRate, 0.05);
   // Issue #2456: Diversity-aware MCMC defaults
-  assertEquals(DEFAULT_MCMC_CONFIG.diversityAwareMCMC.enabled, true);
-  assertEquals(DEFAULT_MCMC_CONFIG.diversityAwareMCMC.minSpecies, 4);
-  assertEquals(DEFAULT_MCMC_CONFIG.diversityAwareMCMC.crowdingThreshold, 0.85);
-  assertEquals(DEFAULT_MCMC_CONFIG.diversityAwareMCMC.reheatFactor, 1.5);
+  assertEquals(usualConfig().mcmc.diversityAwareMCMC.enabled, true);
+  assertEquals(usualConfig().mcmc.diversityAwareMCMC.minSpecies, 4);
+  assertEquals(usualConfig().mcmc.diversityAwareMCMC.crowdingThreshold, 0.85);
+  assertEquals(usualConfig().mcmc.diversityAwareMCMC.reheatFactor, 1.5);
 });
 
-Deno.test("MCMC documentation - public API exports match internal defaults", () => {
-  // Verify mod.ts re-exports the same DEFAULT_MCMC_CONFIG
-  assertEquals(PUBLIC_DEFAULT, DEFAULT_MCMC_CONFIG);
-  assertEquals(PUBLIC_DEFAULT.enabled, false);
-  assertEquals(PUBLIC_DEFAULT.initialTemperature, 1.0);
-  assertEquals(PUBLIC_DEFAULT.coolingRate, 0.995);
-  assertEquals(PUBLIC_DEFAULT.targetAcceptanceRate, 0.234);
+Deno.test("MCMC documentation - the public createNeatConfig answers the defaults", () => {
+  const defaults = createNeatConfig({}).mcmc;
+  assertEquals(defaults, usualConfig().mcmc);
+  assertEquals(defaults.enabled, false);
+  assertEquals(defaults.initialTemperature, 1.0);
+  assertEquals(defaults.coolingRate, 0.995);
+  assertEquals(defaults.targetAcceptanceRate, 0.234);
 });
 
 Deno.test("MCMC documentation - MCMCConfig type is usable from public API", () => {
@@ -88,7 +88,7 @@ Deno.test("MCMC documentation - internal and public types are compatible", () =>
   const external: PublicMCMCConfig = internal;
   assertEquals(external.enabled, true);
 
-  const internalRequired: RequiredMCMCConfig = { ...DEFAULT_MCMC_CONFIG };
+  const internalRequired: RequiredMCMCConfig = { ...usualConfig().mcmc };
   const externalRequired: PublicRequiredMCMCConfig = internalRequired;
-  assertEquals(externalRequired.enabled, DEFAULT_MCMC_CONFIG.enabled);
+  assertEquals(externalRequired.enabled, usualConfig().mcmc.enabled);
 });
