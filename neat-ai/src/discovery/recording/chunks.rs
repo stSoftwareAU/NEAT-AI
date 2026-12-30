@@ -6,13 +6,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use neat_ai_discovery::{
-    CreatureJson, MergeParquetInput, RecordDiscoveryInput, TrainingRecord as DiscoverySample,
-    merge_discovery_parquet_typed, record_discovery_typed,
+    CreatureJson, MergeParquetInput, NeuronData, RecordDiscoveryInput,
+    TrainingRecord as DiscoverySample, merge_discovery_parquet_typed, record_discovery_typed,
 };
 use neat_core::training_data::TrainingRecord;
 use neat_core::{Creature, JsonObject, JsonValue};
 
-use super::recorder::Recorded;
 use super::{ChunkSize, RECORDING};
 use crate::Error;
 use crate::discovery::engine;
@@ -36,8 +35,6 @@ pub(super) struct Chunks<'a> {
     /// The number that the file's record 0 goes by. Another file counts on from
     /// the last sample, so that no two samples have the same number.
     first: usize,
-    /// The neurons that no error got to: the sample, and the neuron in it.
-    unreached: Vec<(usize, usize)>,
     /// Which records came from each file, in the order they were read.
     sources: Vec<(&'a Path, Vec<usize>)>,
     written: Vec<PathBuf>,
@@ -55,7 +52,6 @@ impl<'a> Chunks<'a> {
             samples: Vec::new(),
             numbers: Vec::new(),
             first: 0,
-            unreached: Vec::new(),
             sources: Vec::new(),
             written: Vec::new(),
         }
@@ -67,7 +63,7 @@ impl<'a> Chunks<'a> {
         file: &'a Path,
         record: usize,
         sample: TrainingRecord,
-        recorded: Recorded,
+        neurons: Vec<NeuronData>,
     ) {
         match self.sources.last_mut() {
             Some((last, records)) if *last == file => records.push(record),
@@ -79,13 +75,10 @@ impl<'a> Chunks<'a> {
             }
         }
         self.numbers.push(self.first + record);
-        let at = self.samples.len();
-        let unreached = recorded.unreached.into_iter().map(|neuron| (at, neuron));
-        self.unreached.extend(unreached);
         self.samples.push(DiscoverySample {
             input: sample.inputs,
             output: sample.outputs,
-            neuron_data: Some(recorded.neurons),
+            neuron_data: Some(neurons),
         });
     }
 
@@ -105,7 +98,6 @@ impl<'a> Chunks<'a> {
                 to_fixed(room, 1)
             ));
         }
-        self.settle_unreached();
         let name = format!("chunks/chunk-{:05}", self.written.len() + 1);
         let folder = self.folder.join(name);
         let recorded = record_discovery_typed(RecordDiscoveryInput {
@@ -122,19 +114,6 @@ impl<'a> Chunks<'a> {
             (_, cause) => return Err(cause.unwrap_or_else(|| "no file was written".to_string())),
         }
         Ok(())
-    }
-
-    /// A neuron that no error got to is written down with what it gave for the
-    /// chunk's last sample, whichever sample it is about.
-    fn settle_unreached(&mut self) {
-        let last = self.samples.last().and_then(|one| one.neuron_data.as_ref());
-        let last = last.into_iter().flatten().map(|neuron| neuron.activation);
-        let last: Vec<_> = last.collect();
-        for (sample, neuron) in self.unreached.drain(..) {
-            if let Some(neurons) = &mut self.samples[sample].neuron_data {
-                neurons[neuron].activation = last[neuron];
-            }
-        }
     }
 
     /// Makes one file of the chunks. `None` when there was nothing to record.

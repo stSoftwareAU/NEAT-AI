@@ -560,6 +560,9 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   the synapse removals and new squashes that the discovery had found. It has
   done so since the creatures of an answer come on lines of their own (Issue
   #4614).
+- **Issue #4590:** discovery records a neuron that no error gets to for a sample
+  with what it gave for that sample. Before, it had what it gave for the last
+  sample of the chunk, so it could look as if it always gave the same.
 
 - **Issue #4589:** discovery gives every sample of a recording a number of its
   own when the training data is in more than one file. Before, each chunk of the

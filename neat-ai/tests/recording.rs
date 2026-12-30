@@ -200,8 +200,9 @@ fn assert_same(what: &str, made: &DiscoverRecord, was: &JsonValue) {
     }
 }
 
-/// The numbers of the samples are not the TypeScript's where there are several
-/// files: it gave the same ones again in each chunk.
+/// Two things are not the TypeScript's. The samples of several files have numbers
+/// of their own: it gave the same ones again in each chunk. And a neuron that no
+/// error gets to has its own activation: it had the one of the chunk's last sample.
 #[test]
 fn direct_native_recording_analysis_parity() {
     for case in recorded() {
@@ -308,6 +309,43 @@ fn no_two_samples_have_the_same_number() {
     let first = place.selected()[0].clone();
     let numbers = numbers.iter().map(|&one| f64::from(one));
     assert_eq!(numbers.take(5).collect::<Vec<_>>(), first);
+}
+
+#[test]
+fn a_neuron_that_no_error_gets_to_has_its_own_activation() {
+    // The output takes "twice" for an input above zero and "once" for the others.
+    // An error goes back to the one that was taken, and never gets to the other.
+    let creature = r#"{
+        "input": 1, "output": 1,
+        "neurons": [
+            {"type": "hidden", "uuid": "once", "bias": 0, "squash": "IDENTITY"},
+            {"type": "hidden", "uuid": "twice", "bias": 0, "squash": "IDENTITY"},
+            {"type": "output", "uuid": "output-0", "bias": 0, "squash": "IF"}
+        ],
+        "synapses": [
+            {"fromUUID": "input-0", "toUUID": "once", "weight": 1},
+            {"fromUUID": "input-0", "toUUID": "twice", "weight": 2},
+            {"fromUUID": "input-0", "toUUID": "output-0", "weight": 1, "type": "condition"},
+            {"fromUUID": "twice", "toUUID": "output-0", "weight": 1, "type": "positive"},
+            {"fromUUID": "once", "toUUID": "output-0", "weight": 1, "type": "negative"}
+        ]
+    }"#;
+    let place = Place::new([[1.0, 5.0, -2.0, 5.0, 3.0, 5.0, -4.0, 5.0].as_slice()]);
+    let made = place.record(Given {
+        creature: Creature::from_json(creature).expect("a creature"),
+        ..Given::default()
+    });
+    let recording = made.expect("a recording").recording.expect("a recording");
+    for (uuid, activations, reached) in [
+        ("once", [1.0, -2.0, 3.0, -4.0], [false, true, false, true]),
+        ("twice", [2.0, -4.0, 6.0, -8.0], [true, false, true, false]),
+    ] {
+        let records = read(&recording, uuid);
+        let own: Vec<_> = records.iter().map(|one| one.activation).collect();
+        assert_eq!(own, activations, "{uuid}");
+        let has_error: Vec<_> = records.iter().map(|one| !one.errors.is_empty()).collect();
+        assert_eq!(has_error, reached, "{uuid}");
+    }
 }
 
 #[test]

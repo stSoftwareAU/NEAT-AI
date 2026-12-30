@@ -28,14 +28,6 @@ pub(super) struct Recorder {
     errors: Vec<Option<f64>>,
 }
 
-/// What the neurons did with one sample.
-pub(super) struct Recorded {
-    pub(super) neurons: Vec<NeuronData>,
-    /// The neurons that no part of the error got to, by their places in
-    /// `neurons`.
-    pub(super) unreached: Vec<usize>,
-}
-
 impl Recorder {
     /// Fails for a creature that cannot be run, and says why.
     pub(super) fn new(creature: &Creature) -> Result<Self, String> {
@@ -51,7 +43,9 @@ impl Recorder {
         })
     }
 
-    pub(super) fn record(&mut self, sample: &TrainingRecord) -> Result<Recorded, Error> {
+    /// What the neurons did with one sample. One that no part of the error got to
+    /// has no value and no errors.
+    pub(super) fn record(&mut self, sample: &TrainingRecord) -> Result<Vec<NeuronData>, Error> {
         // No sample may see what the one before it left behind.
         self.network.reset_state();
         self.network
@@ -70,23 +64,16 @@ impl Recorder {
             errors: Vec::new(),
         });
         let mut neurons: Vec<_> = neurons.collect();
-        let mut unreached = vec![true; neurons.len()];
         for one in reached {
             let Some(at) = one.neuron.checked_sub(self.inputs) else {
                 continue;
             };
-            unreached[at] = false;
             neurons[at].value = one.value.is_finite().then_some(one.value as f32);
             let error = one.error.filter(|error| error.is_finite());
             neurons[at].errors.extend(error.map(|error| error as f32));
             *self.errors[at].get_or_insert(0.0) += error.unwrap_or_default().abs();
         }
-        let unreached = unreached.iter().enumerate();
-        let unreached = unreached.filter_map(|(at, unreached)| unreached.then_some(at));
-        Ok(Recorded {
-            unreached: unreached.collect(),
-            neurons,
-        })
+        Ok(neurons)
     }
 
     /// The absolute error of each neuron that some error got to, by UUID.
