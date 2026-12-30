@@ -206,8 +206,9 @@ fn a_cancelled_job_that_waits_never_starts() {
     let threads = threads(1, 1, 8);
     let held = hold(&threads, Length::Short, None, 1).runs();
     let waiting = hold(&threads, Length::Short, None, 2);
-    assert_eq!(threads.cancel(waiting.ticket), Cancelled::Waiting);
-    assert_eq!(threads.cancel(waiting.ticket), Cancelled::Unknown);
+    assert_eq!(threads.place(waiting.ticket), Place::Waiting);
+    assert_eq!(threads.cancel(waiting.ticket), Place::Waiting);
+    assert_eq!(threads.place(waiting.ticket), Place::Unknown);
     held.let_go.send(()).unwrap();
     assert_eq!(threads.next(LONG_ENOUGH), done(held.ticket, 1));
     assert_eq!(threads.next(LONG_ENOUGH), None);
@@ -229,7 +230,7 @@ fn a_cancelled_job_that_runs_is_asked_to_stop() {
         })
         .unwrap();
     runs.recv_timeout(LONG_ENOUGH).unwrap();
-    assert_eq!(threads.cancel(ticket), Cancelled::Running);
+    assert_eq!(threads.cancel(ticket), Place::Running);
     assert_eq!(threads.stop(LONG_ENOUGH), 0);
 }
 
@@ -237,9 +238,9 @@ fn a_cancelled_job_that_runs_is_asked_to_stop() {
 fn a_result_that_comes_after_a_cancel_is_dropped() {
     let threads = threads(2, 1, 8);
     let late = hold(&threads, Length::Short, None, 1).runs();
-    assert_eq!(threads.cancel(late.ticket), Cancelled::Running);
+    assert_eq!(threads.cancel(late.ticket), Place::Running);
     // For as long as it runs.
-    assert_eq!(threads.cancel(late.ticket), Cancelled::Running);
+    assert_eq!(threads.place(late.ticket), Place::Running);
     assert_eq!(threads.next(LONG_ENOUGH), None);
 
     let next = hold(&threads, Length::Short, None, 2).runs();
@@ -247,7 +248,7 @@ fn a_result_that_comes_after_a_cancel_is_dropped() {
     while threads.shared.state().running.contains_key(&late.ticket) {
         thread::yield_now();
     }
-    assert_eq!(threads.cancel(late.ticket), Cancelled::Unknown);
+    assert_eq!(threads.place(late.ticket), Place::Unknown);
     next.let_go.send(()).unwrap();
     assert_eq!(threads.next(LONG_ENOUGH), done(next.ticket, 2));
     assert_eq!(threads.next(LONG_ENOUGH), None);
@@ -261,7 +262,8 @@ fn a_result_that_nobody_took_can_be_cancelled() {
     while threads.shared.state().done.len() < 2 {
         thread::yield_now();
     }
-    assert_eq!(threads.cancel(first), Cancelled::Done);
+    assert_eq!(threads.place(first), Place::Done);
+    assert_eq!(threads.cancel(first), Place::Done);
     assert_eq!(threads.next(LONG_ENOUGH), done(second, 2));
     assert_eq!(threads.next(LONG_ENOUGH), None);
 }
@@ -298,7 +300,7 @@ fn a_job_that_does_not_come_back_keeps_its_thread() {
     // Each takes a thread for good, and the next long job another.
     let held = [1, 2].map(|n| {
         let held = hold(&threads, Length::Long, None, n).runs();
-        assert_eq!(threads.cancel(held.ticket), Cancelled::Running);
+        assert_eq!(threads.cancel(held.ticket), Place::Running);
         held
     });
     // The last thread is for short jobs.
@@ -309,7 +311,7 @@ fn a_job_that_does_not_come_back_keeps_its_thread() {
     assert_eq!(threads.next(LONG_ENOUGH), done(ticket, 4));
 
     let last = hold(&threads, Length::Short, None, 5).runs();
-    assert_eq!(threads.cancel(last.ticket), Cancelled::Running);
+    assert_eq!(threads.cancel(last.ticket), Place::Running);
     assert_eq!(short(6), Err(Refused::Stuck));
 
     held[0].let_go.send(()).unwrap();

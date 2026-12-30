@@ -103,6 +103,8 @@ fn a_job_that_is_given_up_is_never_heard_of() {
     assert!(["waiting", "running", "done"].contains(&was["was"].as_str().expect("text")));
     assert_eq!(next(pool), [json!({})]);
     assert_eq!(ask(&cancel), json!({"was": "unknown"}));
+    let place = json!({"call": "threads.place", "pool": pool, "job": job["job"]});
+    assert_eq!(ask(&place), json!({"is": "unknown"}));
     stop(pool);
 }
 

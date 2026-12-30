@@ -43,8 +43,8 @@ export interface ThreadJob {
    * asked to stop. Does nothing once there is an answer.
    */
   giveUp(reason: Error): void;
-  /** Whether the call still runs, though it was given up. */
-  isStuck(): boolean;
+  /** Where the call is. One that was given up is `running` until it comes back. */
+  place(): "waiting" | "running" | "over";
 }
 
 /** A job, as it is kept here. */
@@ -54,7 +54,8 @@ interface Job {
   long: boolean;
   /** Its number, once Rust has it. */
   number?: number;
-  givenUp: boolean;
+  /** Whether it has its answer, or was given up. */
+  isOver: boolean;
   resolve: (lines: Generator<unknown>) => void;
   reject: (error: Error) => void;
 }
@@ -101,12 +102,12 @@ export class EvolutionThreads {
     const { promise: answer, resolve, reject } = Promise.withResolvers<
       Generator<unknown>
     >();
-    const job: Job = { call, lines, long, givenUp: false, resolve, reject };
+    const job: Job = { call, lines, long, isOver: false, resolve, reject };
     if (this.held.length > 0 || !this.give(job)) this.held.push(job);
     return {
       answer,
       giveUp: (reason) => this.giveUp(job, reason),
-      isStuck: () => job.givenUp && this.cancel(job) === "running",
+      place: () => this.place(job),
     };
   }
 
@@ -148,33 +149,32 @@ export class EvolutionThreads {
       this.given.set(number, job);
       this.take();
     } catch (error) {
-      job.reject(error as Error);
+      this.fail(job, error as Error);
     }
     return true;
   }
 
   private giveUp(job: Job, reason: Error): void {
-    if (job.givenUp) return;
+    if (job.isOver) return;
+    this.fail(job, reason);
     if (job.number === undefined) {
-      const at = this.held.indexOf(job);
-      if (at < 0) return;
-      this.held.splice(at, 1);
+      this.held.splice(this.held.indexOf(job), 1);
     } else {
-      if (!this.given.delete(job.number)) return;
-      job.givenUp = true;
-      this.cancel(job);
+      this.given.delete(job.number);
+      const cancel = { pool: this.pool, job: job.number };
+      callNeatAi("threads.cancel", cancel);
     }
-    job.reject(reason);
     this.giveHeld();
   }
 
-  /** Where the job was, as Rust says. */
-  private cancel({ number }: Job): string {
-    if (this.isStopped) return "unknown";
-    return callNeatAi<{ was: string }>("threads.cancel", {
+  private place(job: Job): ReturnType<ThreadJob["place"]> {
+    if (job.number === undefined) return job.isOver ? "over" : "waiting";
+    if (this.isStopped) return "over";
+    const { is } = callNeatAi<{ is: string }>("threads.place", {
       pool: this.pool,
-      job: number,
-    }).was;
+      job: job.number,
+    });
+    return is === "waiting" || is === "running" ? is : "over";
   }
 
   private giveHeld(): void {
@@ -195,7 +195,7 @@ export class EvolutionThreads {
         this.answer(lines.next().value as Next, lines);
       }
     } catch (error) {
-      for (const job of this.given.values()) job.reject(error as Error);
+      for (const job of this.given.values()) this.fail(job, error as Error);
       this.given.clear();
     } finally {
       this.isTaking = false;
@@ -208,9 +208,18 @@ export class EvolutionThreads {
     // One that was given up while its result was on the way.
     if (job === undefined) return;
     this.given.delete(number);
-    if (failure === undefined) job.resolve(lines);
-    else job.reject(failed(job.call, failure));
+    if (failure === undefined) {
+      job.isOver = true;
+      job.resolve(lines);
+    } else {
+      this.fail(job, failed(job.call, failure));
+    }
     this.giveHeld();
+  }
+
+  private fail(job: Job, error: Error): void {
+    job.isOver = true;
+    job.reject(error);
   }
 }
 

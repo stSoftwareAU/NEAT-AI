@@ -90,15 +90,14 @@ pub struct Done<T> {
     pub result: Result<T, Failure>,
 }
 
-/// What [`Threads::cancel`] found.
+/// Where a job is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Cancelled {
-    /// The job never started, and now it never will.
+pub enum Place {
+    /// It hasn't started.
     Waiting,
-    /// The job is running. It was asked to stop, and its result will be dropped. A
-    /// job that was given up before gives this for as long as it still runs.
+    /// It holds a thread. A job that was given up does so until it comes back.
     Running,
-    /// The job had ended. Its result is dropped.
+    /// It has ended, and nobody took its result.
     Done,
     /// There is no such job, or its result was already taken.
     Unknown,
@@ -296,27 +295,33 @@ impl<T: Send + 'static> Threads<T> {
         }
     }
 
-    /// Drops a job, or its result.
-    pub fn cancel(&self, ticket: Ticket) -> Cancelled {
+    /// Where a job is now.
+    pub fn place(&self, ticket: Ticket) -> Place {
+        self.shared.state().place(ticket)
+    }
+
+    /// Gives a job up, and says where it was. One that waits never starts. One that
+    /// runs is asked to stop, and its result will be dropped.
+    pub fn cancel(&self, ticket: Ticket) -> Place {
         let mut state = self.shared.state();
         // What it owns can take a while to free, so that is done without the lock.
         if let Some(job) = state.remove_waiting(ticket) {
             drop(state);
             drop(job);
-            return Cancelled::Waiting;
+            return Place::Waiting;
         }
         if let Some(at) = state.done.iter().position(|done| done.ticket == ticket) {
             let done = state.done.remove(at);
             drop(state);
             drop(done);
-            return Cancelled::Done;
+            return Place::Done;
         }
         match state.running.get_mut(&ticket) {
             Some(running) => {
                 running.forget();
-                Cancelled::Running
+                Place::Running
             }
-            None => Cancelled::Unknown,
+            None => Place::Unknown,
         }
     }
 
@@ -455,6 +460,18 @@ impl<T> State<T> {
         self.short.pop_front().map(|job| (job, Length::Short))
     }
 
+    fn place(&self, ticket: Ticket) -> Place {
+        if self.running.contains_key(&ticket) {
+            Place::Running
+        } else if self.done.iter().any(|done| done.ticket == ticket) {
+            Place::Done
+        } else if self.waiting().any(|job| job.ticket == ticket) {
+            Place::Waiting
+        } else {
+            Place::Unknown
+        }
+    }
+
     fn remove_waiting(&mut self, ticket: Ticket) -> Option<Job<T>> {
         [&mut self.short, &mut self.long]
             .into_iter()
@@ -462,6 +479,10 @@ impl<T> State<T> {
                 let at = jobs.iter().position(|job| job.ticket == ticket)?;
                 jobs.remove(at)
             })
+    }
+
+    fn waiting(&self) -> impl Iterator<Item = &Job<T>> {
+        self.short.iter().chain(&self.long)
     }
 
     fn is_idle(&self) -> bool {
@@ -472,7 +493,7 @@ impl<T> State<T> {
 
     /// The deadlines of the jobs that somebody waits for.
     fn deadlines(&self) -> impl Iterator<Item = Instant> {
-        let waiting = self.short.iter().chain(&self.long).map(|job| &job.stop);
+        let waiting = self.waiting().map(|job| &job.stop);
         let running = self.running.values().filter(|job| !job.forgotten);
         waiting
             .chain(running.map(|job| &job.stop))

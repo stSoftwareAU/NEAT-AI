@@ -110,16 +110,16 @@ Deno.test("short jobs go on beside a long one", async () => {
 Deno.test("a job that was given up is stuck until its call ends", async () => {
   await onThreads({ threads: 2, long: 1 }, async (threads) => {
     await using held = await hold(threads);
-    assertEquals(held.job.isStuck(), false);
+    assertEquals(held.job.place(), "running");
     const refused = assertRejects(() => held.job.answer, Error, "too late");
     held.job.giveUp(new Error("too late"));
     held.job.giveUp(new Error("much too late"));
     await refused;
-    assertEquals(held.job.isStuck(), true);
+    assertEquals(held.job.place(), "running");
     // The other thread does the rest.
     assertEquals(await answered(cap(threads, 2)), { minutes: 2 });
     await held.letGo();
-    await until(() => !held.job.isStuck());
+    await until(() => held.job.place() === "over");
   });
 });
 
@@ -129,16 +129,17 @@ Deno.test("a job that has not begun can be given up", async () => {
     // Four of these wait in Rust, the others here.
     const waiting = Array.from({ length: 6 }, (_, job) => cap(threads, job));
     for (const job of waiting) {
+      assertEquals(job.place(), "waiting");
       const refused = assertRejects(() => job.answer, Error, "never mind");
       job.giveUp(new Error("never mind"));
       // deno-lint-ignore no-await-in-loop
       await refused;
-      assertEquals(job.isStuck(), false);
+      assertEquals(job.place(), "over");
     }
     await held.letGo();
     assertEquals(await answered(held.job), { cached: true });
     held.job.giveUp(new Error("it has its answer"));
-    assertEquals(held.job.isStuck(), false);
+    assertEquals(held.job.place(), "over");
   });
 });
 
@@ -154,7 +155,7 @@ Deno.test("work is refused while every thread is held by work that was given up"
       "every thread for it is held by work that was given up",
     );
     await held.letGo();
-    await until(() => !held.job.isStuck());
+    await until(() => held.job.place() === "over");
     assertEquals(await answered(cap(threads, 1)), { minutes: 1 });
   });
 });

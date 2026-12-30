@@ -15,7 +15,7 @@ use super::{Answer, Request, answer_while, no_such_call, object};
 use crate::Error;
 use crate::ffi::{describe, failure};
 use crate::js_text::compact;
-use crate::threads::{Cancelled, Failure, Length, Limits, Refused, Threads, Ticket};
+use crate::threads::{Failure, Length, Limits, Place, Refused, Threads, Ticket};
 
 type Pool = Threads<String>;
 
@@ -71,6 +71,7 @@ pub(super) fn answer(request: &Request, rest: &str) -> Result<String, Error> {
         "threads.submit" => submit(request, rest)?,
         "threads.next" => return next(request),
         "threads.cancel" => cancel(request)?,
+        "threads.place" => place(request)?,
         "threads.stop" => stop(request)?,
         other => return Err(no_such_call(other)),
     };
@@ -128,17 +129,32 @@ fn next(request: &Request) -> Result<String, Error> {
     Ok(format!("{{\"job\":{job},\"failure\":{failed}}}"))
 }
 
-/// Gives up a `job`, and says where it `was`: `waiting`, `running`, `done` or
-/// `unknown`. One that runs is asked to stop, and nobody hears of it any more. Asked
-/// again, this says `running` until it has stopped.
+/// Gives up a `job`, and says where it `was`. One that runs is asked to stop, and
+/// nobody hears of it any more.
 fn cancel(request: &Request) -> Answer {
-    let was = match pool(request)?.cancel(Ticket(request.count("job")? as u64)) {
-        Cancelled::Waiting => "waiting",
-        Cancelled::Running => "running",
-        Cancelled::Done => "done",
-        Cancelled::Unknown => "unknown",
+    let was = pool(request)?.cancel(ticket(request)?);
+    Ok(vec![("was", name(was))])
+}
+
+/// Says where a `job` `is`: `waiting`, `running`, `done` or `unknown`. One that was
+/// given up is `running` until it has stopped.
+fn place(request: &Request) -> Answer {
+    let is = pool(request)?.place(ticket(request)?);
+    Ok(vec![("is", name(is))])
+}
+
+fn ticket(request: &Request) -> Result<Ticket, Error> {
+    Ok(Ticket(request.count("job")? as u64))
+}
+
+fn name(place: Place) -> JsonValue {
+    let name = match place {
+        Place::Waiting => "waiting",
+        Place::Running => "running",
+        Place::Done => "done",
+        Place::Unknown => "unknown",
     };
-    Ok(vec![("was", JsonValue::String(was.to_string()))])
+    JsonValue::String(name.to_string())
 }
 
 /// Ends the pool: no job starts any more, and those that run are asked to stop.
