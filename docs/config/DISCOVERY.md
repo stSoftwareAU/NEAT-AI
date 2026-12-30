@@ -202,7 +202,7 @@ that is `threads`.
 | `discoveryCacheDir`                    | `string`  | `undefined`                   | Base directory for discovery caching                       |
 | `discoveryFailureCacheDir`             | `string`  | `{discoveryCacheDir}/failure` | Directory for caching failed candidates                    |
 | `discoverySuccessCacheDir`             | `string`  | `{discoveryCacheDir}/success` | Directory for caching successful candidates                |
-| `discoveryFailureCacheBypassOnDrought` | `boolean` | `true`                        | Re-admit top-K failure-cache hits during a drought (#3072) |
+| `discoveryFailureCacheBypassOnDrought` | `boolean` | `true`                        | Try the best failures again when all failed before (#3072) |
 
 > [!WARNING]
 > Delete the cache directory when the training dataset changes materially.
@@ -213,19 +213,16 @@ that is `threads`.
 
 **Default: true** | Type: boolean
 
-> [!NOTE]
-> This option has no effect at present. Nothing tells the choice of candidates
-> that a creature is in a drought, so a change in the failure cache is not tried
-> again until it expires.
-
 Changes in the failure cache are left out _before_ Phase-1 evaluation, so what
 failed before never takes the place of something new. For a creature that no
 longer gets better this can be self-defeating: once every change is in the
-failure cache, none is tried.
+failure cache, nothing would be tried.
 
-The option is meant for that case. During such a drought the best changes in the
-failure cache (by `expectedErrorReduction`, more of them with more threads)
-would be tried once more, unless the option is `false`.
+In that case the best of them (by `expectedErrorReduction`, one for each thread)
+are tried once more, because the rest of the creature may have changed since
+they failed. As long as there is one change that has not failed before, none is
+tried again. With `false` nothing is tried until the entries in the failure
+cache expire.
 
 ## 🐛 Debug options
 

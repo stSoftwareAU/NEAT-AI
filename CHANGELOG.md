@@ -560,6 +560,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   the synapse removals and new squashes that the discovery had found. It has
   done so since the creatures of an answer come on lines of their own (Issue
   #4614).
+- **Issue #4591:** `discoveryFailureCacheBypassOnDrought`, which is on by
+  default, does what it says. When every change that discovery finds for a
+  creature is in the failure cache, the best of them are tried once more, one
+  for each thread. Before, the option had no effect, and such a run tried
+  nothing.
+
 - **Issue #4588:** the neurons that discovery looks at are chosen by their
   recorded error again. The rule that keeps one neuron from having nearly every
   draw had made all the chances about the same since #3074. Now no neuron has

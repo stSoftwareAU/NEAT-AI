@@ -51,7 +51,11 @@ export interface Setting {
   successes: string;
   failures: string;
   lines: string[];
-  discover: (options?: NeatOptions) => Promise<DiscoveryDirResult>;
+  /** Searches for changes to `from`, which is `creature` unless given. */
+  discover: (
+    options?: NeatOptions,
+    from?: Creature,
+  ) => Promise<DiscoveryDirResult>;
 }
 
 /** Gives `look` a folder with training data and two empty caches. */
@@ -78,8 +82,8 @@ export async function withData(
       successes,
       failures,
       lines,
-      discover: async (options) => {
-        const result = await creature.discoveryDir(data, {
+      discover: async (options, from = creature) => {
+        const result = await from.discoveryDir(data, {
           costName: "MSE",
           threads: 2,
           discoverySampleRate: 1,

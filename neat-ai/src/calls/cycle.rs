@@ -89,6 +89,7 @@ fn cycle(search: &Search, rules: &Request) -> Result<Cycle, Error> {
         },
         success_cache: folder("successCache")?,
         failure_cache: folder("failureCache")?,
+        retry_failures: rules.flag("retryFailures"),
         cache_limits: limits(rules)?,
         index_size: rules.count("indexSize")?,
         index: index::of(rules)?,
