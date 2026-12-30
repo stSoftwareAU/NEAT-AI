@@ -11,8 +11,6 @@ import type {
   RustMergeParquetResult,
   RustParallelAnalysisInput,
   RustParallelAnalysisResult,
-  RustRankFocusInput,
-  RustRankFocusResult,
   RustReadInput,
   RustReadResult,
   RustRecordErrorDetails,
@@ -45,8 +43,7 @@ async function callDiscoveryData<T>(
   symbol:
     | "record_discovery"
     | "read_discovery_records_ffi"
-    | "merge_discovery_parquet"
-    | "rank_focus_neurons",
+    | "merge_discovery_parquet",
   inputBuffer: Uint8Array,
   decode: (resultPtr: Deno.PointerObject) => T,
 ): Promise<T> {
@@ -112,33 +109,6 @@ export async function readDiscoveryRecords(
       "read_discovery_records_ffi",
       inputBuffer,
       (resultPtr) => JSON.parse(readCString(resultPtr)) as RustReadResult,
-    );
-  } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : String(error),
-    };
-  }
-}
-
-export async function rankFocusNeurons(
-  input: RustRankFocusInput,
-): Promise<RustRankFocusResult | null> {
-  if (!isRustLibraryAvailable()) {
-    return null;
-  }
-
-  try {
-    const inputJson = JSON.stringify(input);
-    const inputBytes = new TextEncoder().encode(inputJson);
-    const inputBuffer = new Uint8Array(inputBytes.length + 1);
-    inputBuffer.set(inputBytes);
-    inputBuffer[inputBytes.length] = 0;
-
-    return await callDiscoveryData(
-      "rank_focus_neurons",
-      inputBuffer,
-      (resultPtr) => JSON.parse(readCString(resultPtr)) as RustRankFocusResult,
     );
   } catch (error) {
     return {

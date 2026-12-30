@@ -122,7 +122,6 @@ async function runFallbackAnalysis(
       nativeAttempted = true;
       return null;
     },
-    rankFocusNeurons: () => null,
     analyseSquashes: async (...how) => {
       squashesBegan = true;
       if (!supplied) await gate.promise;

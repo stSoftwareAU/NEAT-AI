@@ -260,7 +260,6 @@ graph TD
     subgraph utils["Utilities"]
         PDQ["PriorityDiscoveryQueue.ts\nTask queue management"]:::utilities
         BS["BrittlenessScorer.ts\nRobustness scoring"]:::utilities
-        NEI["NeuronErrorImpactEstimator.ts\nError impact estimation"]:::utilities
         DSM["DiskSpaceMonitor.ts\nPre-flight disk space checks"]:::utilities
         DT["DiscoveryTimeout.ts\nTimeout management"]:::utilities
         DCL["DiscoveryCleanup.ts\nPost-run cleanup"]:::utilities
@@ -272,7 +271,7 @@ graph TD
     DR --> SC & FC & DCE
     DR --> DD & DES & DF & DPV
     DR --> DRR
-    DR --> PDQ & BS & NEI & DSM & DT & DCL & DCBAR
+    DR --> PDQ & BS & DSM & DT & DCL & DCBAR
 ```
 
 #### 🧹 Run-directory lifecycle
@@ -372,12 +371,7 @@ graph TD
     end
 
     subgraph focusSel["Focus Selection"]
-        FS["FocusSelection.ts\nFocus neuron ranking & selection"]:::focus
-        FSR["FocusSelectionRanking.ts\nRanking algorithm"]:::focus
-        FSW["FocusSelectionWeighting.ts\nWeight computation"]:::focus
-        NI["NeuronImpact.ts\nNeuron impact analysis"]:::focus
-
-        FS --> FSR & FSW & NI
+        FS["FocusSelection.ts\nCall for the neurons to look at (Rust)"]:::focus
     end
 
     subgraph perfCache["Performance & Caching"]
@@ -742,10 +736,9 @@ GPU-accelerated structural analysis. The crate is part of NEAT-AI's own library,
 | `recordDiscovery()`       | Record training data to Parquet via Rust       |
 | `analyzeParallel()`       | Run GPU/CPU parallel analysis on recorded data |
 | `readDiscoveryRecords()`  | Read Parquet data for a specific neuron        |
-| `rankFocusNeurons()`      | Rank neurons by structural impact (no Parquet) |
 | `mergeDiscoveryParquet()` | Merge multiple Parquet files                   |
 
-All five operations return promises and must be awaited. Their native calls run
+All four operations return promises and must be awaited. Their native calls run
 off the isolate's event loop, so a parked discovery call cannot prevent delivery
 of training that has already finalised. The input buffer and library handle
 remain owned through native completion, result decoding and freeing.
@@ -919,29 +912,31 @@ discovery symbols keep working; the missing surface is reported with a one-time
 warning and `cancelled: false` rather than being reported as a successful
 cancellation.
 
-### 🎯 Focus Neuron Selection
+### 🎯 Focus Neuron Selection (Rust)
 
-Before analysis, the pipeline selects which neurons to focus on. Selection uses
-weighted random sampling based on:
+Before analysis, `neat-ai/src/discovery/focus.rs` chooses which neurons to look
+at. TypeScript reaches it through `FocusSelection.ts`, with one call for the
+whole choice. It goes in these steps:
 
-- **Total error** — Accumulated absolute error for the neuron (capped by maximum
-  output error).
-- **Impact** — How much the neuron affects outputs through outgoing synapse
-  weights (0.0–1.0).
-- **Weighted score** — `totalError × (impact + ε)` — drives roulette-wheel
-  selection.
+1. NEAT-AI-Discovery ranks the neurons by **impact**: how much of the output
+   goes through each (0.0–1.0). It knows the creature's shape alone.
+2. Each gets its **total error**, the absolute error that was added up during
+   the recording (Issue #3531).
+3. What a neuron could take off the creature's error is `totalError × impact`,
+   its potential. A neuron whose potential is below `costOfGrowth` is not looked
+   at.
+4. The rest are drawn at random, by weight. The weight is the potential beyond
+   the cost, squared, under the cap that the
+   [next section](#-diversity-floor-the-water-fill-cap-3074) describes. If no
+   neuron has a weight, all have the same chance, and a warning says so.
 
-`rankFocusNeurons()` is **structure-only**: it never opens the discovery
-Parquet, so it supplies the structural `impact` but always reports
-`totalError: 0`. NEAT-AI therefore hydrates each ranked neuron's total error
-from the per-neuron absolute error accumulated locally during recording (Issue
-#3531). Without that hydration `totalError × impact` is zero for every
-candidate, so all of them fall below `costOfGrowth` and discovery adds nothing.
-When the ranking reports zero error and no recorded error exists either, the
-focus path warns rather than passing an unusable all-zero ranking on silently.
+The ranking also finds the neurons that the creature may do without: those with
+hardly any impact. They are candidates for removal, not for a closer look.
 
-Low-impact neurons (impact < costOfGrowth) are flagged separately as removal
-candidates rather than analysis targets.
+When the ranking refuses the creature or cannot read it, the run stops with the
+reason. There is no second way to choose. `focus_trace.rs` writes
+`focus-selection.json` beside the recording, which says how each choice was made
+(see [`DISCOVERY_DIR.md`](./DISCOVERY_DIR.md#-focus-selection-analysis)).
 
 Selection is raced against the analysis deadline plus the per-chunk grace (Issue
 #4280), because native ranking may never settle. On timeout the analysis loop
@@ -971,60 +966,41 @@ work already running is not cancelled, and stays tracked for the bounded
 cleanup), stops before mapping any result for that chunk, and reports
 `analysisOutcome` `stalled`.
 
-#### 🪣 Diversity floor: water-fill cap and drought round-robin (#3074)
+#### 🪣 Diversity floor: the water-fill cap (#3074)
 
-The squared `error × impact` weighting above is deliberately aggressive, but on
-a **plateaued** network it lets a single neuron capture almost all of the wheel
-— on the GRQ-3 fixture (1673 neurons) one neuron held **~98%** of the weight.
-The nominally-distinct focus neurons then collapse onto the same target and the
-search stops exploring. Two mechanisms bound this concentration:
+The squared weighting above is deliberately aggressive, but on a **plateaued**
+network it lets a single neuron capture almost all of the wheel — on the GRQ-3
+fixture (1673 neurons) one neuron held **~98%** of the weight. The
+nominally-distinct focus neurons then collapse onto the same target and the
+search stops exploring. So each weight is clipped down to the average again and
+again, until none is above it. The heaviest neuron then holds at most a `1/N`
+share of the wheel (`N` = candidate count).
 
-- **Water-fill cap (always on).** Each neuron's roulette weight is _iteratively_
-  clipped down to at most a `1/N` share of the total (`N` = candidate count):
-  clip every weight above the running mean (`total / N`) to that mean, recompute
-  the total, and repeat until nothing exceeds the mean. At the fixed point the
-  heaviest neuron holds no more than `1/N` of the wheel, so it can no longer
-  dominate, while sub-mean weights keep their relative ordering so the tail
-  survives.
+At most `1/N` for each of `N` neurons means `1/N` for all of them. The capped
+draw is therefore close to an even one among the neurons that are worth it: the
+weights decide little more than which neurons take part.
 
-  > [!NOTE]
-  > **Negative result — why a naive single-pass clip is insufficient.** An
-  > earlier attempt clipped each weight to `1/N` in a single pass. That does
-  > **not** bound concentration when the tail mass is smaller than the mean:
-  > clipping the dominant weight lowers the total, which lowers the effective
-  > mean, so the (unchanged) dominant weight can still exceed a `1/N` share of
-  > the _new_ total. The iterative water-fill converges to the true fixed point;
-  > the single-pass clip does not. Do not replace the water-fill with a
-  > single-pass clip — it reintroduces the roulette-concentration bug.
+> [!NOTE]
+> **Negative result — why a naive single-pass clip is insufficient.** An earlier
+> attempt clipped each weight to `1/N` in a single pass. That does **not** bound
+> concentration when the tail mass is smaller than the mean: clipping the
+> dominant weight lowers the total, which lowers the effective mean, so the
+> (unchanged) dominant weight can still exceed a `1/N` share of the _new_ total.
+> The iterative water-fill converges to the true fixed point; the single-pass
+> clip does not. Do not replace the water-fill with a single-pass clip — it
+> reintroduces the roulette-concentration bug.
 
-- **`weightConcentrationRatio` metric.** The heaviest floored weight's share of
-  the total (in `[0, 1]`) is recorded on the focus-selection summary and written
-  to `focus-selection.json`, and surfaced in the discovery analysis logs with a
-  **⚠️** marker when it stays **≥ 0.5** (persistent concentration despite the
-  floor). See [`DISCOVERY_DIR.md`](./DISCOVERY_DIR.md) for the JSON field.
-
-- **Drought round-robin (drought-gated).** When `epochsSinceLastAccepted`
-  exceeds the drought threshold (`DEFAULT_FOCUS_DROUGHT_THRESHOLD`, default
-  **20**) the network is plateaued and even the floored roulette keeps
-  re-sampling the heavy neurons. Selection then abandons roulette and rotates
-  **deterministically** through the top `3 × count` ranked neurons, advancing
-  the start offset by the drought length so successive plateaued epochs explore
-  distinct targets. This path writes `selectionMethod: "round-robin-drought"`.
+The heaviest weight's share of the total after the cap, in `[0, 1]`, is the
+`weightConcentrationRatio`. It is written to `focus-selection.json` and to the
+analysis log, with a **⚠️** marker when it is **≥ 0.5**.
 
 ```mermaid
 flowchart TD
-    A["error × impact weights<br/>(squared, output-cap scaled)"] --> B{"drought?<br/>epochsSinceLastAccepted &gt; threshold"}
-    B -- "yes" --> C["round-robin across top 3×count<br/>rotate start offset by drought length"]
-    B -- "no" --> D["water-fill cap: clip each weight<br/>to ≤ 1/N share (iterate to fixed point)"]
-    D --> E["weightConcentrationRatio ≤ 1/N<br/>⚠️ logged if ≥ 0.5"]
+    A["error × impact, less the cost of growth<br/>(squared)"] --> D["water-fill cap: clip each weight<br/>to ≤ 1/N share (iterate to fixed point)"]
+    D --> E["weightConcentrationRatio<br/>⚠️ logged if ≥ 0.5"]
     E --> F["weighted roulette selection"]
-    C --> G["focus-selection.json<br/>+ weightConcentrationRatio"]
-    F --> G
+    F --> G["focus-selection.json<br/>+ weightConcentrationRatio"]
 ```
-
-The cap is always on and solves the production concentration problem; the
-round-robin is an optional, drought-gated fallback exposed via a `diversity`
-argument on `selectNeuronsWeightedByError`.
 
 ### 🧮 Better activation functions, and neurons beyond help (Rust)
 
@@ -1059,8 +1035,8 @@ creature into account is `estimate_remove_neuron_gain` in NEAT-AI-Discovery.
   historical success supplementation
 - **#1735** — Per-change-type discovery diagnostics (success rates, score
   deltas)
-- **#3074** — Focus-selection diversity floor: water-fill cap,
-  `weightConcentrationRatio` metric, and drought round-robin fallback
+- **#3074** — Focus-selection diversity floor: water-fill cap, and the
+  `weightConcentrationRatio` metric
 - **#3432** — Analysis memory FFI wired into the `evolveDir` path:
   `maxAnalysisMemoryMb` sent on every analysis request,
   `discovery_memory_usage_bytes` surfaced in diagnostics, and

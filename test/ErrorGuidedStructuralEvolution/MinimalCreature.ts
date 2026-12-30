@@ -72,16 +72,6 @@ Deno.test({
       throw new Error("Rust recording flush failed");
     }
 
-    // Should handle minimal creature without errors
-    const viableNeurons = await discoverStructure.listViableNeurons();
-    assertExists(viableNeurons, "Should return viable neurons list");
-
-    // With only 1 non-input neuron, should return at most 1
-    assert(
-      viableNeurons.length <= 1,
-      `Should have at most 1 neuron, got ${viableNeurons.length}`,
-    );
-
     // Selection should handle requesting more neurons than exist
     const selected = await discoverStructure.selectNeuronsWeightedByError(
       6,
@@ -161,13 +151,6 @@ Deno.test({
       throw new Error("Rust recording flush failed");
     }
 
-    const viableNeurons = await discoverStructure.listViableNeurons();
-    assertExists(viableNeurons, "Should return viable neurons list");
-    assert(
-      viableNeurons.length <= 2,
-      `Should have at most 2 neurons, got ${viableNeurons.length}`,
-    );
-
     // Request more neurons than exist (6 > 2)
     const selected = await discoverStructure.selectNeuronsWeightedByError(
       6,
@@ -180,9 +163,8 @@ Deno.test({
     );
 
     // Analyze should handle small creatures
-    const analysisResult = await discoverStructure.analyze(
-      6,
-      usualConfig().costOfGrowth,
+    const analysisResult = await discoverStructure.analyzeSelectedNeurons(
+      selected,
     );
     // May return undefined or array depending on if it finds candidates
     assert(

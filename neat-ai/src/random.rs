@@ -29,6 +29,18 @@ fn write_uuid(mut bytes: [u8; 16]) -> String {
     format!("{a}-{b}-{c}-{d}-{e}")
 }
 
+/// Puts `places` in a random order. `random` gives numbers from 0 up to 1.
+pub(crate) fn shuffle(places: &mut [usize], random: &mut dyn FnMut() -> f64) {
+    for last in (1..places.len()).rev() {
+        places.swap(last, below(last + 1, random));
+    }
+}
+
+/// Draws a whole number below `end`. `random` gives numbers from 0 up to 1.
+pub(crate) fn below(end: usize, random: &mut dyn FnMut() -> f64) -> usize {
+    ((random() * end as f64) as usize).min(end - 1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

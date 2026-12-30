@@ -5,7 +5,6 @@ import type {
   CandidateSynapse,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import type { RecordCoverageReport } from "@architecture/ErrorGuidedStructuralEvolution/RecordCoverage.ts";
-import type { RustRemovalCandidate } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import type {
   CoordinatedStructuralCandidate,
   RemoveNeuronCompensationData,
@@ -39,23 +38,6 @@ export interface RemovalCandidate {
    * back to the mean-only fold unchanged.
    */
   compensation?: RemoveNeuronCompensationData;
-}
-
-/**
- * Convert Rust removal candidate to local format.
- */
-export function fromRustRemovalCandidate(
-  rust: RustRemovalCandidate,
-): RemovalCandidate {
-  return {
-    neuronUuid: rust.neuronUuid,
-    totalError: rust.totalError,
-    impact: rust.impact,
-    reason: rust.reason,
-    meanActivation: rust.meanActivation,
-    comment: rust.comment,
-    compensation: rust.compensation,
-  };
 }
 
 /**

@@ -373,12 +373,12 @@ Deno.test("recordDirectory answers when native focus ranking never settles past 
       success: true,
       records: [],
     }),
-    // Native ranking that never settles until the test opens the gate.
-    rankFocusNeurons: (async () => {
+    // A choice of neurons that never settles until the test opens the gate.
+    selectFocusNeurons: async () => {
       rankCalls++;
       await gate;
       throw new Error("ranking released after the test finished");
-    }) as unknown as DiscoverStructureDeps["rankFocusNeurons"],
+    },
   };
 
   let watchdog: ReturnType<typeof setTimeout> | undefined;

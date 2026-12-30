@@ -174,8 +174,7 @@ export type FocusSelectionMode =
   | "weighted"
   | "forced"
   | "all"
-  | "random"
-  | "round-robin";
+  | "random";
 
 export interface FocusSelectionSummaryEntry {
   id: number;
@@ -196,78 +195,6 @@ export interface FocusSelectionSummary {
    * plateaued networks.
    */
   weightConcentrationRatio?: number;
-}
-
-export interface NeuronScanStats {
-  processed: number;
-  total: number;
-  timedOut: boolean;
-  durationMs: number;
-}
-
-/**
- * Detailed neuron focus candidate for JSON analysis output.
- * Includes all metrics needed to understand neuron selection and potential.
- */
-export interface FocusNeuronCandidate {
-  neuronId: number;
-  totalError: number;
-  impact: number;
-  potentialErrorReduction: number;
-  activationAffectPct: number;
-  weightedScore: number;
-  selected: boolean;
-}
-
-/**
- * Low-impact neuron candidate for potential removal.
- * These neurons contribute little to outputs and might be pruned.
- */
-export interface LowImpactNeuron {
-  neuronId: number;
-  impact: number;
-  activationAffectPct: number;
-  totalError: number;
-  reason: string;
-}
-
-/**
- * Complete focus selection analysis for JSON output.
- * Documents all candidates, selection method, and low-impact neurons.
- */
-export interface FocusSelectionAnalysis {
-  discoveryID: string;
-  timestamp: string;
-  costOfGrowth: number;
-  selectionMethod: string;
-  totalCandidates: number;
-  selectedCount: number;
-  totalWeightedSum: number;
-  /**
-   * Share of the (diversity-floored) roulette weight held by the single
-   * heaviest neuron, in `[0, 1]` (Issue #3074). Acceptance target on
-   * plateaued fixtures: `weightConcentrationRatio < 0.5` after the floor.
-   */
-  weightConcentrationRatio?: number;
-  candidates: FocusNeuronCandidate[];
-  lowImpactNeurons: LowImpactNeuron[];
-  retryNumber?: number;
-}
-
-/**
- * Represents a neuron and its total accumulated error for ranking neurons during discovery.
- * Impact measures how much a neuron affects outputs through its outgoing synapse weights.
- */
-export interface NeuronErrorInfo {
-  id: number;
-  totalError: number;
-  impact: number;
-}
-
-export interface NeuronImpactInfo {
-  id: number;
-  neuronType: string;
-  impact: number;
 }
 
 export interface RustFlushMetrics extends RustRecordBatchStats {

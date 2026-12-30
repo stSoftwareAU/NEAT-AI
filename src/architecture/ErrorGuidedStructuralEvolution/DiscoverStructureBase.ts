@@ -11,14 +11,12 @@ import type { Creature } from "@creature";
 import type { EnvReader } from "@workers/WorkerHeapBudget.ts";
 import type { RequiredMemoryConfig } from "@config/MemoryConfig.ts";
 import { isWasmActivationAvailable } from "@wasm/mod.ts";
-import type { CreatureErrorImpactEstimator } from "@discovery/NeuronErrorImpactEstimator.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import {
   analyzeParallel,
   isRustDiscoveryEnabled,
   isRustLibraryAvailable,
   mergeDiscoveryParquet,
-  rankFocusNeurons,
   readDiscoveryRecords,
   recordDiscovery,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
@@ -39,8 +37,6 @@ import type {
   DiscoverRecord,
   DiscoverStructureOptions,
   FocusSelectionSummary,
-  NeuronImpactInfo,
-  NeuronScanStats,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
 import {
   truncateForLogValue as truncateForLogValueImpl,
@@ -52,10 +48,6 @@ import { logDiscoveryDiskUsage } from "@discovery/DiskSpaceMonitor.ts";
 
 import { logDiscovery } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverLogging.ts";
 import { loadNeuronRecords } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverDataLoading.ts";
-import {
-  calculateNeuronImpact,
-  listNeuronsByImpact,
-} from "@architecture/ErrorGuidedStructuralEvolution/NeuronImpact.ts";
 import type { CombinedAnalysisCache } from "@architecture/ErrorGuidedStructuralEvolution/RustAnalysisCache.ts";
 import type {
   RustParallelAnalysisInput,
@@ -69,6 +61,7 @@ import {
   OTHER_TASK_DESCRIPTOR,
   type TaskDescriptor,
 } from "@costs/CostTaskDescriptor.ts";
+import type { selectFocusNeurons } from "@architecture/ErrorGuidedStructuralEvolution/FocusSelection.ts";
 import type { analyseSquashes } from "@architecture/ErrorGuidedStructuralEvolution/SquashAnalysis.ts";
 
 /** Data operations are asynchronous in production; synchronous injected operations remain valid. */
@@ -93,7 +86,7 @@ export interface DiscoverStructureDeps {
     | null
     | Promise<RustParallelAnalysisResult | null>;
   readDiscoveryRecords: DiscoveryOperation<typeof readDiscoveryRecords>;
-  rankFocusNeurons?: DiscoveryOperation<typeof rankFocusNeurons>;
+  selectFocusNeurons?: typeof selectFocusNeurons;
   analyseSquashes?: typeof analyseSquashes;
   /**
    * GRQ #4241: removal implementation for the discovery temp directory.
@@ -117,10 +110,7 @@ const DEFAULT_DISCOVER_STRUCTURE_DEPS: DiscoverStructureDeps = {
   mergeDiscoveryParquet,
   analyzeParallel,
   readDiscoveryRecords,
-  rankFocusNeurons,
 };
-
-const OUTPUT_ERROR_CACHE_TTL_MS = 30_000;
 
 /**
  * Base class holding the shared state, constructor, lifecycle, and helper
@@ -160,12 +150,7 @@ export class DiscoverStructureBase {
   protected deps: DiscoverStructureDeps;
   protected forcedFocusNeurons: number[] | null = null;
   protected forcedFocusIndex = 0;
-  protected neuronImpactEstimator?: CreatureErrorImpactEstimator;
-  protected neuronIndexMap?: Map<number, number>;
   protected lastFocusSelection?: FocusSelectionSummary;
-  protected cachedMaxOutputError?: { value: number; computedAt: number } =
-    undefined;
-  protected lastNeuronScanStats?: NeuronScanStats;
   protected analysisDeadlineMs?: number;
   /**
    * Issue #2898: absolute hard-deadline timestamp (epoch ms). Once supplied,
@@ -559,8 +544,6 @@ export class DiscoverStructureBase {
     this.creature.dispose();
     this.discoveries = [];
     this.neuronDiscoveries = [];
-    this.cachedMaxOutputError = undefined;
-    this.lastNeuronScanStats = undefined;
     this.combinedRustAnalysis = undefined;
 
     this.selectedIndices = {};
@@ -633,61 +616,6 @@ export class DiscoverStructureBase {
     return truncateForLogValueImpl(value, max);
   }
 
-  // ── Output error cache ──────────────────────────────────────────────
-
-  protected async measureMaxOutputError(): Promise<number> {
-    if (
-      !this.recorded &&
-      (!this.parquetFilePath || !this.deps.isRustDiscoveryEnabled())
-    ) {
-      return 0;
-    }
-
-    const outputs = this.creature.neurons.filter((neuron) =>
-      neuron.type === "output"
-    );
-    const promises = outputs.map(async (outputNeuron) => {
-      let neuronMax = 0;
-      try {
-        const records = await this.loadNeuronRecords(
-          `${this.tempDir}/${outputNeuron.id}`,
-        );
-        records.forEach((record) => {
-          record.errors.forEach((err) => {
-            if (Number.isFinite(err)) {
-              neuronMax = Math.max(neuronMax, Math.abs(err));
-            }
-          });
-        });
-      } catch (error) {
-        if (this.loggingEnabled) {
-          this.log(
-            "debug",
-            `Failed to read output neuron errors for ${outputNeuron.id}: ${
-              error instanceof Error ? error.message : String(error)
-            }`,
-          );
-        }
-      }
-      return neuronMax;
-    });
-    const results = await Promise.all(promises);
-    return results.reduce((max, value) => Math.max(max, value), 0);
-  }
-
-  protected async getMaxOutputError(): Promise<number> {
-    const now = Date.now();
-    if (
-      this.cachedMaxOutputError &&
-      now - this.cachedMaxOutputError.computedAt < OUTPUT_ERROR_CACHE_TTL_MS
-    ) {
-      return this.cachedMaxOutputError.value;
-    }
-    const measured = await this.measureMaxOutputError();
-    this.cachedMaxOutputError = { value: measured, computedAt: now };
-    return measured;
-  }
-
   // ── Data loading (delegates) ────────────────────────────────────────
 
   protected loadNeuronRecords(
@@ -701,34 +629,6 @@ export class DiscoverStructureBase {
       this.creature.output,
       this.deps,
     );
-  }
-
-  // ── Neuron impact (delegates) ───────────────────────────────────────
-
-  protected calculateNeuronImpact(
-    neuronId: number,
-  ): number {
-    const result = calculateNeuronImpact(
-      this.creature,
-      neuronId,
-      this.neuronImpactEstimator,
-      this.neuronIndexMap,
-    );
-    this.neuronImpactEstimator = result.estimator;
-    this.neuronIndexMap = result.indexMap;
-    return result.impact;
-  }
-
-  public listNeuronsByImpact(): NeuronImpactInfo[] {
-    const result = listNeuronsByImpact(
-      this.creature,
-      this.neuronImpactEstimator,
-      this.neuronIndexMap,
-      (level, message, details) => this.log(level, message, details),
-    );
-    this.neuronImpactEstimator = result.estimator;
-    this.neuronIndexMap = result.indexMap;
-    return result.entries;
   }
 
   // ── Wasm activation check (used by recording) ──────────────────────

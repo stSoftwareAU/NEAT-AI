@@ -144,31 +144,18 @@ Deno.test({
       throw new Error("Rust recording flush failed");
     }
 
-    // listViableNeurons should complete without hanging or file errors
-    const viableNeurons = await discoverStructure.listViableNeurons();
-
-    assertExists(viableNeurons, "Should return viable neurons list");
-    assert(
-      viableNeurons.length > 0,
-      "Should find some neurons with non-zero error",
+    // Asking for more than there are gives every neuron worth looking at.
+    const chosen = await discoverStructure.selectNeuronsWeightedByError(
+      neuronCount * 2,
+      usualConfig().costOfGrowth,
     );
-    // viableNeurons only includes non-input neurons (hidden + output)
-    const nonInputNeuronCount = neuronCount + 2; // hidden + 2 outputs
-    assert(
-      viableNeurons.length <= nonInputNeuronCount,
-      `Should not exceed non-input neuron count (${viableNeurons.length} <= ${nonInputNeuronCount})`,
+    assert(chosen.length > 0, "Should find some neurons with an error");
+    assertEquals(new Set(chosen).size, chosen.length, "no neuron twice");
+    const choosable = new Set(
+      creature.neurons.filter((n) => n.type !== "input").map((n) => n.id),
     );
-
-    // Verify all neurons have finite error values
-    for (const neuron of viableNeurons) {
-      assert(
-        Number.isFinite(neuron.totalError),
-        `Neuron ${neuron.id} should have finite error, got ${neuron.totalError}`,
-      );
-      assert(
-        neuron.totalError >= 0,
-        `Neuron ${neuron.id} should have non-negative error`,
-      );
+    for (const id of chosen) {
+      assert(choosable.has(id), `Neuron ${id} is a hidden or output neuron`);
     }
 
     await discoverStructure.cleanUp();
@@ -229,7 +216,7 @@ Deno.test({
 });
 
 Deno.test({
-  name: "Discovery handles timeout during listViableNeurons gracefully",
+  name: "Discovery still chooses neurons once the time for recording is up",
   ignore: shouldSkipRustDiscoveryTests(),
   sanitizeResources: false, // Disable leak detection - Rust FFI library load/unload is expected
   sanitizeOps: false, // Disable ops sanitization for FFI operations
@@ -263,41 +250,11 @@ Deno.test({
     // Wait to ensure timeout has passed (0.1s timeout + small buffer)
     await new Promise((resolve) => setTimeout(resolve, 150));
 
-    // Should handle timeout gracefully and return partial results
-    const viableNeurons = await discoverStructure.listViableNeurons();
-
-    const dsAny = discoverStructure as unknown as {
-      lastNeuronScanStats?: {
-        processed: number;
-        total: number;
-        timedOut: boolean;
-      };
-    };
-    const scanStats = dsAny.lastNeuronScanStats;
-
-    assertExists(
-      viableNeurons,
-      "Should return neurons list even after timeout",
+    const chosen = await discoverStructure.selectNeuronsWeightedByError(
+      10,
+      usualConfig().costOfGrowth,
     );
-
-    if (scanStats?.timedOut) {
-      // TypeScript fallback path should stop early and return fewer entries
-      assert(
-        viableNeurons.length < 200,
-        "TypeScript fallback scan should have stopped early due to timeout",
-      );
-    } else {
-      // Rust focus ranking path completes even if the JS timeout elapsed earlier.
-      assert(
-        scanStats?.processed === scanStats?.total,
-        "Rust focus ranking should process all selectable neurons",
-      );
-      assertEquals(
-        viableNeurons.length,
-        scanStats?.processed ?? viableNeurons.length,
-        "Rust focus ranking should return every processed neuron",
-      );
-    }
+    assertEquals(chosen.length, 10);
 
     await discoverStructure.cleanUp();
   },
@@ -343,11 +300,6 @@ Deno.test({
     if (recorded && !flushSuccess) {
       throw new Error("Rust recording flush failed");
     }
-
-    const viableNeurons = await discoverStructure.listViableNeurons();
-
-    // With zero error, should return empty or fall back gracefully
-    assertExists(viableNeurons, "Should handle zero-error case");
 
     // Selection should not hang with zero total error. Termination is the
     // behaviour under test; a genuine hang is caught by the runner's per-test
@@ -402,18 +354,17 @@ Deno.test({
     // These should all return after the configured timeout has elapsed. A
     // genuine hang is caught by the runner's per-test timeout, not by a
     // wall-clock budget (Issue #2888).
-    const analysisResult = await discoverStructure.analyze(
+    const chosen = await discoverStructure.selectNeuronsWeightedByError(
       5,
       usualConfig().costOfGrowth,
     );
-    const removalResult = await discoverStructure.analyzeSynapsesForRemoval(
-      5,
-      usualConfig().costOfGrowth,
+    const analysisResult = await discoverStructure.analyzeSelectedNeurons(
+      chosen,
     );
-    const squashResult = await discoverStructure.analyzeNeuronsSquashes(
-      5,
-      usualConfig().costOfGrowth,
-    );
+    const removalResult = await discoverStructure
+      .analyzeSelectedNeuronsForRemoval(chosen);
+    const squashResult = await discoverStructure
+      .analyzeSelectedNeuronsSquashes(chosen);
 
     // Results may be undefined due to timeout, which is correct behaviour
     assert(
@@ -474,12 +425,13 @@ Deno.test({
       throw new Error("Rust recording flush failed");
     }
 
-    // listViableNeurons uses batching internally - if this completes, batching
-    // works. A genuine hang is caught by the runner's per-test timeout, not by
-    // a wall-clock budget (Issue #2888).
-    const viableNeurons = await discoverStructure.listViableNeurons();
-
-    assertExists(viableNeurons, "Should complete with batching");
+    // A genuine hang is caught by the runner's per-test timeout, not by a
+    // wall-clock budget (Issue #2888).
+    const chosen = await discoverStructure.selectNeuronsWeightedByError(
+      10,
+      usualConfig().costOfGrowth,
+    );
+    assertEquals(chosen.length, 10);
 
     await discoverStructure.cleanUp();
   },

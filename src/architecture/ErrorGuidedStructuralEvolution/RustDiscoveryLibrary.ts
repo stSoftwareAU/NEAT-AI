@@ -53,11 +53,6 @@ type RustDiscoverySymbols = {
     result: "pointer";
     nonblocking: true;
   };
-  "rank_focus_neurons": {
-    parameters: ["pointer"];
-    result: "pointer";
-    nonblocking: true;
-  };
   "check_gpu_available": {
     parameters: [];
     result: "pointer";
@@ -103,11 +98,6 @@ export const RUST_DISCOVERY_SYMBOLS: RustDiscoverySymbols = {
     nonblocking: true,
   },
   "merge_discovery_parquet": {
-    parameters: ["pointer"],
-    result: "pointer",
-    nonblocking: true,
-  },
-  "rank_focus_neurons": {
     parameters: ["pointer"],
     result: "pointer",
     nonblocking: true,

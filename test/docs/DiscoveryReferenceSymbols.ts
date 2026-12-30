@@ -33,20 +33,14 @@ import {
   preFlightDiskSpaceCheck,
 } from "../../mod.ts";
 import { getSuccessfulRemovalNeuronIds } from "@discovery/SuccessCache.ts";
-import { writeFocusSelectionAnalysis } from "@architecture/ErrorGuidedStructuralEvolution/FocusSelectionWeighting.ts";
-import type { NeuronErrorInfo } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
+import { selectFocusNeurons } from "@architecture/ErrorGuidedStructuralEvolution/FocusSelection.ts";
+import { closeNeatAiLibrary } from "@utils/NeatAiLibrary.ts";
 
 const REPO_ROOT = fromFileUrl(new URL("../../", import.meta.url));
 const DIR_DOC = join(REPO_ROOT, "docs", "DISCOVERY_DIR.md");
 const ARCH_DOC = join(REPO_ROOT, "docs", "DISCOVERY_ARCHITECTURE.md");
 const GUIDE_DOC = join(REPO_ROOT, "docs", "DISCOVERY_GUIDE.md");
 const API_DOC = join(REPO_ROOT, "docs", "api", "DISCOVERY.md");
-
-const noopLog = (
-  _level: "debug" | "info" | "warn" | "error",
-  _message: string,
-  _details?: unknown,
-): void => {};
 
 /**
  * Folds the table row (or bullet) documenting `symbol` onto one line so the
@@ -98,35 +92,21 @@ Deno.test("DISCOVERY_DIR.md: creature samples cite the real export API", async (
 Deno.test("DISCOVERY_DIR.md: focus-selection traces are documented where they are written", async () => {
   const tempDir = await Deno.makeTempDir({ prefix: "focus-trace-doc-" });
   try {
-    const neuronErrors: NeuronErrorInfo[] = [
-      { id: 0, totalError: 1, impact: 0.5 },
-      { id: 1, totalError: 0.5, impact: 0.25 },
-    ];
-
     // Behaviour anchor: the first trace and a retry trace, both unprefixed.
-    writeFocusSelectionAnalysis(
-      tempDir,
-      "discovery-id",
-      false,
-      neuronErrors,
-      new Set([0]),
-      1.5,
-      "weighted",
-      0.05,
-      noopLog,
-    );
-    writeFocusSelectionAnalysis(
-      tempDir,
-      "discovery-id",
-      false,
-      neuronErrors,
-      new Set([1]),
-      1.5,
-      "weighted",
-      0.05,
-      noopLog,
-      2,
-    );
+    const creature = new Creature(2, 1, { layers: [{ count: 2 }] });
+    const choose = (retry?: number) =>
+      selectFocusNeurons({
+        creature,
+        recording: join(tempDir, "discovery_data.parquet"),
+        recordedErrors: { "output-0": 1 },
+        count: 1,
+        costOfGrowth: 1e-7,
+        folder: tempDir,
+        discoveryID: "discovery-id",
+        retry,
+      });
+    await choose();
+    await choose(2);
 
     const written: string[] = [];
     for await (const entry of Deno.readDir(tempDir)) written.push(entry.name);
@@ -137,6 +117,7 @@ Deno.test("DISCOVERY_DIR.md: focus-selection traces are documented where they ar
       "trace filenames carry no timestamp prefix",
     );
   } finally {
+    closeNeatAiLibrary();
     await Deno.remove(tempDir, { recursive: true });
   }
 

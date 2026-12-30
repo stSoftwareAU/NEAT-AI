@@ -6,9 +6,7 @@
  */
 
 export {
-  formatMillis,
   isSynapseDiagnostic,
-  logAnalysisSkipped,
   logDiscovery,
   logFocusSelectionDetails,
   logRustAnalysisUnavailable,

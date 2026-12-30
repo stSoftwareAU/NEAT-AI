@@ -241,9 +241,8 @@ below). When the GPU is disabled, NEAT-AI never calls the library's
 `check_gpu_available` or `analyze_parallel` symbols. Both create a Vulkan wgpu
 instance, which loads the Mesa and LLVM driver libraries into the process; on a
 CPU-only Linux host that load can abort the process with SIGABRT. The other
-Discovery symbols (recording, reading and merging records, focus ranking,
-library version, memory usage and cancel) never touch the GPU and are
-unaffected.
+Discovery symbols (recording, reading and merging records, library version,
+memory usage and cancel) never touch the GPU and are unaffected.
 
 With the GPU disabled, `getGpuBackendInfo()` reports
 `{ available: false, reason }` with a reason naming `NEAT_AI_DISCOVERY_GPU`, and

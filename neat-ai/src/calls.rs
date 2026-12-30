@@ -35,6 +35,7 @@ use crate::random::{self, SeededRandom};
 
 mod analysis;
 mod construction;
+mod focus;
 
 type Answer = Result<Vec<(&'static str, JsonValue)>, Error>;
 
@@ -131,6 +132,7 @@ pub fn answer(request: &str) -> Result<String, Error> {
         "discovery.addSynapses" => construction::add_synapses(&request)?,
         "discovery.buildCandidates" => construction::build_candidates(&request)?,
         "discovery.selectCandidates" => select_candidates(&request)?,
+        "discovery.selectFocusNeurons" => focus::select_focus_neurons(&request)?,
         "discovery.pruneSuccesses" => construction::prune(&request)?,
         "discovery.supplementFromCache" => construction::supplement(&request)?,
         "discovery.combineSuccesses" => construction::combine(&request)?,
