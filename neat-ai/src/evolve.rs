@@ -6,6 +6,7 @@ mod breed;
 pub mod corpus;
 pub mod events;
 pub mod fitness;
+mod heavy;
 mod lanes;
 pub mod member;
 mod mutate;

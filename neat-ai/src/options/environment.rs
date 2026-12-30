@@ -19,9 +19,15 @@ impl Environment {
     }
 
     /// A variable that says something. Blank says nothing.
-    pub(super) fn text(&self, name: &str) -> Option<&str> {
+    pub(crate) fn text(&self, name: &str) -> Option<&str> {
         let text = self.0.get(name)?;
         (!trim(text).is_empty()).then_some(text.as_str())
+    }
+
+    /// A variable that holds a number. What is no number gives NaN.
+    pub(crate) fn number(&self, name: &str) -> Option<f64> {
+        let text = self.text(name)?;
+        Some(parse_number(text).unwrap_or(f64::NAN))
     }
 
     /// A variable that holds a whole number above zero.
