@@ -1448,7 +1448,7 @@ dependencies = [
 [[package]]
 name = "neat_ai_backpropagation"
 version = "0.1.80"
-source = "git+https://github.com/stSoftwareAU/NEAT-AI-Backpropagation?rev=b035aa2a5dba5d7af7b3468373b0734a09ed4b3b#b035aa2a5dba5d7af7b3468373b0734a09ed4b3b"
+source = "git+https://github.com/stSoftwareAU/NEAT-AI-Backpropagation?rev=510365697c19318a5c206981100ded6c1a7c8fe4#510365697c19318a5c206981100ded6c1a7c8fe4"
 dependencies = [
  "clap",
  "neat-core",
