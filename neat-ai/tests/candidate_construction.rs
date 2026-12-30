@@ -12,10 +12,9 @@ use std::path::Path;
 use common::{cases, fields, given, number, text};
 use neat_ai::discovery::cache_key::{Candidate, build_cache_key};
 use neat_ai::discovery::construction::{
-    Built, Success, Workshop, is_already_applied,
-    log::{Level, Log},
-    prune_successes,
+    Built, Success, Workshop, is_already_applied, prune_successes,
 };
+use neat_ai::discovery::log::{Level, Log};
 use neat_ai::discovery::success_cache;
 use neat_core::{Creature, JsonObject, JsonValue};
 

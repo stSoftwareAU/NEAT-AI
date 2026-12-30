@@ -22,6 +22,7 @@ import {
   ConfigurationError,
   type ConfigurationErrorReason,
 } from "@errors/ConfigurationError.ts";
+import { enterDiscoveryNativeCall } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
@@ -46,6 +47,12 @@ const NEWLINE = 10;
 const SYMBOLS = {
   neat_ai_abi_version: { parameters: [], result: "u32" },
   neat_ai_call: { parameters: ["buffer", "usize", "buffer"], result: "i32" },
+  neat_ai_call_async: {
+    name: "neat_ai_call",
+    parameters: ["buffer", "usize", "buffer"],
+    result: "i32",
+    nonblocking: true,
+  },
   neat_ai_buffer_free: { parameters: ["buffer"], result: "void" },
   neat_ai_weight_exponent: { parameters: ["f64"], result: "i32" },
 } as const;
@@ -194,22 +201,74 @@ export function callNeatAiAbout<Answer>(
   return { answer, creatures: lines as Iterable<CreatureExport> };
 }
 
+/**
+ * The same as {@link callNeatAi} for a call that takes a while: it runs on
+ * another thread, and this one goes on in the meantime.
+ *
+ * A worker whose end has begun is refused, because its memory would go while
+ * the library still reads and writes it.
+ */
+export async function callNeatAiAsync<Answer>(
+  call: string,
+  fields: Record<string, unknown>,
+): Promise<Answer> {
+  const native = neatAi();
+  const release = enterDiscoveryNativeCall();
+  if (release === undefined) {
+    throw new DiscoveryError(
+      `${call} refused: worker teardown has begun`,
+      "FFI_CRASH",
+    );
+  }
+  const request = encode([{ call, ...fields }]);
+  const buffer = new Uint8Array(BUFFER_BYTES);
+  try {
+    const status = await native.neat_ai_call_async(
+      request,
+      BigInt(request.byteLength),
+      buffer,
+    );
+    return readAnswer(call, status, buffer, native).next().value as Answer;
+  } finally {
+    // The other thread has only the address, which does not keep it in memory.
+    void request.byteLength;
+    release();
+  }
+}
+
 /** Sends `lines`, each as JSON, and reads the answer a line at a time. */
 function send(call: string, lines: unknown[]): Generator<unknown> {
-  const { neat_ai_call, neat_ai_buffer_free } = neatAi();
+  const native = neatAi();
+  const request = encode(lines);
+  const buffer = new Uint8Array(BUFFER_BYTES);
+  const status = native.neat_ai_call(
+    request,
+    BigInt(request.byteLength),
+    buffer,
+  );
+  return readAnswer(call, status, buffer, native);
+}
+
+function encode(lines: unknown[]) {
   const encoder = new TextEncoder();
-  const request = concat(
+  return concat(
     lines.map((line, at) =>
       encoder.encode((at === 0 ? "" : "\n") + JSON.stringify(line))
     ),
   );
-  const buffer = new Uint8Array(BUFFER_BYTES);
-  const status = neat_ai_call(request, BigInt(request.byteLength), buffer);
+}
+
+function readAnswer(
+  call: string,
+  status: number,
+  buffer: Uint8Array<ArrayBuffer>,
+  native: NeatAiLibrary["symbols"],
+): Generator<unknown> {
   let answer: Generator<unknown>;
   try {
     answer = readLines(copyBytes(buffer));
   } finally {
-    neat_ai_buffer_free(buffer);
+    native.neat_ai_buffer_free(buffer);
   }
   if (status === OK) return answer;
 

@@ -391,54 +391,6 @@ Deno.test("a requested library close waits for all analyses, including failures"
   assertEquals(closed, 1);
 });
 
-Deno.test("cleanup preserves discovery data until a parked squash read and its continuation settle (Issue #4216)", async () => {
-  await initWasmForTests();
-  const creature = makeCreature();
-  const hiddenId = runtimeIdForUuid(creature, "hidden-1");
-  const entered = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
-  const base = await Deno.makeTempDir();
-  const structure = new DiscoverStructure(creature, 60, 100, {
-    ...makeDeps(() => Promise.resolve(SUCCESS)),
-    mergeDiscoveryParquet: async ({ outputFile }) => {
-      await Deno.writeTextFile(outputFile, "fixture");
-      return { success: true, outputFile };
-    },
-    readDiscoveryRecords: async ({ parquet_file }) => {
-      entered.resolve();
-      await release.promise;
-      assertEquals(await Deno.readTextFile(parquet_file), "fixture");
-      return { success: true, records: [] };
-    },
-  }, { baseDirectory: base });
-  const promises = new Map<number, Promise<void>>();
-  structure.initialize(promises);
-  structure.record([{
-    input: Float32Array.from([0.1, 0.2]),
-    output: Float32Array.from([0.3]),
-  }], promises);
-  await structure.flushRustRecording();
-  const parquet = `${structure.getTempDir()}/discovery_data.parquet`;
-  const analysis = structure.analyzeSelectedNeuronsSquashes([hiddenId]);
-  const outcome = analysis.then((value) => ({ value }), (error) => ({ error }));
-  await entered.promise;
-  const cleanup = structure.cleanUp();
-  try {
-    await yieldToEventLoop();
-    assertEquals(await Deno.readTextFile(parquet), "fixture");
-    assertEquals(
-      creature.neurons.length,
-      4,
-      "cleanup retains the creature while the read is pending",
-    );
-  } finally {
-    release.resolve();
-    await cleanup;
-    await Deno.remove(base, { recursive: true });
-  }
-  assertEquals(await outcome, { value: [] });
-});
-
 Deno.test("cleanup waits for combined analysis queued after an awaited focus ranking (Issue #4216)", async () => {
   await initWasmForTests();
   const creature = makeCreature();

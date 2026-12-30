@@ -65,7 +65,6 @@ export class DiscoveryPerformanceStats {
   neuronAnalysisTime = 0;
   synapseAnalysisTime = 0;
   harmfulSynapseAnalysisTime = 0;
-  harmfulNeuronAnalysisTime = 0;
   squashAnalysisTime = 0;
   /**
    * Set to true when the analysis loop aborted early due to a throughput
@@ -124,7 +123,6 @@ export class DiscoveryPerformanceStats {
           neuronAnalysisTime: this.neuronAnalysisTime,
           synapseAnalysisTime: this.synapseAnalysisTime,
           harmfulSynapseAnalysisTime: this.harmfulSynapseAnalysisTime,
-          harmfulNeuronAnalysisTime: this.harmfulNeuronAnalysisTime,
           squashAnalysisTime: this.squashAnalysisTime,
 
           // Candidate counts (counts match the arrays returned from recordDirectory()).
@@ -164,7 +162,6 @@ export interface DiscoveryPerformanceSummarySnapshot {
   neuronAnalysisTime: number;
   synapseAnalysisTime: number;
   harmfulSynapseAnalysisTime: number;
-  harmfulNeuronAnalysisTime: number;
   squashAnalysisTime: number;
 
   // Candidate counts (final arrays returned to the caller)
@@ -235,10 +232,6 @@ export function formatDiscoveryPerformanceSummary(
     formatNonZeroTimeLine(
       "Harmful synapse analysis",
       stats.harmfulSynapseAnalysisTime,
-    ),
-    formatNonZeroTimeLine(
-      "Harmful neuron analysis",
-      stats.harmfulNeuronAnalysisTime,
     ),
     formatNonZeroTimeLine("Squash analysis", stats.squashAnalysisTime),
     `  Total analysis phase: ${formatTotalTime(stats.analysisPhaseTime)}`,

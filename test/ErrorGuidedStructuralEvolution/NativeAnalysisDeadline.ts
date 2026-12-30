@@ -23,6 +23,7 @@ import { createNeatConfig } from "@config/NeatConfig.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
 import { initWasmForTests } from "../_initWasm.ts";
+import { noSquashes } from "./_noSquashes.ts";
 
 // Hidden neuron uuids are file-unique so the content-derived .discovery/<uuid> directory is not shared with other test files under --parallel (Issue #4280).
 function makeTestCreature(): Creature {
@@ -85,7 +86,7 @@ interface RunHooks {
   readonly ensure?: () => ReturnType<Ensure>;
   /** Neuron uuids the first focus selection returns; defaults to runtime id 1. */
   readonly focusUuids?: string[];
-  readonly readDiscoveryRecords?: DiscoverStructureDeps["readDiscoveryRecords"];
+  readonly analyseSquashes?: DiscoverStructureDeps["analyseSquashes"];
   /**
    * Run on the production clock: the loop reads the structure's own analysis
    * deadline, set this many seconds ahead, instead of the fixed test clock.
@@ -113,9 +114,9 @@ async function run(
       success: true,
       outputFile: tempParquetPath,
     }),
+    analyseSquashes: hooks.analyseSquashes ?? noSquashes,
     analyzeParallel: () => null,
-    readDiscoveryRecords: hooks.readDiscoveryRecords ??
-      (() => ({ success: true, records: [] })),
+    readDiscoveryRecords: () => ({ success: true, records: [] }),
   };
   const structure = new DiscoverStructure(creature, 600, 100, deps);
   const neuronPromises = new Map<number, Promise<void>>();
@@ -290,24 +291,21 @@ Deno.test("runAnalysisLoop answers past the deadline when the native combined an
 });
 
 Deno.test("runAnalysisLoop reports analysis-timeout when the native-path squash analysis stops itself at the deadline", async () => {
-  // Real squash analysis on hidden neuron `nad-a`. Its record
-  // read settles after the analysis deadline (2 s ahead) but well inside the
-  // grace, so the squash stops itself at the deadline rather than being
-  // abandoned by the race.
-  let reads = 0;
+  // The library says that it stopped at the deadline, well inside the grace,
+  // rather than being abandoned by the race.
+  let calls = 0;
   const outcome = await run(undefined, {
     focusUuids: ["nad-a"],
     analysisSeconds: 2,
     perChunkGraceMs: 10_000,
-    readDiscoveryRecords: async () => {
-      reads++;
-      await new Promise((resolve) => setTimeout(resolve, 3_000));
-      return { success: true, records: [] };
+    analyseSquashes: async () => {
+      calls++;
+      return { ...await noSquashes(), cutShort: true };
     },
   });
   assert(outcome.answered, "runAnalysisLoop never answered");
   assertEquals(outcome.error, undefined);
-  assert(reads > 0, "the squash analysis never read its records");
+  assert(calls > 0, "the squash analysis never ran");
   assertEquals(
     squashWarn(outcome),
     [],

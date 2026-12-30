@@ -241,8 +241,8 @@ pub(super) fn set_synapse_tags(
 #[cfg(test)]
 mod tests {
     use super::super::fields::{pairs, string};
-    use super::super::log::{Level, Log};
     use super::*;
+    use crate::discovery::log::{Level, Log};
     use neat_core::JsonValue;
 
     #[test]

@@ -69,6 +69,7 @@ import {
   OTHER_TASK_DESCRIPTOR,
   type TaskDescriptor,
 } from "@costs/CostTaskDescriptor.ts";
+import type { analyseSquashes } from "@architecture/ErrorGuidedStructuralEvolution/SquashAnalysis.ts";
 
 /** Data operations are asynchronous in production; synchronous injected operations remain valid. */
 type DiscoveryOperation<F extends (...args: never[]) => unknown> = (
@@ -93,6 +94,7 @@ export interface DiscoverStructureDeps {
     | Promise<RustParallelAnalysisResult | null>;
   readDiscoveryRecords: DiscoveryOperation<typeof readDiscoveryRecords>;
   rankFocusNeurons?: DiscoveryOperation<typeof rankFocusNeurons>;
+  analyseSquashes?: typeof analyseSquashes;
   /**
    * GRQ #4241: removal implementation for the discovery temp directory.
    * Defaults to a recursive `Deno.remove`; injected by tests to reproduce a
@@ -705,14 +707,12 @@ export class DiscoverStructureBase {
 
   protected calculateNeuronImpact(
     neuronId: number,
-    derivativeMap?: Map<number, number>,
   ): number {
     const result = calculateNeuronImpact(
       this.creature,
       neuronId,
       this.neuronImpactEstimator,
       this.neuronIndexMap,
-      derivativeMap,
     );
     this.neuronImpactEstimator = result.estimator;
     this.neuronIndexMap = result.indexMap;

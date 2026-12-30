@@ -20,7 +20,6 @@ import type { NeuronImpactInfo } from "@architecture/ErrorGuidedStructuralEvolut
  * @param neuronId - The id of the neuron to calculate impact for
  * @param neuronImpactEstimator - Estimator instance (will be created if undefined)
  * @param neuronIndexMap - Index map (will be created if undefined)
- * @param derivativeMap - Optional map of average derivatives to account for saturation
  * @returns The impact value (between 0 and 1)
  */
 export function calculateNeuronImpact(
@@ -28,7 +27,6 @@ export function calculateNeuronImpact(
   neuronId: number,
   neuronImpactEstimator: CreatureErrorImpactEstimator | undefined,
   neuronIndexMap: Map<number, number> | undefined,
-  derivativeMap?: Map<number, number>,
 ): {
   impact: number;
   estimator: CreatureErrorImpactEstimator;
@@ -51,10 +49,7 @@ export function calculateNeuronImpact(
       indexMap: neuronIndexMap,
     };
   }
-  let derivative = derivativeMap?.get(neuronId);
-  if (derivative === undefined) {
-    derivative = computeSquashDerivative(creature, neuronId);
-  }
+  const derivative = computeSquashDerivative(creature, neuronId);
   const derivativeFactor = Number.isFinite(derivative)
     ? Math.max(derivative, 0)
     : 1;
@@ -88,8 +83,10 @@ export function calculateNeuronImpact(
         continue;
       }
       path.add(toNeuron.id);
-      const downstreamDerivative = derivativeMap?.get(toNeuron.id) ??
-        computeSquashDerivative(creature, toNeuron.id);
+      const downstreamDerivative = computeSquashDerivative(
+        creature,
+        toNeuron.id,
+      );
       const childFactor = computeDownstreamFactor(toNeuron.id, path);
       path.delete(toNeuron.id);
       const product = Math.max(0, downstreamDerivative) * childFactor;

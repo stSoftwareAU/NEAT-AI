@@ -6,7 +6,7 @@
 
 use neat_core::{Creature, CreatureExport, compile_creature};
 
-use super::log::{Level, Log};
+use crate::discovery::log::{Level, Log};
 use crate::js_text::{to_exponential, to_fixed};
 
 const QUESTIONS: usize = 24;

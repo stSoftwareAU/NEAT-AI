@@ -22,6 +22,7 @@ import type {
 import { buildDiscoverResponsePayload } from "@multithreading/workers/WorkerProcessor.ts";
 import { chooseDiscoveryCompleteOutcome } from "@neat/DiscoveryOutcome.ts";
 import { initWasmForTests } from "../_initWasm.ts";
+import { noSquashes } from "./_noSquashes.ts";
 
 /**
  * Await the recorder's cleanup so no temp-dir removal outlives the test.
@@ -88,6 +89,7 @@ function makeDeps(
       Deno.writeTextFileSync(input.outputFile, "merged");
       return { success: true, outputFile: input.outputFile };
     },
+    analyseSquashes: noSquashes,
     analyzeParallel: (): RustParallelAnalysisResult => ({
       success: true,
       helpfulNeurons: [],

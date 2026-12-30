@@ -352,8 +352,10 @@ graph TD
         DSR["DiscoverStructureRecording.ts\nRecording phase layer"]:::structure
         DSB["DiscoverStructureBase.ts\nBase class"]:::structure
         DST["DiscoverStructureTypes.ts\nDiscovery type definitions"]:::structure
+        SQA["SquashAnalysis.ts\nCall for better activation functions (Rust)"]:::structure
 
         DS --> DSA & DSR & DSB & DST
+        DSA --> SQA
     end
 
     CSC["CoordinatedStructuralCandidate.ts\nCoordinated operation types"]:::structure
@@ -1024,45 +1026,29 @@ The cap is always on and solves the production concentration problem; the
 round-robin is an optional, drought-gated fallback exposed via a `diversity`
 argument on `selectNeuronsWeightedByError`.
 
-### 🧮 Remove-neuron gain estimation (propagation-aware, Rust-owned)
+### 🧮 Better activation functions, and neurons beyond help (Rust)
 
-The expected score gain for a `remove-neuron` candidate is **estimated by the
-propagation-aware Rust estimator `estimate_remove_neuron_gain`**
-(NEAT-AI-Discovery), never by a JavaScript-local heuristic. The Deno side in
-`src/architecture/ErrorGuidedStructuralEvolution/DiscoverSquashAnalysis.ts`
-consumes an injected `RemoveNeuronGainEstimator` verbatim; when no estimate is
-injected the emitted gain is a **non-fabricated neutral `0`** (the benchmark
-sequencing signal that the Discovery estimate is not yet wired) — never a
-synthesised value.
+`neat-ai/src/discovery/squash_analysis.rs` scores every activation function on
+what was recorded of a neuron, and suggests the one with the smallest error if
+that is better than what the neuron has. TypeScript reaches it through
+`SquashAnalysis.ts`, with one call for all the focus neurons.
 
-Note that gain and removal-eligibility are **separate**: over-threshold
-("harmful") neurons are still promoted for removal on error magnitude alone, so
-consuming a neutral `0` gain does not suppress the removal itself. Only the
-_gain value_ comes from the estimator.
+The same pass finds the neurons whose error is beyond reason (more than 1e10).
+No other activation function helps those, so they are candidates for removal.
+Their expected score gain is given as `0`: nobody has estimated it, and it is
+the error alone that has them removed. An estimate that takes the shape of the
+creature into account is `estimate_remove_neuron_gain` in NEAT-AI-Discovery.
 
 > [!CAUTION]
-> **Negative result — do NOT resurrect a local squash-error gain heuristic.** A
-> previous Deno-side sink synthesised the gain from squash error alone:
+> **Negative result — do NOT resurrect a local squash-error gain heuristic.** An
+> earlier version made up the gain from squash error alone:
 > `min(0.5, max(0.1, 0.1 + (excessMagnitude / 10) × 0.4))` where
 > `excessMagnitude = log₁₀(err) − log₁₀(1e10)`. That formula **ignored network
 > topology** — it turned a large squash error into a large _positive_ gain
 > regardless of how many layers separated the neuron from the output(s). For the
 > recorded `neuron-1802938338` failure it claimed `+0.17882921` while the
 > measured effect was `−0.000194` — roughly **920× too large and opposite in
-> sign**. A local, topology-blind gain estimate cannot be trusted; remove-neuron
-> gain must come from the propagation-aware Rust estimator, which accounts for
-> how a neuron's error actually propagates to the outputs.
-
-```mermaid
-flowchart LR
-    A["Over-threshold neuron<br/>err &gt; 1e10"] --> B{DiscoverSquashAnalysis}
-    B -->|"removal-eligible on<br/>error magnitude alone"| C[CandidateHarmfulNeuron]
-    B -->|"gain value"| D{RemoveNeuronGainEstimator<br/>injected?}
-    D -->|yes| E["Rust estimate_remove_neuron_gain<br/>propagation-aware"]
-    D -->|no| F["neutral 0<br/>(not-yet-wired signal)"]
-    E --> C
-    F --> C
-```
+> sign**. A local, topology-blind gain estimate cannot be trusted.
 
 ## 🔗 Related Issues
 

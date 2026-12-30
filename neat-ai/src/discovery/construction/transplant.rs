@@ -335,8 +335,8 @@ fn rewrite_survivors(
 #[cfg(test)]
 mod tests {
     use super::super::describe::Change;
-    use super::super::log::Log;
     use super::*;
+    use crate::discovery::log::Log;
 
     const INPUTS: usize = 3;
 

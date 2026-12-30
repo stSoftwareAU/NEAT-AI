@@ -10,7 +10,7 @@ use neat_core::{
 };
 
 use super::issues;
-use super::log::{Level, Log};
+use crate::discovery::log::{Level, Log};
 
 /// Where candidates are made, for one discovery run.
 pub struct Workshop<'a> {
