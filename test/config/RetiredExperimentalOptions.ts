@@ -2,16 +2,13 @@
  * Issue #3874: `crossValidation`, `dataFuzzing` and `dataQuantisation` were
  * off-by-default experiments with no adopter. 7.0.0 retires them.
  *
- * These tests pin the post-removal behaviour: the resolved config carries no
- * such keys, and a caller that still passes them (untyped, e.g. from JSON)
- * trains exactly as if they were absent instead of silently taking a
- * different code path.
+ * A caller that still passes them (untyped, e.g. from JSON) trains exactly as
+ * if they were absent, instead of silently taking a different code path. That
+ * evolution ignores them too is tested in `neat-ai/tests/evolve_options.rs`.
  */
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { Costs } from "@costs";
-import { createNeatConfig } from "@config/NeatConfig.ts";
-import type { NeatOptions } from "@config/NeatOptions.ts";
 import type { TrainOptions } from "@config/TrainOptions.ts";
 import { makeDataDir } from "@architecture/DataSet.ts";
 import { trainDir } from "@architecture/Training.ts";
@@ -19,12 +16,6 @@ import {
   createSeededRng,
   setRandomNumberGenerator,
 } from "@utils/RandomNumberGenerator.ts";
-
-const RETIRED_KEYS = [
-  "crossValidation",
-  "dataFuzzing",
-  "dataQuantisation",
-] as const;
 
 /** The retired options, as an untyped caller would still supply them. */
 const RETIRED_OPTIONS = {
@@ -52,30 +43,6 @@ function createDataSet(repeats: number) {
   }
   return dataSet;
 }
-
-Deno.test("Retired options - resolved config carries no retired keys", () => {
-  const config = createNeatConfig({});
-  for (const key of RETIRED_KEYS) {
-    assertEquals(
-      Object.hasOwn(config, key),
-      false,
-      `${key} must not survive on the resolved config`,
-    );
-  }
-});
-
-Deno.test("Retired options - supplying them does not resurrect them", () => {
-  const config = createNeatConfig(
-    { ...RETIRED_OPTIONS } as unknown as NeatOptions,
-  );
-  for (const key of RETIRED_KEYS) {
-    assertEquals(
-      Object.hasOwn(config, key),
-      false,
-      `${key} must be ignored, not parsed back onto the config`,
-    );
-  }
-});
 
 Deno.test("Retired options - trainDir ignores them", () => {
   const dataDir = makeDataDir(createDataSet(10), 2000, {

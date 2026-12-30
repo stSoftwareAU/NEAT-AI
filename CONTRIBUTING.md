@@ -538,8 +538,9 @@ A pair of options that must agree goes in `neat-ai/src/options/agree.rs`.
 ### Step 6: 🧪 Add Tests
 
 Add the fields to [`docs/EVOLVE_OPTIONS.md`](docs/EVOLVE_OPTIONS.md), which a
-test compares with the code, and a row to `test/config/OptionGroups.ts` for the
-defaults, a custom value and each refusal.
+test compares with the code, and a row to
+`settings_given_together_are_kept_and_the_others_stay_as_usual` in
+`neat-ai/tests/evolve_options.rs`, with a test of each refusal beside it.
 
 ## ⚡ Adding Activation Functions
 
