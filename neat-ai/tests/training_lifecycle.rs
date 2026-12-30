@@ -17,10 +17,6 @@ use common::{fields, given, list, number, text};
 /// A time after the recorded hard deadline.
 const NOW: f64 = 1_800_000_000_000.0;
 const DRAWN_SEED: f64 = 4242.0;
-const CAPABLE: Library = Library {
-    deadline: true,
-    target_error: true,
-};
 
 fn recorded() -> JsonValue {
     let path = concat!(
@@ -126,7 +122,7 @@ fn the_recorded_runs_are_asked_for_as_typescript_asked() {
         assert_eq!(refusal::refusal(&candidacy), None, "{name}");
 
         let trace_store = flag(case, "traceStore").then_some("/traces");
-        let built = request::build(Plan {
+        let plan = Plan {
             records: size.records as f64,
             settings: settings::resolve(NOW, &settings_options(options)),
             // Core resolves the learning rates and scales, so take what it sent.
@@ -140,7 +136,6 @@ fn the_recorded_runs_are_asked_for_as_typescript_asked() {
                 maximum_weight_adjustment_scale: number(sent.get("maximumWeightAdjustmentScale")),
             },
             training_data: "/data",
-            output_dir: "/out",
             trace_store,
             cost: text(case, "cost"),
             trainer: optional_text(options, "trainer"),
@@ -148,8 +143,8 @@ fn the_recorded_runs_are_asked_for_as_typescript_asked() {
             drawn_seed: DRAWN_SEED,
             seed_override: None,
             step_scale_override: None,
-            library: CAPABLE,
-        });
+        };
+        let built = request::build(plan, "/out", Library::BUILT_IN);
 
         let expected = TrainRequest {
             training_data: "/data",
@@ -379,7 +374,7 @@ fn a_run_stops_at_the_earlier_of_its_two_limits() {
             hard_deadline_ts: hard,
             ..SettingsOptions::default()
         };
-        let request = request::build(Plan {
+        let plan = Plan {
             records: 8.0,
             settings: settings::resolve(1000.5, &options),
             config: Config {
@@ -392,7 +387,6 @@ fn a_run_stops_at_the_earlier_of_its_two_limits() {
                 maximum_weight_adjustment_scale: 1.0,
             },
             training_data: "/data",
-            output_dir: "/out",
             trace_store: None,
             cost: "MSE",
             trainer: None,
@@ -400,8 +394,8 @@ fn a_run_stops_at_the_earlier_of_its_two_limits() {
             drawn_seed: DRAWN_SEED,
             seed_override: None,
             step_scale_override: None,
-            library: CAPABLE,
-        });
+        };
+        let request = request::build(plan, "/out", Library::BUILT_IN);
         assert_eq!(request.deadline_epoch_ms, expected, "{minutes:?} {hard:?}");
     }
 }

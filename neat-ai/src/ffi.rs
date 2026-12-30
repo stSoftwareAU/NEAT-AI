@@ -168,6 +168,7 @@ fn describe(error: &Error) -> String {
             failure("file", &error.to_string(), Some(("path", &path)))
         }
         Error::Analysis(_) => failure("analysis", &error.to_string(), None),
+        Error::Training(_) => failure("training", &error.to_string(), None),
     }
 }
 

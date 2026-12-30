@@ -2,13 +2,15 @@
 
 use std::path::{Path, PathBuf};
 
+use neat_ai_backpropagation::system_epoch_ms;
 use neat_core::{JsonObject, JsonValue};
 
 use super::{Request, no_such_call};
 use crate::Error;
 use crate::training::outcome::{self, BestMeasure, Finalisation, Outcome, Response, Run};
-use crate::training::refusal::{Candidacy, refusal};
+use crate::training::refusal::{self, Ask, Candidacy};
 use crate::training::request::{self, Config, Library, Plan, TrainRequest};
+use crate::training::run;
 use crate::training::settings::{self, Settings, SettingsOptions};
 use crate::training::trace::{self, Rows, Synapse};
 use crate::training::{dataset, finalisation, library};
@@ -49,12 +51,7 @@ pub(super) fn answer(call: &str, request: &Request) -> Result<Answer, Error> {
                     output_weights: library.flag("outputWeights")?,
                 },
             );
-            Ok(vec![(
-                "refusal",
-                refusal.map_or(JsonValue::Null, |(reason, message)| {
-                    object(vec![("reason", text(reason)), ("message", text(&message))])
-                }),
-            )])
+            Ok(refused(refusal))
         }
         "training.grace" => {
             let tags = request.field("tags", "a list of tags", JsonValue::as_array)?;
@@ -116,14 +113,34 @@ pub(super) fn answer(call: &str, request: &Request) -> Result<Answer, Error> {
                 ("ageCompact", JsonValue::Bool(age_compact)),
             ])
         }
-        "training.refusal" => refuse(request),
+        "training.check" => {
+            let found = refusal::check(&Ask {
+                cost: request.text("cost")?,
+                trainer: request.optional_text("trainer")?,
+                output_weights: request.optional_flag("outputWeights")?,
+                candidacy: candidacy(request)?,
+            });
+            Ok(refused(found))
+        }
+        "training.run" => train(request),
+        "training.refusal" => {
+            let found = refusal::refusal(&candidacy(request)?);
+            Ok(refused(
+                found.map(|found| (found.reason(), found.message())),
+            ))
+        }
         "training.expired" => {
             let expired = settings::is_past(request.signed("now")?, request.signed("timeoutTS")?);
             Ok(vec![("expired", JsonValue::Bool(expired))])
         }
         "training.settings" => resolve_settings(request),
         "training.request" => {
-            let built = request::build(plan(request)?);
+            let library = request.nested("library")?;
+            let library = Library {
+                deadline: library.flag("deadline")?,
+                target_error: library.flag("targetError")?,
+            };
+            let built = request::build(plan(request)?, request.text("outputDir")?, library);
             Ok(vec![("request", train_request(built))])
         }
         "training.outcome" => judge(request),
@@ -165,22 +182,52 @@ fn missing(file: Option<&Path>) -> Answer {
     }
 }
 
-fn refuse(request: &Request) -> Result<Answer, Error> {
+fn candidacy<'a>(request: &Request<'a>) -> Result<Candidacy<'a>, Error> {
     let options = request.nested("options")?;
-    let found = refusal(&Candidacy {
+    Ok(Candidacy {
         forward_only: request.optional_flag("forwardOnly")?,
         dropout_rate: options.optional_signed("dropoutRate")?,
         gradient_orthogonalisation: options.optional_text("gradientOrthogonalisation")?,
         feedback_loop: options.optional_flag("feedbackLoop")?,
         sparse_ratio: options.optional_signed("sparseRatio")?,
-    });
-    let found = found.map_or(JsonValue::Null, |found| {
+    })
+}
+
+/// The `refusal`, which is null when there is none.
+fn refused(refusal: Option<(&str, String)>) -> Answer {
+    let refusal = refusal.map_or(JsonValue::Null, |(reason, message)| {
         object(vec![
-            ("reason", text(found.reason())),
-            ("message", JsonValue::String(found.message())),
+            ("reason", text(reason)),
+            ("message", JsonValue::String(message)),
         ])
     });
-    Ok(vec![("refusal", found)])
+    vec![("refusal", refusal)]
+}
+
+/// Trains the `creature`. The answer has the best one found, unless the one given
+/// is to be kept.
+fn train(request: &Request) -> Result<Answer, Error> {
+    let trained = run::train(
+        request.object("creature")?,
+        plan(request)?,
+        carried_error(request)?,
+        || system_epoch_ms() as f64,
+    )?;
+    let mut answer = outcome_fields(trained.outcome);
+    let found = [("trace", trained.trace), ("creature", trained.creature)];
+    answer.extend(
+        found
+            .into_iter()
+            .filter_map(|(name, found)| Some((name, found?))),
+    );
+    Ok(answer)
+}
+
+fn carried_error(request: &Request) -> Result<Option<f64>, Error> {
+    Ok(outcome::carried_error(
+        request.optional_text("errorTag")?,
+        request.optional_text("untrainedErrorTag")?,
+    ))
 }
 
 fn resolve_settings(request: &Request) -> Result<Answer, Error> {
@@ -217,7 +264,6 @@ fn resolve_settings(request: &Request) -> Result<Answer, Error> {
 fn plan<'a>(request: &Request<'a>) -> Result<Plan<'a>, Error> {
     let settings = request.nested("settings")?;
     let config = request.nested("config")?;
-    let library = request.nested("library")?;
     let output_weights = request.optional_field("outputWeights", "a list of numbers", |value| {
         value.as_array()?.iter().map(JsonValue::as_number).collect()
     })?;
@@ -239,7 +285,6 @@ fn plan<'a>(request: &Request<'a>) -> Result<Plan<'a>, Error> {
             maximum_weight_adjustment_scale: config.signed("maximumWeightAdjustmentScale")?,
         },
         training_data: request.text("trainingData")?,
-        output_dir: request.text("outputDir")?,
         trace_store: request.optional_text("traceStore")?,
         cost: request.text("cost")?,
         trainer: request.optional_text("trainer")?,
@@ -247,10 +292,6 @@ fn plan<'a>(request: &Request<'a>) -> Result<Plan<'a>, Error> {
         drawn_seed: request.signed("drawnSeed")?,
         seed_override: request.optional_signed("seedOverride")?,
         step_scale_override: request.optional_signed("stepScaleOverride")?,
-        library: Library {
-            deadline: library.flag("deadline")?,
-            target_error: library.flag("targetError")?,
-        },
     })
 }
 
@@ -323,10 +364,7 @@ fn judge(request: &Request) -> Result<Answer, Error> {
         }
     };
     let outcome = outcome::judge(&Run {
-        carried_error: outcome::carried_error(
-            request.optional_text("errorTag")?,
-            request.optional_text("untrainedErrorTag")?,
-        ),
+        carried_error: carried_error(request)?,
         now: request.signed("now")?,
         timeout_ts: request.signed("timeoutTS")?,
         response,
@@ -557,6 +595,82 @@ mod tests {
                 &format!(r#"{{"expired":{expired}}}"#),
             );
         }
+    }
+
+    #[test]
+    fn check_names_what_the_trainer_cannot_take() {
+        const ASKED: &str = r#""call":"training.check","forwardOnly":true,"options":{}"#;
+        for (asked, refusal) in [
+            (r#""cost":"MSE""#, "null"),
+            (
+                r#""cost":"MAE","outputWeights":true"#,
+                r#"{"reason":"OUTPUT_WEIGHTS","message":"outputWeights with cost MAE is not supported (the Rust trainer weights MSE, RMSE)"}"#,
+            ),
+            (
+                r#""cost":"MSE","trainer":"variational""#,
+                r#"{"reason":"VARIATIONAL","message":"trainer variational is not supported; it must be ordinary"}"#,
+            ),
+        ] {
+            check(
+                &format!("{{{ASKED},{asked}}}"),
+                &format!(r#"{{"refusal":{refusal}}}"#),
+            );
+        }
+        refused(
+            &format!("{{{ASKED}}}"),
+            "the request needs text named 'cost'",
+        );
+    }
+
+    const DOUBLER: &str = r#"{"input":1,"output":1,"forwardOnly":true,"semanticVersion":"4.0.0","neurons":[{"type":"output","uuid":"output-0","squash":"IDENTITY","bias":0}],"synapses":[{"fromUUID":"input-0","toUUID":"output-0","weight":1.5}]}"#;
+
+    /// A run of `iterations` on records whose output is twice their input.
+    fn run(iterations: f64, timeout: u64) -> Result<String, crate::Error> {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let records: Vec<u8> = [0.25_f32, 0.5, -0.5, -1.0, 1.0, 2.0]
+            .iter()
+            .flat_map(|value| value.to_le_bytes())
+            .collect();
+        std::fs::write(folder.path().join("a.bin"), records).expect("a file");
+        let dir = folder.path().to_str().expect("UTF-8");
+        answer(&format!(
+            "{}\n{DOUBLER}",
+            format_args!(
+                r#"{{"call":"training.run","creatures":["creature"],"records":3,"settings":{{"iterations":{iterations},"targetError":0,"trainingSampleRate":1,"timeoutTS":{timeout}}},"config":{{"disableRandomSamples":true,"learningRate":0.1,"learningRateStrategy":"fixed","learningRateDecay":0.95,"normaliseGradients":false,"maximumBiasAdjustmentScale":1,"maximumWeightAdjustmentScale":1}},"trainingData":"{dir}","cost":"MSE","drawnSeed":1,"errorTag":"0.5"}}"#
+            )
+        ))
+    }
+
+    #[test]
+    fn run_answers_with_the_trained_creature_on_its_own_line() {
+        let answered = run(3.0, 0).expect("trained");
+        let (outcome, creature) = answered.split_once('\n').expect("two lines");
+        assert!(
+            outcome.contains(r#""timedOut":false,"finalisation":"full","bestMeasure":"full""#),
+            "{outcome}"
+        );
+        assert!(creature.contains(r#""uuid":"output-0""#), "{creature}");
+        assert!(!creature.contains(r#""weight":1.5}"#), "{creature}");
+    }
+
+    #[test]
+    fn run_leaves_the_creature_out_when_the_one_given_is_kept() {
+        let answered = run(3.0, 1).expect("stopped");
+        assert!(
+            answered.contains(r#""error":0.5,"timedOut":true,"finalisation":"input""#),
+            "{answered}"
+        );
+        assert!(!answered.contains("output-0"), "{answered}");
+    }
+
+    #[test]
+    fn run_refuses_part_of_an_iteration() {
+        let error = run(1.5, 0).expect_err("no such count");
+        assert!(matches!(error, crate::Error::Invalid(_)), "{error:?}");
+        assert_eq!(
+            error.to_string(),
+            "training needs a whole number of 0 or more as its iterations, not 1.5"
+        );
     }
 
     const PLAN: &str = r#""call":"training.request","records":10,"settings":{"iterations":2,"targetError":0.05,"trainingSampleRate":1,"timeoutTS":9000.5},"config":{"disableRandomSamples":true,"learningRate":0.1,"learningRateStrategy":"warm_restart","learningRateDecay":0.9,"normaliseGradients":false,"maximumBiasAdjustmentScale":2,"maximumWeightAdjustmentScale":3},"trainingData":"/d","outputDir":"/o","drawnSeed":5"#;
