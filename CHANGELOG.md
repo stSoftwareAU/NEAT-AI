@@ -244,8 +244,14 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
     cost written in JavaScript cannot be used, and `WorkerInitFailedError` no
     longer comes from `discoveryDir()`.
   - Which candidates are tried follows the `seed` option.
-  - A data folder with no training files is a `DiscoveryError`, not a
+  - `rustScorer` and `NEAT_AI_RUST_SCORER_*` have no effect on `discoveryDir()`:
+    it scores in its own process, on the CPU. The library is now built for the
+    CPU of the machine that builds it (`.cargo/config.toml`), so don't copy a
+    built one to another machine.
+  - Training data that is missing or damaged is a `DiscoveryError`, not a
     `DatasetError`.
+  - The heap limits watch the isolate that calls `discoveryDir()`, not a
+    worker's.
   - `discoveryDir()` no longer leaves a `worker-result-checkpoint.json` in the
     folder of the run.
   - `DiscoveryRunner` takes no `workerFactory`, `candidateBuilder` or

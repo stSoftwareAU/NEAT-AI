@@ -13,6 +13,8 @@ junit.xml
 # `deno publish` transcript captured for the provenance gate (Issue #3633).
 publish-output.log
 !.github
+# How cargo builds the Rust library.
+!.cargo
 !.gitleaks.toml
 # Exact Deno pin read by CI (setup-deno deno-version-file) and hosts.
 !.deno-version
