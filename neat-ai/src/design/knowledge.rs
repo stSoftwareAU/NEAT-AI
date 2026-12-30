@@ -4,8 +4,10 @@
 
 use std::collections::{HashMap, HashSet};
 
-use neat_core::Creature;
+use neat_core::compact_tags::CompactionTags;
+use neat_core::{Creature, squash_trial};
 
+use super::stays;
 use crate::discovery::log::Log;
 
 /// The squash that suits each neuron, by the neuron's UUID.
@@ -51,12 +53,21 @@ pub fn clean(neurons: &Knowledge, local: &mut Knowledge, hive: &mut Knowledge) -
     log
 }
 
-/// The neurons whose squash is not the one that suits them, with the one that does.
-pub fn to_test(neurons: &Knowledge, known: &Knowledge) -> Knowledge {
+/// The hidden neurons of `creature` whose squash is not the one that suits them, with
+/// the one that does. Those that may not change are left out, and so are those that
+/// have it under another name.
+pub fn to_test(creature: &Creature, known: &Knowledge) -> Knowledge {
     let known: HashMap<&str, &String> = known.iter().map(|(uuid, best)| (&**uuid, best)).collect();
-    let changes = neurons.iter().filter_map(|(uuid, squash)| {
-        let best = *known.get(uuid.as_str())?;
-        (best != squash && !best.is_empty()).then(|| (uuid.clone(), best.clone()))
-    });
+    let structure = creature.structure();
+    let changes = hidden_neurons(creature)
+        .into_iter()
+        .filter_map(|(uuid, squash)| {
+            let best = *known.get(uuid.as_str())?;
+            if *best == squash || best.is_empty() {
+                return None;
+            }
+            let trial = squash_trial(structure, &uuid, best, &CompactionTags::default());
+            (!trial.is_err_and(|cause| stays(&cause))).then(|| (uuid, best.clone()))
+        });
     changes.collect()
 }
