@@ -5,13 +5,12 @@
  * @module LongCall
  */
 
-import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import {
   discoveryTeardownReason,
   enterDiscoveryNativeCall,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 import { getLogger } from "@utils/Logger.ts";
-import { callNeatAi, callNeatAiAboutAsync } from "@utils/NeatAiLibrary.ts";
+import { callNeatAi } from "@utils/NeatAiLibrary.ts";
 
 /** How often to look at what a call logs, in milliseconds. */
 const LOOK_EVERY = 250;
@@ -30,16 +29,11 @@ export interface LongCallNews {
   signal?: AbortSignal;
 }
 
-/**
- * Makes `call`, which is about `creature` and goes on for a while. The creatures
- * of the answer come apart from it.
- */
+/** Makes a call that goes on for a while. `make` gives it the name `run`. */
 export async function longCall<Answer>(
-  call: "discovery.discover" | "discovery.run" | "discovery.replay",
-  creature: CreatureExport,
-  fields: Record<string, unknown>,
+  make: (run: string) => Promise<Answer>,
   { usage, signal }: LongCallNews = {},
-): Promise<{ answer: Answer; creatures: Iterator<CreatureExport> }> {
+): Promise<Answer> {
   const run = crypto.randomUUID();
   const look = (end: boolean) => {
     const { lines, running } = callNeatAi<Look>("discovery.look", {
@@ -60,10 +54,7 @@ export async function longCall<Answer>(
   const leave = enterDiscoveryNativeCall() ?? (() => {});
   const looks = setInterval(lookNow, LOOK_EVERY);
   try {
-    return await callNeatAiAboutAsync<Answer>(call, creature, {
-      run,
-      ...fields,
-    });
+    return await make(run);
   } finally {
     clearInterval(looks);
     signal?.removeEventListener("abort", lookNow);
