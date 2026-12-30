@@ -8,7 +8,7 @@ import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
-import { computeHardDeadlineTS } from "@neat/HardDeadline.ts";
+import { runDeadlines } from "@neat/HardDeadline.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
@@ -112,7 +112,7 @@ async function loadStoredCreatures(dir: string): Promise<Creature[]> {
 const TIMEOUT_MINUTES = 1;
 /** Hard cap for a 1-minute run: 1 min + min(15, 1) min grace = start + 120 s. */
 function hardDeadlineFor(startMS: number): number {
-  const deadline = computeHardDeadlineTS(startMS, TIMEOUT_MINUTES);
+  const deadline = runDeadlines(startMS, TIMEOUT_MINUTES).hard;
   assert(deadline !== undefined, "a configured timeout must produce a cap");
   return deadline;
 }

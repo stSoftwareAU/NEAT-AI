@@ -51,9 +51,10 @@ So the grace never exceeds 15 minutes for long runs, and stays proportionate for
 short ones (a 2-minute run gets at most 2 minutes of grace, not 15). When
 `timeoutMinutes` is `0`/unset there is **no** soft timeout and **no** hard cap —
 the run is bounded only by `iterations`, `targetError`, `SIGTERM`, and the
-external watchdog. The canonical computation lives in
-[`src/NEAT/HardDeadline.ts`](../src/NEAT/HardDeadline.ts)
-(`computeHardDeadlineTS`).
+external watchdog. All of a run's deadlines are worked out in one place,
+`Deadlines::of` in [`neat-ai/src/budget.rs`](../neat-ai/src/budget.rs), which
+TypeScript asks through `runDeadlines` in
+[`src/NEAT/HardDeadline.ts`](../src/NEAT/HardDeadline.ts).
 
 ## 🛑 What each phase does at the hard cap
 
@@ -61,10 +62,9 @@ The cap is enforced cooperatively — each phase checks the absolute
 `hardDeadlineTS` at its own next safe boundary and stops there. None of them
 waits past it, and none of them fires until `Neat.generationsCompleted > 0`
 (Issue #3940; the first-generation bound is the exception for generation 1,
-Issue #4053) — `shouldAbandonInFlight` in
+Issue #4053) — `isPastRunDeadline` in
 [`src/NEAT/HardDeadline.ts`](../src/NEAT/HardDeadline.ts) is the shared
-predicate, applying the same one-generation floor
-`shouldStopStartingGenerations` has always applied to the soft guard.
+predicate, and applies the same one-generation floor to the soft guard.
 
 - **Evolve loop** — `Neat.abandonInFlightPastHardDeadline(hardDeadlineTS)` is
   the first check in the finish-up branch, and the single chokepoint the floor
@@ -419,15 +419,15 @@ normal runs:
   `scheduleTraining` computes each task's effective budget
   (`min(relative budget, endTimeTS, hardDeadlineTS) − now`, the earliest of the
   run's wall-clock end and hard deadline) up front. When that budget is below
-  `MIN_TRAINING_BUDGET_MS` (1 s) the task is **skipped and flagged** with a
-  warning rather than dispatched to a worker that could only "time out" in
-  milliseconds. This surfaces mis-scaled budgets (the GRQ-16 run saw 16–93 ms
-  budgets) and stops burning a worker slot near the hard deadline on a no-op.
-  That deadline is the task's single, immutable deadline (Issue #4118): it is
-  the value handed to the worker as `hardDeadlineTS` and the value the
-  stuck-task watchdog records, so time spent queueing or setting up cannot renew
-  the budget. The pure helpers `computeEffectiveTrainingBudgetMs` and
-  `isTrainingBudgetTooSmall` live in
+  one second the task is **skipped and flagged** with a warning rather than
+  dispatched to a worker that could only "time out" in milliseconds. This
+  surfaces mis-scaled budgets (the GRQ-16 run saw 16–93 ms budgets) and stops
+  burning a worker slot near the hard deadline on a no-op. That deadline is the
+  task's single, immutable deadline (Issue #4118): it is the value handed to the
+  worker as `hardDeadlineTS` and the value the stuck-task watchdog records, so
+  time spent queueing or setting up cannot renew the budget. The rules are in
+  [`neat-ai/src/budget.rs`](../neat-ai/src/budget.rs), which TypeScript asks
+  through
   [`src/NEAT/PerTaskTrainingTimeout.ts`](../src/NEAT/PerTaskTrainingTimeout.ts).
 
 ## 🧟 Abandoning a task means cancelling it (GRQ #4489)
@@ -793,32 +793,32 @@ armed. For a loop launched with `timeoutMinutes` = T, kill it at:
 start + T + min(15, max(1, T)) + min(60, 4×T) + margin   (minutes)
 ```
 
-| Term                 | Source                                                                                                                                           |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `T`                  | The soft timeout, `timeoutMinutes`                                                                                                               |
-| `min(15, max(1, T))` | The grace clamp in `computeHardDeadlineTS` (`HARD_DEADLINE_GRACE_MINUTES`); `start + T + grace` is the hard cap                                  |
-| `min(60, 4×T)`       | Generation 1's extra allowance in `computeFirstGenerationDeadlineTS` (`FIRST_GENERATION_MAX_EXTRA_MINUTES`, `FIRST_GENERATION_TIMEOUT_MULTIPLE`) |
-| `margin`             | At least `DEFAULT_WATCHDOG_MARGIN_MS`, 5 minutes, the margin the in-process watchdog adds                                                        |
+| Term                 | Source                                                                                    |
+| -------------------- | ----------------------------------------------------------------------------------------- |
+| `T`                  | The soft timeout, `timeoutMinutes`                                                        |
+| `min(15, max(1, T))` | The grace in `Deadlines::of`; `start + T + grace` is the hard cap                         |
+| `min(60, 4×T)`       | Generation 1's extra allowance in `Deadlines::of`                                         |
+| `margin`             | At least `DEFAULT_WATCHDOG_MARGIN_MS`, 5 minutes, the margin the in-process watchdog adds |
 
-These constants and helpers all live in
-[`src/NEAT/HardDeadline.ts`](../src/NEAT/HardDeadline.ts). Worked example, T = 6
-with a 5-minute margin: the hard cap is 6 + 6 = 12 minutes, the first-generation
-bound is 12 + min(60, 24) = 36 minutes, and the per-loop kill lands at 36 + 5 =
-**41 minutes** after `start`. Once generation 1 completes, the in-process
-watchdog re-arms at max(hard cap, the moment generation 1 completes) + margin.
-For T = 6 that is 17 minutes only when generation 1 finishes within 12 minutes;
-otherwise it is 5 minutes after generation 1 completes (generation 1 finishing
-at minute 20 re-arms to minute 25, and its breach line reads
-`Run wedged after 1500s`). The 41-minute kill still bounds every loop in which
-generation 1 completes by minute 36, its own bound. The in-process watchdog
-measures from the start `evolve*` itself records, which comes after the process
-launches. A caller that measures `start` from the launch should therefore round
-the margin up to cover start-up. That way the in-process watchdog fires first
-and its breach line is printed. That holds for a generation 1 that completes
-within its bound. A generation 1 that completes later (a blocked loop that
-unblocks between minute 36 and minute 41) re-arms the watchdog as late as minute
-46, after the caller's 41-minute kill, so the caller's kill fires first and no
-breach line is printed.
+The first three come from [`neat-ai/src/budget.rs`](../neat-ai/src/budget.rs),
+and the margin is in [`src/NEAT/HardDeadline.ts`](../src/NEAT/HardDeadline.ts).
+Worked example, T = 6 with a 5-minute margin: the hard cap is 6 + 6 = 12
+minutes, the first-generation bound is 12 + min(60, 24) = 36 minutes, and the
+per-loop kill lands at 36 + 5 = **41 minutes** after `start`. Once generation 1
+completes, the in-process watchdog re-arms at max(hard cap, the moment
+generation 1 completes) + margin. For T = 6 that is 17 minutes only when
+generation 1 finishes within 12 minutes; otherwise it is 5 minutes after
+generation 1 completes (generation 1 finishing at minute 20 re-arms to minute
+25, and its breach line reads `Run wedged after 1500s`). The 41-minute kill
+still bounds every loop in which generation 1 completes by minute 36, its own
+bound. The in-process watchdog measures from the start `evolve*` itself records,
+which comes after the process launches. A caller that measures `start` from the
+launch should therefore round the margin up to cover start-up. That way the
+in-process watchdog fires first and its breach line is printed. That holds for a
+generation 1 that completes within its bound. A generation 1 that completes
+later (a blocked loop that unblocks between minute 36 and minute 41) re-arms the
+watchdog as late as minute 46, after the caller's 41-minute kill, so the
+caller's kill fires first and no breach line is printed.
 
 ## 🐕 The event-loop watchdog primitive (Issue #4066)
 
@@ -1426,9 +1426,9 @@ instant as the watchdog fired, and nothing ties the two together.
 
 **Reproduced.** `test/creature/EvolveRunWatchdogSuspension_test.ts` arms the
 real run watchdog past generation 2, enters `fitness` and runs a main-thread
-poll like `awaitWithinHardDeadline`'s: the real `shouldAbandonInFlight`
-predicate, on the real `HARD_DEADLINE_WATCHDOG_INTERVAL_MS`, against the same
-hard cap as the watchdog. It runs in a child process:
+poll like `awaitWithinHardDeadline`'s: the real `isPastRunDeadline` predicate,
+on the real `HARD_DEADLINE_WATCHDOG_INTERVAL_MS`, against the same hard cap as
+the watchdog. It runs in a child process:
 
 - A synchronous main-thread loop past the hard cap is killed with the breach
   line, and the poll never prints.
@@ -1535,10 +1535,9 @@ checks that each entry point arms, re-arms and disarms, including on error.
 
 ## 🔗 Related
 
-- [`src/NEAT/HardDeadline.ts`](../src/NEAT/HardDeadline.ts) — the pure
-  `computeHardDeadlineTS` helper, `HARD_DEADLINE_GRACE_MINUTES`, the abandon
-  predicate `shouldAbandonInFlight`, and the over-run helpers
-  (`hasTrainingOverrun`, `shouldStopStartingGenerations`).
+- [`src/NEAT/HardDeadline.ts`](../src/NEAT/HardDeadline.ts) — `runDeadlines`,
+  which asks [`neat-ai/src/budget.rs`](../neat-ai/src/budget.rs) for the
+  deadlines of a run, and `isPastRunDeadline`.
 - [`src/discovery/DiscoveryTimeout.ts`](../src/discovery/DiscoveryTimeout.ts) —
   `remainingTaskBudgetMinutes` honours `GRQ_TASK_DEADLINE_EPOCH` /
   `GRQ_TASK_MAX_SECONDS` when GRQ's `run_core.sh` exported them, and

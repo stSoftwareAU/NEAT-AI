@@ -103,6 +103,11 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   same answers. One thing changes: when a turn's mutations change nothing but
   its repair does, the creature keeps what still fits of its record.
 
+- **Issue #4498:** Rust, in `libneat_ai`, shares out a population between its
+  species and between kinds of creature, and says until when a run and each of
+  its training tasks may go on. The same runs get the same numbers. Update the
+  library together with the package: `./scripts/runlib.sh`.
+
 - **Issue #4496:** Rust, in `libneat_ai`, sorts creatures into species, takes
   the statistics of each, and finds those that have stopped improving. The same
   creatures get the same species keys, statistics and places. `Genus` and

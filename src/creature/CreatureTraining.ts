@@ -26,10 +26,9 @@ import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import { initEvolveWorkers } from "@creature/EvolveWorkerPool.ts";
 import { AWAIT_IN_FLIGHT_TIMEOUT_MS, Neat } from "@neat/Neat.ts";
 import {
-  computeFirstGenerationDeadlineTS,
-  computeHardDeadlineTS,
   DEFAULT_OVERRUN_ENFORCEMENT_FACTOR,
-  shouldStopStartingGenerations,
+  isPastRunDeadline,
+  runDeadlines,
 } from "@neat/HardDeadline.ts";
 import type {
   EventLoopWatchdog,
@@ -310,20 +309,16 @@ export async function evolveDir(
     setMaxCachedWasmCreatureActivations(config.wasmCache.maxCachedActivations);
     setWasmCompilationCacheSize(config.wasmCache.compilationCacheSize);
 
-    const endTimeMS = config.timeoutMinutes
-      ? start + Math.max(1, config.timeoutMinutes) * 60000
-      : 0;
-    // Issue #2895: shared absolute hard cap (endTimeMS + clamped grace). 0 when
-    // no timeout is configured. Issue #2896 enforces it in the finish-up cycle
-    // below via neat.abandonInFlightPastHardDeadline(hardDeadlineMS).
-    const hardDeadlineMS =
-      computeHardDeadlineTS(start, config.timeoutMinutes ?? 0) ?? 0;
-    // Issue #4053: generation 1's own, larger bound; 0 when no timeout is
-    // configured.
-    const firstGenerationDeadlineMS = computeFirstGenerationDeadlineTS(
-      start,
-      config.timeoutMinutes ?? 0,
-    ) ?? 0;
+    // The hard cap ends the work under way (Issues #2895 and #2896), and generation
+    // 1 has its own, later one (Issue #4053). All are 0 without a timeout.
+    const overrunFactor = deps?.overrunEnforcementFactor ??
+      DEFAULT_OVERRUN_ENFORCEMENT_FACTOR;
+    const {
+      end: endTimeMS,
+      overrun: overrunMS,
+      hard: hardDeadlineMS,
+      firstGeneration: firstGenerationDeadlineMS,
+    } = runDeadlines(start, config.timeoutMinutes, overrunFactor);
 
     const threads = config.threads;
 
@@ -414,8 +409,6 @@ export async function evolveDir(
       const scorerUtilisationAccumulator = createScorerUtilisationAccumulator();
       // Issue #3422: compact best-score trajectory for the improvement milestones.
       const scoreTrajectory = createScoreTrajectory();
-      const overrunFactor = deps?.overrunEnforcementFactor ??
-        DEFAULT_OVERRUN_ENFORCEMENT_FACTOR;
 
       while (true) {
         // GRQ #4470: the hard cap is consulted on *every* pass, before any branch
@@ -425,7 +418,7 @@ export async function evolveDir(
         // evolve() without ever looking at the cap — and both of those branches
         // fall through to an `awaitInFlightTasks()` that returns immediately once
         // the cap has passed, so the loop could spin well past its own deadline.
-        // Generation 1 is exempt (as `shouldStopStartingGenerations` is) so a run
+        // Generation 1 is exempt (as `isPastRunDeadline` is) so a run
         // that starts already past its cap still commits one evolved population.
         // Generation 1 is bounded by the first-generation bound on the evolve
         // await below (Issue #4053).
@@ -436,15 +429,7 @@ export async function evolveDir(
           break;
         }
 
-        if (
-          shouldStopStartingGenerations(
-            generation,
-            start,
-            config.timeoutMinutes,
-            nowFn(),
-            overrunFactor,
-          )
-        ) {
+        if (isPastRunDeadline(generation, overrunMS, nowFn())) {
           requestOverrunStop(neat, overrunFactor);
           if (interrupted) break;
           // Issue #4099: a settled result still queued gets one more evolve()
@@ -927,23 +912,17 @@ export async function evolveRL<S, A>(
     setMaxCachedWasmCreatureActivations(config.wasmCache.maxCachedActivations);
     setWasmCompilationCacheSize(config.wasmCache.compilationCacheSize);
 
-    const endTimeMS = config.timeoutMinutes
-      ? start + Math.max(1, config.timeoutMinutes) * 60000
-      : 0;
-    // Issue #2895: shared absolute hard cap (endTimeMS + clamped grace). 0 when
-    // no timeout is configured. Issue #2896 enforces it in the finish-up cycle
-    // below via neat.abandonInFlightPastHardDeadline(hardDeadlineMS).
-    const hardDeadlineMS =
-      computeHardDeadlineTS(start, config.timeoutMinutes ?? 0) ?? 0;
-    // Issue #4056: generation 1's own, larger bound (as in evolveDir); 0 when no
-    // timeout is configured.
-    const firstGenerationDeadlineMS = computeFirstGenerationDeadlineTS(
-      start,
-      config.timeoutMinutes ?? 0,
-    ) ?? 0;
-    const nowFn = deps?.now ?? Date.now;
+    // The hard cap ends the work under way (Issues #2895 and #2896), and generation
+    // 1 has its own, later one (Issue #4053). All are 0 without a timeout.
     const overrunFactor = deps?.overrunEnforcementFactor ??
       DEFAULT_OVERRUN_ENFORCEMENT_FACTOR;
+    const {
+      end: endTimeMS,
+      overrun: overrunMS,
+      hard: hardDeadlineMS,
+      firstGeneration: firstGenerationDeadlineMS,
+    } = runDeadlines(start, config.timeoutMinutes, overrunFactor);
+    const nowFn = deps?.now ?? Date.now;
 
     // Lazy import avoids a circular module graph (Neat.ts → Creature.ts →
     // CreatureTraining.ts → RLEpisodeFitness.ts → Fitness.ts vs Neat.ts → Fitness.ts).
@@ -1155,15 +1134,7 @@ export async function evolveRL<S, A>(
           break;
         }
 
-        if (
-          shouldStopStartingGenerations(
-            generation,
-            start,
-            config.timeoutMinutes,
-            nowFn(),
-            overrunFactor,
-          )
-        ) {
+        if (isPastRunDeadline(generation, overrunMS, nowFn())) {
           requestOverrunStop(neat, overrunFactor);
           if (interrupted) break;
           // Issue #4099: a settled result still queued gets one more evolve()

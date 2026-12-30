@@ -1,19 +1,8 @@
 /**
- * Hard-deadline (T+15) helper — Issue #2895, part of #2892.
- *
- * A single source of truth for the evolution hard cap: the absolute wall-clock
- * timestamp past which `evolveDir` must abandon all in-flight work. Discovery,
- * training and replay phases each anchor their own relative budgets at task
- * start with no shared absolute cap, so GRQ runs configured with a short
- * `--timeout` can still be killed by the external watchdog. This module
- * computes a shared cap that later sub-issues enforce in each phase.
- *
- * The helper is pure — absolute timestamps in, absolute timestamps out — so
- * tests need no real clock (policy from #2888).
+ * When a run of evolution has to stop. The deadlines are worked out in
+ * `neat-ai/src/budget.rs`; the loops here compare them with the clock.
  */
-
-/** The maximum permitted overrun, in minutes, past the configured `timeoutMinutes`. */
-export const HARD_DEADLINE_GRACE_MINUTES = 15;
+import { callNeatAi } from "@utils/NeatAiLibrary.ts";
 
 /**
  * How many times the expected duration (`timeoutMinutes`) a run may last
@@ -47,148 +36,49 @@ export type EvolveTerminationReason =
   | "target-error"
   | "interrupted";
 
-/**
- * Compute the absolute hard-deadline timestamp.
- *
- * Returns `startMS + timeoutMinutes * 60_000 + graceMS`, where the grace period
- * is clamped to `min(HARD_DEADLINE_GRACE_MINUTES, max(1, timeoutMinutes))`
- * minutes. Clamping grace to `min(15, T)` keeps short runs proportionate (a
- * 2-minute run gets at most 2 minutes of grace) while never exceeding the
- * 15-minute cap for long runs.
- *
- * @param startMS         Absolute start timestamp in milliseconds.
- * @param timeoutMinutes  Configured soft timeout in minutes.
- * @returns The absolute hard-deadline timestamp in milliseconds, or `undefined`
- *          when `timeoutMinutes` is 0/unset (no timeout configured → no cap).
- */
-export function computeHardDeadlineTS(
-  startMS: number,
-  timeoutMinutes: number,
-): number | undefined {
-  if (!timeoutMinutes) {
-    return undefined;
-  }
-
-  const graceMinutes = Math.min(
-    HARD_DEADLINE_GRACE_MINUTES,
-    Math.max(1, timeoutMinutes),
-  );
-
-  return startMS + timeoutMinutes * 60_000 + graceMinutes * 60_000;
-}
-
-/** Extra allowance generation 1 gets past the hard cap, as a multiple of `timeoutMinutes` (Issue #4053). */
-export const FIRST_GENERATION_TIMEOUT_MULTIPLE = 4;
-
-/** Ceiling, in minutes, on the extra allowance generation 1 gets past the hard cap (Issue #4053). */
-export const FIRST_GENERATION_MAX_EXTRA_MINUTES = 60;
-
-/**
- * Compute the absolute deadline for the first generation (Issue #4053).
- *
- * Issue #3940 keeps a generation 1 that merely runs late alive past the hard
- * cap, because abandoning it returns zero generations. That left a generation 1
- * that never settles with no bound at all. This deadline bounds it: the hard
- * cap plus `min(FIRST_GENERATION_MAX_EXTRA_MINUTES,
- * FIRST_GENERATION_TIMEOUT_MULTIPLE * timeoutMinutes)` minutes, so it is always
- * strictly after the hard cap for a positive `timeoutMinutes`. For example
- * T=5 gives start+30 min, T=15 start+90 min, T=60 start+135 min.
- *
- * Pure: timestamps in, timestamp out — no real clock (#2888).
- *
- * @param startMS         Absolute start timestamp in milliseconds.
- * @param timeoutMinutes  Configured soft timeout in minutes.
- * @returns The absolute first-generation deadline in milliseconds, or
- *          `undefined` when `timeoutMinutes` is 0/unset (no timeout → no bound).
- */
-export function computeFirstGenerationDeadlineTS(
-  startMS: number,
-  timeoutMinutes: number,
-): number | undefined {
-  if (!timeoutMinutes) {
-    return undefined;
-  }
-
-  return computeHardDeadlineTS(startMS, timeoutMinutes)! +
-    Math.min(
-        FIRST_GENERATION_MAX_EXTRA_MINUTES,
-        FIRST_GENERATION_TIMEOUT_MULTIPLE * timeoutMinutes,
-      ) * 60_000;
+/** When a run stops, in epoch ms. All are 0 when it has no `timeoutMinutes`. */
+export interface RunDeadlines {
+  /** The run has had its `timeoutMinutes`, which count as one at least. */
+  readonly end: number;
+  /** No other generation starts (GRQ #4141). */
+  readonly overrun: number;
+  /**
+   * The work under way is abandoned (Issue #2895): `timeoutMinutes` and as much
+   * grace, which is from 1 to 15 minutes.
+   */
+  readonly hard: number;
+  /**
+   * The first generation is abandoned (Issue #4053). It may go on past `hard`
+   * for four times `timeoutMinutes`, up to an hour, because a run without it
+   * has no winner to publish.
+   */
+  readonly firstGeneration: number;
 }
 
 /**
- * True when elapsed wall-clock has exceeded the expected duration
- * (`timeoutMinutes`) by {@link factor} (GRQ #4141).
+ * The deadlines of a run that began at `start`.
  *
- * Unset / zero `timeoutMinutes` never over-runs — there is no expected
- * duration to breach. Non-positive or non-finite factors fall back to
- * {@link DEFAULT_OVERRUN_ENFORCEMENT_FACTOR}.
- *
- * Pure: timestamps in, boolean out — no real clock (#2888).
+ * @param factor How many times over the run may take its time before no other
+ * generation starts.
  */
-export function hasTrainingOverrun(
-  startMS: number,
-  timeoutMinutes: number,
-  nowMS: number,
+export function runDeadlines(
+  start: number,
+  minutes: number | undefined,
   factor: number = DEFAULT_OVERRUN_ENFORCEMENT_FACTOR,
-): boolean {
-  if (
-    !timeoutMinutes || !Number.isFinite(timeoutMinutes) || timeoutMinutes <= 0
-  ) {
-    return false;
-  }
-  const effectiveFactor = Number.isFinite(factor) && factor > 0
-    ? factor
-    : DEFAULT_OVERRUN_ENFORCEMENT_FACTOR;
-  const expectedMS = Math.max(1, timeoutMinutes) * 60_000;
-  return nowMS - startMS > expectedMS * effectiveFactor;
+): RunDeadlines {
+  return callNeatAi("budget.deadlines", { start, minutes, factor });
 }
 
 /**
- * True when the evolve loop must not start another generation: at least one
- * generation has completed and {@link hasTrainingOverrun} is true.
- *
- * The first generation is always allowed to start so a run that begins
- * already past its expected duration still produces a committed population
- * (existing T+15 hard-cap tests rely on generation 1 completing).
+ * Whether a run is past one of its deadlines, with a generation to show for it.
+ * The first generation has a deadline of its own (Issues #3940 and #4053).
  */
-export function shouldStopStartingGenerations(
+export function isPastRunDeadline(
   generationsCompleted: number,
-  startMS: number,
-  timeoutMinutes: number,
-  nowMS: number,
-  factor: number = DEFAULT_OVERRUN_ENFORCEMENT_FACTOR,
-): boolean {
-  return generationsCompleted > 0 &&
-    hasTrainingOverrun(startMS, timeoutMinutes, nowMS, factor);
-}
-
-/**
- * True when in-flight work must be abandoned at the hard cap: at least one
- * generation has completed **and** the cap has passed (Issue #3940).
- *
- * The generation floor is the same one {@link shouldStopStartingGenerations}
- * applies. It used to be the soft guard's alone, so a first generation slower
- * than `timeoutMinutes + grace` was abandoned mid-flight and the run returned
- * zero generations — an unscored population with no winner to publish. Once one
- * generation is in hand the cap behaves exactly as it did before (#2892/#2896):
- * a run that is making progress is still bounded. Generation 1 is bounded
- * separately by `computeFirstGenerationDeadlineTS` in evolveDir (Issue #4053),
- * not by this predicate.
- *
- * Pure: counts and timestamps in, boolean out — no real clock (#2888).
- *
- * @param generationsCompleted Generations banked by this run so far.
- * @param hardDeadlineMS       Absolute cap (epoch ms); 0/unset = no cap.
- * @param nowMS                Current epoch ms.
- */
-export function shouldAbandonInFlight(
-  generationsCompleted: number,
-  hardDeadlineMS: number,
+  deadlineMS: number,
   nowMS: number,
 ): boolean {
-  return generationsCompleted > 0 && hardDeadlineMS > 0 &&
-    nowMS > hardDeadlineMS;
+  return generationsCompleted > 0 && deadlineMS > 0 && nowMS > deadlineMS;
 }
 
 /**

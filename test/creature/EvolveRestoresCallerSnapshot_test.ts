@@ -11,7 +11,7 @@ import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
-import { computeFirstGenerationDeadlineTS } from "@neat/HardDeadline.ts";
+import { runDeadlines } from "@neat/HardDeadline.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
 import { EpisodeAdapter, type StepResult } from "@creature/EpisodeAdapter.ts";
 import { initWasmForTests } from "../_initWasm.ts";
@@ -100,10 +100,10 @@ function disposeThenWedge(creature: Creature): Wedge {
         wedge.evolveCalls++;
         creature.dispose();
         wedge.neuronsAfterDispose = creature.neurons.length;
-        wedge.nowMS = computeFirstGenerationDeadlineTS(
+        wedge.nowMS = runDeadlines(
           START_MS,
           TIMEOUT_MINUTES,
-        )! + 60_000;
+        ).firstGeneration + 60_000;
         return new Promise<never>(() => {});
       }) as Neat["evolve"];
     },

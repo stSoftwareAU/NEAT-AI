@@ -8,7 +8,7 @@ import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
-import { computeFirstGenerationDeadlineTS } from "@neat/HardDeadline.ts";
+import { runDeadlines } from "@neat/HardDeadline.ts";
 import type { TrainingTaskHandle } from "@neat/TrainingTaskHandle.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
 import { initWasmForTests } from "../_initWasm.ts";
@@ -20,7 +20,7 @@ import { initWasmForTests } from "../_initWasm.ts";
  * On the GRQ-21 sampler (5-minute `--timeout`) generation 1 never completed.
  * `evolveDir` awaited it with no deadline at all, so the run sat silent for
  * ~2 h until the external watchdog fired. Generation 1 is now bounded by
- * `computeFirstGenerationDeadlineTS`; on breach `Neat` cancels the in-flight
+ * `runDeadlines`; on breach `Neat` cancels the in-flight
  * training tasks, logs which tasks were stuck, and `evolveDir` returns with
  * `terminationReason: "first-generation-wedged"`.
  *
@@ -89,10 +89,10 @@ Deno.test({
     const creature = new Creature(2, 1, { layers: [{ count: 3 }] });
 
     const startMS = Date.now();
-    const firstGenerationDeadlineMS = computeFirstGenerationDeadlineTS(
+    const firstGenerationDeadlineMS = runDeadlines(
       startMS,
       TIMEOUT_MINUTES,
-    )!;
+    ).firstGeneration;
     let nowMS = startMS;
 
     const cancelCalls: Array<{ taskID: number; reason: string }> = [];

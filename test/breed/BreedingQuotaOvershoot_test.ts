@@ -5,7 +5,6 @@ import { addTag } from "@stsoftware/tags/mod";
 import { Creature, type CreatureExport, CreatureUtil } from "../../mod.ts";
 import { createNeatConfig } from "../../src/config/NeatConfig.ts";
 import { ParallelBreeding } from "../../src/breed/ParallelBreeding.ts";
-import { allocateBreedingQuotas } from "../../src/NEAT/BreedingQuotas.ts";
 import { Genus } from "../../src/NEAT/Genus.ts";
 import { Selection } from "../../src/methods/Selection.ts";
 
@@ -86,7 +85,7 @@ Deno.test("breeding quotas: one negative-mean species cannot inflate the total",
   assertEquals(species.filter((s) => s.meanRawFitness > 0).length, 2);
   assertEquals(species.filter((s) => s.meanRawFitness < 0).length, 1);
 
-  const quotas = allocateBreedingQuotas(genus, 6, 1);
+  const quotas = genus.sharePlaces(6, 1);
   let sum = 0;
   for (const quota of quotas.values()) {
     assert(quota <= 6, `a single quota of ${quota} exceeds the 6 slots`);

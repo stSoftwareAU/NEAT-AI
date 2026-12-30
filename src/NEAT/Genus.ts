@@ -83,6 +83,18 @@ export class Genus {
     return summary.sort((a, b) => a.speciesKey.localeCompare(b.speciesKey));
   }
 
+  /**
+   * Shares `places` for children among the species, by their mean score once each
+   * has the `least` (Issue #2453). The statistics must be up to date.
+   */
+  sharePlaces(places: number, least: number): Map<string, number> {
+    const shared = this.call<{ places: Record<string, number> }>(
+      "species.places",
+      { places: Math.max(0, places), least },
+    );
+    return new Map(Object.entries(shared.places));
+  }
+
   /** The species nearest in size to a creature, other than its own. */
   findClosestMatchingSpecies(creature: Creature): Species | null {
     assert(creature.uuid, "creature.uuid is undefined");

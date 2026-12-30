@@ -56,6 +56,17 @@ pub(super) fn closest(request: &Request) -> Answer {
     })
 }
 
+/// Shares so many `places` among the species of a `genus` that was measured, with the
+/// `least` for each. Answers with the `places` under the key of each species.
+pub(super) fn places(request: &Request) -> Answer {
+    let [places, least] = ["places", "least"].map(|name| request.count(name));
+    let (places, least) = (places? as u64, least? as u64);
+    GENERA.with(request, "genus", |genus| {
+        let places = genus.places(places, least).into_iter();
+        Ok(shared(places.map(|(key, count)| (key.to_string(), count))))
+    })
+}
+
 /// Takes a `genus` that was measured into the `history`.
 pub(super) fn follow(request: &Request) -> Answer {
     HISTORIES.with(request, "history", |history| {
@@ -85,13 +96,7 @@ pub(super) fn share(request: &Request) -> Answer {
         history.share(&mut places, &stagnation);
         Ok(())
     })?;
-    let places = places
-        .into_iter()
-        .map(|(key, places)| (key, JsonValue::Number(places as f64)));
-    Ok(vec![(
-        "places",
-        JsonValue::Object(JsonObject::from_pairs(places)),
-    )])
+    Ok(shared(places))
 }
 
 /// Drops a `genus` or a `history`.
@@ -102,6 +107,13 @@ pub(super) fn end(request: &Request) -> Answer {
         HISTORIES.end(request, "history")?;
     }
     Ok(vec![])
+}
+
+fn shared(places: impl IntoIterator<Item = (String, u64)>) -> Vec<(&'static str, JsonValue)> {
+    let places = places.into_iter();
+    let places = places.map(|(key, places)| (key, JsonValue::Number(places as f64)));
+    let places = JsonObject::from_pairs(places);
+    vec![("places", JsonValue::Object(places))]
 }
 
 fn build(request: &Request) -> Result<Build, Error> {

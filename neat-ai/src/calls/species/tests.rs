@@ -72,3 +72,13 @@ fn a_creature_without_a_uuid_is_refused() {
     let refused = ask("add", r#", "genus": "refused""#).expect_err("no UUID");
     assert!(refused.to_string().contains("text named 'uuid'"));
 }
+
+#[test]
+fn places_are_under_the_key_of_each_species() {
+    add("shared", "a", "IDENTITY");
+    ask("measure", r#", "genus": "shared", "scores": [1]"#).expect("statistics");
+    let places = ask("places", r#", "genus": "shared", "places": 7, "least": 1"#);
+    let expected = r#"{"places":{"413de85d-363e-5e1b-819d-07ac9112aca7":7}}"#;
+    assert_eq!(places.expect("places"), expected);
+    ask("end", r#", "genus": "shared""#).expect("it ends");
+}

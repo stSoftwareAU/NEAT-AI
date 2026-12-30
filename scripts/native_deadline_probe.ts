@@ -77,7 +77,7 @@ const PRODUCTIVE_RECORDS = 8_000;
 const PRODUCTIVE_HIDDEN = 500;
 const PRODUCTIVE_DEADLINE_MS = 1_000;
 /**
- * `scheduleTraining` refuses a budget under `MIN_TRAINING_BUDGET_MS` (1 s), so
+ * `scheduleTraining` refuses a budget under one second, so
  * the scheduled scenario gives the task a little more than that.
  */
 const SCHEDULED_DEADLINE_MS = 2_000;

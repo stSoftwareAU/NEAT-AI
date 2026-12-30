@@ -10,9 +10,8 @@ import {
   makeDataDir,
 } from "@architecture/DataSet.ts";
 import {
-  computeFirstGenerationDeadlineTS,
-  computeHardDeadlineTS,
   HARD_DEADLINE_WATCHDOG_INTERVAL_MS,
+  runDeadlines,
 } from "@neat/HardDeadline.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
@@ -24,7 +23,7 @@ import { initWasmForTests } from "../_initWasm.ts";
  * `abandoning the in-flight generation and keeping the 0 generation(s) already
  * evolved`: the T+grace cap fired *during* generation 1, so the population was
  * never scored and there was no winner to publish. The cap is now floored at
- * one completed generation — the same floor `shouldStopStartingGenerations`
+ * one completed generation — the same floor `isPastRunDeadline`
  * has always applied.
  *
  * The cap is driven by an injected clock that steps past T+grace at the moment
@@ -32,7 +31,7 @@ import { initWasmForTests } from "../_initWasm.ts";
  * is held open only long enough for the abandon watchdog to have had its
  * chance to fire.
  *
- * Issue #4053 bounded generation 1 as well (`computeFirstGenerationDeadlineTS`),
+ * Issue #4053 bounded generation 1 as well (`runDeadlines`),
  * so the clock here lands between the hard cap and the first-generation bound:
  * past the first, inside the second.
  */
@@ -73,13 +72,13 @@ Deno.test({
     // The clock sits inside the cap until generation 1 begins, then jumps to a
     // point past the hard cap but still inside the first-generation bound
     // (Issue #4053) — a first generation slower than `timeoutMinutes + grace`.
-    const jumpTarget = computeHardDeadlineTS(start, 1)! + 60_000;
+    const jumpTarget = runDeadlines(start, 1).hard + 60_000;
     assert(
-      jumpTarget > computeHardDeadlineTS(start, 1)!,
+      jumpTarget > runDeadlines(start, 1).hard,
       "the jump target must be past the hard deadline",
     );
     assert(
-      jumpTarget < computeFirstGenerationDeadlineTS(start, 1)!,
+      jumpTarget < runDeadlines(start, 1).firstGeneration,
       "the jump target must be inside the first-generation bound",
     );
     let pastHardDeadline = false;

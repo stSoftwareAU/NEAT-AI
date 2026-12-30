@@ -5,10 +5,7 @@ import {
   evolveRL,
 } from "../../src/creature/CreatureTraining.ts";
 import type { Neat } from "@neat/Neat.ts";
-import {
-  computeFirstGenerationDeadlineTS,
-  computeHardDeadlineTS,
-} from "@neat/HardDeadline.ts";
+import { runDeadlines } from "@neat/HardDeadline.ts";
 import type { TrainingTaskHandle } from "@neat/TrainingTaskHandle.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
 import { EpisodeAdapter, type StepResult } from "@creature/EpisodeAdapter.ts";
@@ -224,7 +221,7 @@ Deno.test({
       (_call, _neat, _orig, h, registerStuck) => {
         registerStuck();
         h.state.nowMS =
-          computeFirstGenerationDeadlineTS(START_MS, TIMEOUT_MINUTES)! +
+          runDeadlines(START_MS, TIMEOUT_MINUTES).firstGeneration +
           60_000;
         return new Promise<never>(() => {});
       },
@@ -251,7 +248,7 @@ Deno.test({
       (call, _neat, original, h, registerStuck) => {
         if (call === 1) return original(undefined as never);
         registerStuck();
-        h.state.nowMS = computeHardDeadlineTS(START_MS, TIMEOUT_MINUTES)! +
+        h.state.nowMS = runDeadlines(START_MS, TIMEOUT_MINUTES).hard +
           60_000;
         return new Promise<never>(() => {});
       },
@@ -281,7 +278,7 @@ Deno.test({
         }
         const r = await original(undefined as never);
         registerStuck();
-        h.state.nowMS = computeHardDeadlineTS(START_MS, TIMEOUT_MINUTES)! +
+        h.state.nowMS = runDeadlines(START_MS, TIMEOUT_MINUTES).hard +
           60_000;
         return r;
       },
@@ -307,7 +304,7 @@ Deno.test({
           throw new Error("a second generation must never start");
         }
         // Strictly between the hard deadline and the first-generation bound.
-        h.state.nowMS = computeHardDeadlineTS(START_MS, TIMEOUT_MINUTES)! +
+        h.state.nowMS = runDeadlines(START_MS, TIMEOUT_MINUTES).hard +
           60_000;
         // Settle only after the watchdog has polled the clock at this time a
         // few times, so a first generation capped at the hard deadline would
@@ -480,7 +477,7 @@ Deno.test({
         // is the last one kept and is not a scheduled milestone (1, 2, 5, …),
         // so the run ends with a synthetic milestone for it.
         registerStuck();
-        h.state.nowMS = computeHardDeadlineTS(START_MS, TIMEOUT_MINUTES)! +
+        h.state.nowMS = runDeadlines(START_MS, TIMEOUT_MINUTES).hard +
           60_000;
         return new Promise<never>(() => {});
       },

@@ -1,32 +1,43 @@
 import { assert, assertEquals } from "@std/assert";
 import {
-  computeFirstGenerationDeadlineTS,
-  computeHardDeadlineTS,
   DEFAULT_OVERRUN_ENFORCEMENT_FACTOR,
-  FIRST_GENERATION_MAX_EXTRA_MINUTES,
-  FIRST_GENERATION_TIMEOUT_MULTIPLE,
-  HARD_DEADLINE_GRACE_MINUTES,
-  hasTrainingOverrun,
-  shouldStopStartingGenerations,
+  isPastRunDeadline,
+  runDeadlines,
 } from "@neat/HardDeadline.ts";
+
+const computeHardDeadlineTS = (start: number, minutes?: number) =>
+  runDeadlines(start, minutes).hard;
+const computeFirstGenerationDeadlineTS = (start: number, minutes: number) =>
+  runDeadlines(start, minutes).firstGeneration;
+const shouldStopStartingGenerations = (
+  generations: number,
+  start: number,
+  minutes: number,
+  now: number,
+  factor?: number,
+) =>
+  isPastRunDeadline(
+    generations,
+    runDeadlines(start, minutes, factor).overrun,
+    now,
+  );
+const hasTrainingOverrun = (
+  start: number,
+  minutes: number,
+  now: number,
+  factor?: number,
+) => shouldStopStartingGenerations(1, start, minutes, now, factor);
 
 // All assertions use absolute timestamps passed in (no real clock), per the
 // policy in #2888: tests assert on returned timestamps, not elapsed wall-clock.
 const START = 1_000_000_000_000; // fixed, arbitrary absolute millisecond epoch
 
-Deno.test("HardDeadline - grace cap constant is 15 minutes", () => {
-  assertEquals(HARD_DEADLINE_GRACE_MINUTES, 15);
+Deno.test("HardDeadline - no timeout configured returns 0", () => {
+  assertEquals(computeHardDeadlineTS(START, 0), 0);
 });
 
-Deno.test("HardDeadline - no timeout configured returns undefined", () => {
-  assertEquals(computeHardDeadlineTS(START, 0), undefined);
-});
-
-Deno.test("HardDeadline - unset (undefined) timeout returns undefined", () => {
-  assertEquals(
-    computeHardDeadlineTS(START, undefined as unknown as number),
-    undefined,
-  );
+Deno.test("HardDeadline - unset (undefined) timeout returns 0", () => {
+  assertEquals(computeHardDeadlineTS(START, undefined), 0);
 });
 
 Deno.test("HardDeadline - T=2 gives grace of 2 minutes", () => {
@@ -106,13 +117,8 @@ Deno.test("over-run enforcement factor default is 1", () => {
 
 // Issue #4053: generation 1 is floored past the hard cap (#3940) but must
 // still be bounded, or a wedged first generation hangs the run forever.
-Deno.test("computeFirstGenerationDeadlineTS - constants are 4x and 60 minutes", () => {
-  assertEquals(FIRST_GENERATION_TIMEOUT_MULTIPLE, 4);
-  assertEquals(FIRST_GENERATION_MAX_EXTRA_MINUTES, 60);
-});
-
-Deno.test("computeFirstGenerationDeadlineTS - no timeout configured returns undefined", () => {
-  assertEquals(computeFirstGenerationDeadlineTS(START, 0), undefined);
+Deno.test("computeFirstGenerationDeadlineTS - no timeout configured returns 0", () => {
+  assertEquals(computeFirstGenerationDeadlineTS(START, 0), 0);
 });
 
 Deno.test("computeFirstGenerationDeadlineTS - T=5 adds 4T minutes to the hard cap", () => {
@@ -141,8 +147,8 @@ Deno.test("computeFirstGenerationDeadlineTS - T=60 is bound by the 60 minute cei
 
 Deno.test("computeFirstGenerationDeadlineTS - is always later than the hard deadline", () => {
   for (const minutes of [0.5, 1, 5, 15, 45, 120]) {
-    const hard = computeHardDeadlineTS(START, minutes)!;
-    const first = computeFirstGenerationDeadlineTS(START, minutes)!;
+    const hard = computeHardDeadlineTS(START, minutes);
+    const first = computeFirstGenerationDeadlineTS(START, minutes);
     assert(first > hard, `T=${minutes}: ${first} must exceed ${hard}`);
   }
 });

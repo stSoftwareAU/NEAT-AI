@@ -22,12 +22,7 @@ import {
 } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
 import { isRustDiscoveryEnabled } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import { calculate as calculateScore } from "@architecture/Score.ts";
-import { computeTimeoutTS } from "@architecture/training/TrainingTimeout.ts";
-import {
-  computeEffectiveTrainingBudgetMs,
-  isTrainingBudgetTooSmall,
-  MIN_TRAINING_BUDGET_MS,
-} from "@neat/PerTaskTrainingTimeout.ts";
+import { trainingDeadline } from "@neat/PerTaskTrainingTimeout.ts";
 import { fineTuneBeside } from "@blackbox/FineTune.ts";
 import { fineTuneWork } from "@blackbox/FineTunePopulation.ts";
 import type { NeatConfig } from "@config/NeatConfig.ts";
@@ -433,15 +428,6 @@ export function scheduleDiscovery(
   neat.discoveryInProgress.set(uuid, p);
 }
 
-/** Earliest positive of the run's wall-clock end and hard deadline (Issue #4207). */
-function earliestRunDeadlineTS(
-  endTimeTS: number | undefined,
-  hardDeadlineTS: number | undefined,
-): number | undefined {
-  const bounds = [endTimeTS ?? 0, hardDeadlineTS ?? 0].filter((t) => t > 0);
-  return bounds.length > 0 ? Math.min(...bounds) : undefined;
-}
-
 /**
  * Fine-tunes one training result, backtracked then forward (Issue #4316). It is
  * reported as `training-fine-tune` under whatever phase the run is in, and the
@@ -532,19 +518,18 @@ export function scheduleTraining(
   // is sub-second the run is either misconfigured or already out of time, so
   // skip and flag rather than burn a worker slot on a no-op.
   const nowTS = now();
-  const timeoutTS = computeTimeoutTS(
+  const { deadline: timeoutTS, enough } = trainingDeadline(
     nowTS,
     trainingTimeOutMinutes,
-    earliestRunDeadlineTS(neat.endTimeTS, neat.hardDeadlineTS),
+    { end: neat.endTimeTS, hard: neat.hardDeadlineTS },
   );
-  const budgetMs = computeEffectiveTrainingBudgetMs(nowTS, timeoutTS);
-  if (isTrainingBudgetTooSmall(budgetMs)) {
+  if (!enough) {
     getLogger().warn(
       `[Neat] Skipping training ${
         blue(uuid.substring(Math.max(0, uuid.length - 8)))
       }: implausibly small budget of ${
-        Math.max(0, Math.round(budgetMs))
-      }ms (< ${MIN_TRAINING_BUDGET_MS}ms). Likely misconfiguration or the run ` +
+        Math.max(0, Math.round(timeoutTS - nowTS))
+      }ms. Likely misconfiguration or the run ` +
         `is out of time; not dispatching a task that can only time out.`,
     );
     return;

@@ -1,6 +1,5 @@
 import { assertEquals } from "@std/assert";
 import { Creature } from "../../src/Creature.ts";
-import { allocateBreedingQuotas } from "../../src/NEAT/BreedingQuotas.ts";
 import { Genus } from "../../src/NEAT/Genus.ts";
 
 Deno.test("breeding quotas: a cold start divides slots evenly and deterministically", () => {
@@ -16,10 +15,10 @@ Deno.test("breeding quotas: a cold start divides slots evenly and deterministica
 
   const keys = [...genus.speciesMap.keys()].sort();
   assertEquals(keys.length, 3);
-  const quotas = allocateBreedingQuotas(genus, 11, 1);
+  const quotas = genus.sharePlaces(11, 1);
   assertEquals(keys.map((key) => quotas.get(key)), [4, 4, 3]);
   assertEquals(
-    allocateBreedingQuotas(genus, 11, 1),
+    genus.sharePlaces(11, 1),
     quotas,
     "a cold start must assign the same species the remainder slots",
   );

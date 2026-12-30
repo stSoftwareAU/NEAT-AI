@@ -4,16 +4,15 @@ import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { Neat } from "@neat/Neat.ts";
 import {
-  computeFirstGenerationDeadlineTS,
-  computeHardDeadlineTS,
   computeWatchdogDeadlineEpochMS,
   DEFAULT_WATCHDOG_MARGIN_MS,
+  runDeadlines,
 } from "@neat/HardDeadline.ts";
 import { buildLargeCreatureJSON } from "../fixtures/LargeCreatureFixture.ts";
 
 Deno.test("a six-minute run retains its 36-minute first generation and five-minute watchdog margin", () => {
-  assertEquals(computeHardDeadlineTS(0, 6), 720_000);
-  assertEquals(computeFirstGenerationDeadlineTS(0, 6), 2_160_000);
+  assertEquals(runDeadlines(0, 6).hard, 720_000);
+  assertEquals(runDeadlines(0, 6).firstGeneration, 2_160_000);
   assertEquals(
     computeWatchdogDeadlineEpochMS(0, 2_160_000, 0, DEFAULT_WATCHDOG_MARGIN_MS),
     2_460_000,
