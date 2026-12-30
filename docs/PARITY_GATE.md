@@ -53,7 +53,7 @@ sign-off.
 # Run every step (recommended):
 ./scripts/parity-gate.sh
 
-# Preview the steps without running them:
+# Preview the steps, and the files of the parity tests, without running them:
 ./scripts/parity-gate.sh --dry-run
 
 # Skip selectively if a toolchain is unavailable:
@@ -119,6 +119,9 @@ NEAT_AI_LIB_PATH="$PWD/target/release" deno test \
   test/discovery/CandidateConstructionParity.ts \
   test/architecture/training/TrainingLifecycleParity.ts
 ```
+
+The files are listed once, in `PARITY_TESTS` in `scripts/parity-gate.sh`:
+`--dry-run` prints that list and the step runs it.
 
 Runs the TypeScript-side tests that cross the native boundary:
 

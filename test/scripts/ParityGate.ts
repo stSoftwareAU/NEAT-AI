@@ -1,4 +1,10 @@
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  AssertionError,
+  assertRejects,
+  assertStringIncludes,
+} from "@std/assert";
 
 /**
  * Tests for scripts/parity-gate.sh.
@@ -59,10 +65,78 @@ Deno.test("parity-gate.sh --dry-run lists the four gate steps", async () => {
   assertStringIncludes(stdout, "Total: 4 step");
 });
 
-Deno.test("parity-gate.sh --dry-run lists training (Issue #4489)", async () => {
-  const { code, stdout } = await runScript(["--dry-run"]);
-  assertEquals(code, 0);
-  assertStringIncludes(stdout, "discovery caches + training");
+const TRAINING_TEST = "test/architecture/training/TrainingLifecycleParity.ts";
+
+/**
+ * The files a parity gate script gives to `deno test` in its last step. The
+ * commands it runs are replaced by ones that only write down their arguments.
+ */
+async function parityTestsRun(script: string): Promise<string[]> {
+  const dir = await Deno.makeTempDir({ prefix: "parity-gate-" });
+  try {
+    await Promise.all(
+      ["scripts", "bin", "home"].map((name) => Deno.mkdir(`${dir}/${name}`)),
+    );
+    await Deno.writeTextFile(`${dir}/scripts/parity-gate.sh`, script);
+    const calls = `${dir}/calls`;
+    const executable = { mode: 0o755 };
+    await Deno.writeTextFile(
+      `${dir}/bin/deno`,
+      '#!/bin/sh\necho "$*" >> "$CALLS"\n',
+      executable,
+    );
+    await Deno.writeTextFile(`${dir}/bin/cargo`, "#!/bin/sh\n", executable);
+    await Deno.writeTextFile(`${dir}/build.sh`, "#!/bin/sh\n", executable);
+    const { success, stderr } = await new Deno.Command("bash", {
+      args: [`${dir}/scripts/parity-gate.sh`],
+      env: {
+        CALLS: calls,
+        HOME: `${dir}/home`,
+        PATH: `${dir}/bin:${Deno.env.get("PATH")}`,
+      },
+      stdout: "null",
+      stderr: "piped",
+    }).output();
+    assert(success, new TextDecoder().decode(stderr));
+    const last = (await Deno.readTextFile(calls)).trim().split("\n").at(-1)!;
+    return last.split(" ").filter((word) => word.startsWith("test/"));
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+}
+
+/** Fails unless the gate runs the training test, and its plan says so. */
+async function assertRunsTraining(script: string): Promise<string[]> {
+  const files = await parityTestsRun(script);
+  assert(
+    files.includes(TRAINING_TEST),
+    `the gate does not run ${TRAINING_TEST}`,
+  );
+  return files;
+}
+
+Deno.test("parity-gate.sh runs the training fixtures (Issue #4585)", async () => {
+  const files = await assertRunsTraining(await Deno.readTextFile(SCRIPT));
+
+  const { stdout } = await runScript(["--dry-run"]);
+  assertEquals(
+    stdout.split("\n").map((line) => line.trim())
+      .filter((line) => line.startsWith("test/")),
+    files,
+    "--dry-run must name the files that the gate runs",
+  );
+});
+
+Deno.test("a gate without the training fixtures is refused (Issue #4585)", async () => {
+  const script = await Deno.readTextFile(SCRIPT);
+  const without = script.split("\n")
+    .filter((line) => !line.includes(TRAINING_TEST)).join("\n");
+  assert(without !== script);
+  await assertRejects(
+    () => assertRunsTraining(without),
+    AssertionError,
+    `the gate does not run ${TRAINING_TEST}`,
+  );
 });
 
 Deno.test(
