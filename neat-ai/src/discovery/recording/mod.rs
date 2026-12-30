@@ -17,6 +17,9 @@ mod chunks;
 pub mod coverage;
 mod recorder;
 
+/// The name of the file with a recording.
+pub(super) const RECORDING: &str = "discovery_data.parquet";
+
 /// When the samples so far go to disk.
 #[derive(Debug, Clone, Copy)]
 pub struct ChunkSize {

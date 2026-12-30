@@ -106,7 +106,7 @@ export interface MemoryConfig {
    * The discovery worker runs on a small default V8 heap (~269 MB), so after
    * the recording phase the V8 heap fraction sits near the critical threshold
    * even though the bulk of memory is native/Rust RSS with plenty of headroom.
-   * The `AnalysisHeapGuard` would then mis-classify a healthy run as CRITICAL
+   * A search would then mis-classify a healthy run as CRITICAL
    * and abort analysis (see GRQ-23).
    *
    * When this is `> 0`, a worker-V8-only CRITICAL sample no longer forces an

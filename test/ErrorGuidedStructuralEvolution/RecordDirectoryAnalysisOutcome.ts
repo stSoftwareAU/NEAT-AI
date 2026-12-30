@@ -1,32 +1,34 @@
-/**
- * `recordDirectory` reports why a discovery pass produced no candidates
- * (the discovery analysis outcome carried to `discoveryDir` callers). These tests pin the labels for the record-phase
- * early exits, so a caller can tell a skipped pass from a genuine empty search.
- */
-import { recordTrainingData } from "@architecture/ErrorGuidedStructuralEvolution/Recording.ts";
-import { stubRecording } from "./_stubRecording.ts";
-import { assertEquals } from "@std/assert";
-import { join } from "@std/path/join";
+import {
+  assert,
+  assertEquals,
+  assertRejects,
+  assertStringIncludes,
+} from "@std/assert";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
+import { recordDirectory } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts";
+import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
+import {
+  adoptDiscoveryTeardownLatch,
+  DiscoveryTeardownLatch,
+} from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
+import { isRustGpuAvailable } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
-import { recordDirectory } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts";
-import type { DiscoverStructureDeps } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
+import { DiscoveryError } from "@errors/DiscoveryError.ts";
+import { TopologyError } from "@errors/TopologyError.ts";
 import { buildDiscoverResponsePayload } from "@multithreading/workers/WorkerProcessor.ts";
 import { chooseDiscoveryCompleteOutcome } from "@neat/DiscoveryOutcome.ts";
-import { initWasmForTests } from "../_initWasm.ts";
-import { noSquashes } from "./_noSquashes.ts";
-import { noFindings } from "./_neuronFindings.ts";
+import type { Logger } from "@utils/Logger.ts";
 
 /**
- * Await the recorder's cleanup so no temp-dir removal outlives the test.
- * Injected rather than set on the process (Issue #4034).
+ * What a whole search for structural improvements says to its caller, from the
+ * folder with training data to the outcome of the discovery event (GRQ #4609,
+ * Issue #5914). The crate's own tests cover how the search goes.
  */
-const awaitCleanupEnv = {
-  get: (key: string) =>
-    key === "NEAT_DISCOVERY_AWAIT_CLEANUP" ? "1" : undefined,
-};
+
+// The library may hold a handle that outlives a test.
+const HOW = { sanitizeResources: false, sanitizeOps: false };
 
 function makeCreature(): Creature {
   const creature = Creature.fromJSON({
@@ -41,221 +43,231 @@ function makeCreature(): Creature {
       { fromUUID: "hidden-1", toUUID: "output-0", weight: 0.5 },
     ],
   });
-  creature.validate();
   CreatureUtil.makeUUID(creature);
   return creature;
 }
 
-/** Write `fileCount` binary files of `recordCount` (input, output) records. */
-async function writeDataFiles(
-  dir: string,
-  fileCount: number,
-  recordCount: number,
+interface Setting {
+  creature: Creature;
+  /** Holds the training data. */
+  data: string;
+  /** Has a folder for each search while it runs. */
+  base: string;
+  lines: string[];
+  search: (options?: NeatOptions) => Promise<DiscoverResult>;
+}
+
+/** Gives `look` a folder with `files` files of `records` samples each. */
+async function withData(
+  { files, records }: { files: number; records: number },
+  look: (setting: Setting) => Promise<void>,
 ): Promise<void> {
-  for (let f = 0; f < fileCount; f++) {
-    const buffer = new Float32Array(recordCount * 2);
-    for (let i = 0; i < recordCount; i++) {
-      buffer[i * 2] = i;
-      buffer[i * 2 + 1] = i * 2;
-    }
-    // deno-lint-ignore no-await-in-loop
-    await Deno.writeFile(
-      join(dir, `sample-${f}.bin`),
-      new Uint8Array(buffer.buffer),
-    );
-  }
-}
-
-function makeDeps(
-  overrides: Partial<DiscoverStructureDeps> = {},
-): Partial<DiscoverStructureDeps> {
-  return {
-    env: awaitCleanupEnv,
-    isRustDiscoveryEnabled: () => true,
-    isRustLibraryAvailable: () => true,
-    recordTrainingData: stubRecording(),
-    analyseSquashes: noSquashes,
-    analyseNeurons: noFindings,
-    ...overrides,
-  };
-}
-
-async function runRecordDirectory(
-  fileCount: number,
-  recordCount: number,
-  options: NeatOptions,
-  deps: Partial<DiscoverStructureDeps>,
-) {
-  await initWasmForTests();
-  const tempDir = await Deno.makeTempDir({ prefix: "discovery-outcome-" });
+  const data = await Deno.makeTempDir({ prefix: "discovery-outcome-" });
+  const base = await Deno.makeTempDir({ prefix: "discovery-outcome-" });
+  const samples = Float32Array.from(
+    { length: records * 2 },
+    (_, at) => at % 2 === 0 ? at / 2 : at - 1,
+  );
+  const lines: string[] = [];
+  const log = (...parts: unknown[]) => void lines.push(parts.join(" "));
+  const logger: Logger = { debug: log, info: log, warn: log, error: log };
+  const creature = makeCreature();
   try {
-    await writeDataFiles(tempDir, fileCount, recordCount);
-    const config = createNeatConfig({
-      costName: "MSE",
-      costOfGrowth: 0,
-      discoverySampleRate: 1,
-      discoveryBatchSize: 1,
-      discoveryRustFlushRecords: 2,
-      discoveryMaxNeurons: 1,
-      threads: 1,
-      log: 0,
-      // Own directory: parallel test files share the working directory, and
-      // the same creature always maps to the same discovery directory name.
-      discoveryBaseDirectory: join(tempDir, "discovery"),
-      ...options,
+    await Promise.all(
+      Array.from(
+        { length: files },
+        (_, at) =>
+          Deno.writeFile(
+            `${data}/sample-${at}.bin`,
+            new Uint8Array(samples.buffer),
+          ),
+      ),
+    );
+    await look({
+      creature,
+      data,
+      base,
+      lines,
+      search: (options) =>
+        recordDirectory(
+          creature,
+          data,
+          createNeatConfig({
+            costName: "MSE",
+            discoverySampleRate: 1,
+            discoveryRecordTimeOutMinutes: 1,
+            discoveryAnalysisTimeoutMinutes: 1,
+            discoveryBaseDirectory: base,
+            log: 1,
+            logger,
+            ...options,
+          }),
+        ),
     });
-    const result = await recordDirectory(
-      makeCreature(),
-      tempDir,
-      config,
-      deps,
-    );
-    // However it ends, it tidies up after itself.
-    const left = await Array.fromAsync(
-      Deno.readDir(config.discoveryBaseDirectory!),
-    );
-    assertEquals(left.map(({ name }) => name), []);
-    return result;
+    const left = await Array.fromAsync(Deno.readDir(base));
+    assertEquals(left.map(({ name }) => name), [], "nothing stays behind");
   } finally {
-    try {
-      // deno-lint-ignore no-sync-fn-in-async-fn
-      Deno.removeSync(tempDir, { recursive: true });
-    } catch {
-      // Ignore cleanup errors
-    }
+    await Deno.remove(data, { recursive: true });
+    await Deno.remove(base, { recursive: true });
   }
 }
 
-Deno.test("recordDirectory labels a failed recording flush as skipped-recording-failed", async () => {
-  const result = await runRecordDirectory(
-    1,
-    4,
-    {
-      discoveryRecordTimeOutMinutes: 1,
-      discoveryAnalysisTimeoutMinutes: 1,
-    },
-    makeDeps({
-      recordTrainingData: stubRecording({ complete: false, recording: null }),
+/** The outcome that a caller of the worker is told. */
+function toldOutcome(result: DiscoverResult): string {
+  return chooseDiscoveryCompleteOutcome(buildDiscoverResponsePayload(result));
+}
+
+async function holdsSomething(folder: string): Promise<boolean> {
+  for await (const _ of Deno.readDir(folder)) return true;
+  return false;
+}
+
+Deno.test(
+  "recordDirectory labels a pass that searched to the end as completed, or says that it had no GPU",
+  HOW,
+  () =>
+    withData({ files: 2, records: 4 }, async ({ creature, lines, search }) => {
+      const result = await search();
+      assertEquals(result.ID, creature.uuid);
+      // Only a GPU can look for new synapses and neurons.
+      const gpu = await isRustGpuAvailable();
+      assertEquals(
+        result.analysisOutcome,
+        gpu ? "completed" : "native-analysis-unavailable",
+      );
+      assertEquals(result.recordCoverage, undefined);
+      assertEquals(
+        toldOutcome(result),
+        gpu ? "no_change" : "analysis_incomplete",
+      );
+      // The search says this when all is done, after the last regular look.
+      assertStringIncludes(lines.join("\n"), "Discovery Performance Summary");
     }),
-  );
+);
 
-  assertEquals(result.analysisOutcome, "skipped-recording-failed");
-  assertEquals(
-    chooseDiscoveryCompleteOutcome(buildDiscoverResponsePayload(result)),
-    "analysis_incomplete",
-  );
-});
-
-Deno.test("recordDirectory labels a record timeout with too little coverage as skipped-record-coverage", async () => {
-  let blocked = false;
-  const result = await runRecordDirectory(
-    3,
-    20,
-    {
-      // A 0.6 s record budget, spent before the first file is read.
-      discoveryRecordTimeOutMinutes: 0.01,
-      discoveryAnalysisTimeoutMinutes: 1,
-      discoveryMinRecordCoverage: 0.5,
-    },
-    makeDeps({
-      recordTrainingData, // the real one
-      isRustDiscoveryEnabled: () => {
-        if (blocked) return true;
-        blocked = true;
-        // The time to record in runs from the start, before this is asked for.
-        // So it is up by the first sample, of which one is recorded still.
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 650);
-        return true;
-      },
+Deno.test(
+  "recordDirectory labels a recording that failed as skipped-recording-failed",
+  HOW,
+  () =>
+    withData({ files: 1, records: 4 }, async (setting) => {
+      // The search keeps what is in the folder, and cannot use this.
+      const folder = `${setting.base}/${setting.creature.uuid}`;
+      await Deno.mkdir(folder);
+      await Deno.writeTextFile(`${folder}/chunks`, "");
+      const result = await setting.search({ discoverySkipRecordPhase: true });
+      assertEquals(result.analysisOutcome, "skipped-recording-failed");
+      assertEquals(toldOutcome(result), "analysis_incomplete");
+      assertStringIncludes(setting.lines.join("\n"), "chunks");
     }),
-  );
+);
 
-  assertEquals(result.analysisOutcome, "skipped-record-coverage");
-  // GRQ #5914: the skip carries what recording achieved, across the worker
-  // payload too.
-  assertEquals(result.recordCoverage?.recordsProcessed, 1);
-  assertEquals(result.recordCoverage?.totalFiles, 3);
-  assertEquals(result.recordCoverage?.fileSetSize, 3);
-  assertEquals(
-    buildDiscoverResponsePayload(result).recordCoverage,
-    result.recordCoverage,
-  );
-  assertEquals(
-    chooseDiscoveryCompleteOutcome(buildDiscoverResponsePayload(result)),
-    "analysis_incomplete",
-  );
-});
-
-Deno.test("recordDirectory labels a pass that searched to the end as completed", async () => {
-  const result = await runRecordDirectory(
-    1,
-    4,
-    {
-      discoveryRecordTimeOutMinutes: 1,
-      discoveryAnalysisTimeoutMinutes: 1,
-    },
-    makeDeps(),
-  );
-
-  assertEquals(result.analysisOutcome, "completed");
-  assertEquals(
-    chooseDiscoveryCompleteOutcome(buildDiscoverResponsePayload(result)),
-    "no_change",
-  );
-});
-
-/** What came of 200 files when the time was enough for only 81 of them. */
-const NARROWED = {
-  records: 81,
-  files: 81,
-  fileSet: 81,
-  projectedCoverage: 0.45,
-  elapsed: 3_240_000,
-};
-
-const TIMES = {
-  discoveryRecordTimeOutMinutes: 60,
-  discoveryAnalysisTimeoutMinutes: 1,
-};
-
-Deno.test("recordDirectory analyses a recording that settled for fewer files (#5914)", async () => {
-  const result = await runRecordDirectory(
-    200,
-    1,
-    TIMES,
-    makeDeps({ recordTrainingData: stubRecording(NARROWED) }),
-  );
-
-  assertEquals(result.analysisOutcome, "completed");
-  assertEquals(result.recordCoverage, undefined);
-});
-
-Deno.test("recordDirectory reports how far a recording with too little in it got (#5914)", async () => {
-  const result = await runRecordDirectory(
-    200,
-    1,
-    TIMES,
-    makeDeps({
-      recordTrainingData: stubRecording({
-        ...NARROWED,
-        records: 22,
-        files: 22,
-        timedOut: true,
-        coverage: 22 / 81,
-        elapsed: 3_600_000,
-        tooLittle: "too few files",
-      }),
+Deno.test(
+  "recordDirectory names the training data that it cannot read",
+  HOW,
+  () =>
+    withData({ files: 1, records: 4 }, async ({ data, search }) => {
+      await Deno.writeFile(`${data}/damaged.bin`, new Uint8Array(7));
+      await assertRejects(search, DiscoveryError, "damaged.bin");
     }),
-  );
+);
 
-  assertEquals(result.analysisOutcome, "skipped-record-coverage");
-  assertEquals(result.recordCoverage, {
-    filesProcessed: 22,
-    fileSetSize: 81,
-    totalFiles: 200,
-    recordsProcessed: 22,
-    coverageFraction: 22 / 81,
-    projectedCoverageFraction: 0.45,
-    recordsPerSec: 22 / 3600,
-  });
-});
+Deno.test(
+  "recordDirectory labels a record timeout with too little coverage as skipped-record-coverage",
+  HOW,
+  () =>
+    withData({ files: 3, records: 20_000 }, async ({ search }) => {
+      const result = await search({
+        discoveryRecordTimeOutMinutes: 1e-9,
+        discoveryMinRecordCoverage: 0.5,
+      });
+      assertEquals(result.analysisOutcome, "skipped-record-coverage");
+      const coverage = result.recordCoverage;
+      assert(coverage);
+      assertEquals([coverage.totalFiles, coverage.fileSetSize], [3, 3]);
+      assert(coverage.recordsProcessed >= 1);
+      assert(coverage.coverageFraction < 0.5);
+      assertEquals(
+        buildDiscoverResponsePayload(result).recordCoverage,
+        coverage,
+      );
+      assertEquals(toldOutcome(result), "analysis_incomplete");
+    }),
+);
+
+Deno.test(
+  "recordDirectory looks first at the neurons that it was given, by UUID or by id",
+  HOW,
+  () =>
+    withData({ files: 1, records: 4 }, async ({ creature, lines, search }) => {
+      const output = creature.neurons.at(-1)!;
+      await search({
+        discoveryFocusNeuronUUIDs: ["hidden-1", output.id, "nobody"],
+      });
+      const all = lines.join("\n");
+      assertStringIncludes(all, "focus neurons: hidden-1, output-0");
+      assertStringIncludes(all, "Forced focus neuron 'nobody' did not resolve");
+    }),
+);
+
+Deno.test(
+  "recordDirectory refuses a creature whose UUID leads out of the folder (Issue #3670)",
+  HOW,
+  () =>
+    withData({ files: 1, records: 4 }, async ({ creature, search }) => {
+      creature.uuid = "../../escape";
+      await assertRejects(search, TopologyError, "../../escape");
+    }),
+);
+
+/** Runs `work` as a worker that can be told to end. */
+async function inWorker(
+  work: (latch: DiscoveryTeardownLatch) => Promise<void>,
+): Promise<void> {
+  const latch = new DiscoveryTeardownLatch();
+  adoptDiscoveryTeardownLatch(latch.buffer);
+  try {
+    await work(latch);
+  } finally {
+    adoptDiscoveryTeardownLatch(new DiscoveryTeardownLatch().buffer);
+  }
+}
+
+Deno.test(
+  "recordDirectory stops once the worker is about to end",
+  HOW,
+  () =>
+    inWorker((latch) =>
+      withData({ files: 50, records: 200_000 }, async ({ base, search }) => {
+        const begun = performance.now();
+        const searching = assertRejects(
+          () => search({ discoveryRustFlushRecords: 10_000 }),
+          DiscoveryError,
+          "worker teardown has begun",
+        );
+        // Until it has a folder it has not begun.
+        // deno-lint-ignore no-await-in-loop
+        while (!await holdsSomething(base)) {
+          // deno-lint-ignore no-await-in-loop
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+        latch.begin();
+        await searching;
+        assert(performance.now() - begun < 30_000);
+      })
+    ),
+);
+
+// The last one, because the process does not ask for the library again.
+Deno.test(
+  "recordDirectory labels an unavailable discovery library as skipped-discovery-unavailable",
+  HOW,
+  () =>
+    inWorker((latch) =>
+      withData({ files: 1, records: 4 }, async ({ lines, search }) => {
+        latch.begin();
+        const result = await search();
+        assertEquals(result.analysisOutcome, "skipped-discovery-unavailable");
+        assertStringIncludes(lines.join("\n"), "worker teardown has begun");
+      })
+    ),
+);

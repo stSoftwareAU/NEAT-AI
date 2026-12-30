@@ -16,9 +16,7 @@ export type {
 // Library management and availability
 export {
   assertRustDiscoveryAvailable,
-  cancelAnalysisMemoryPressure,
   closeRustLibrary,
-  getDiscoveryMemoryUsageBytes,
   getDiscoveryVersion,
   getGpuBackendInfo,
   getRustGpuBackend,

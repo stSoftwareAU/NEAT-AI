@@ -194,12 +194,12 @@ let info;
 let failure;
 if (mode === ${JSON.stringify(PARK_IN_INPUT)}) {
   const parked = { toJSON: () => (park(), null) };
-  failure = await failureOf(callNative({ parked }));
+  failure = await failureOf(callNeatAiAsync("discovery.discover", { parked }));
 } else {
   park();
   gpuAvailable = await lib.isRustGpuAvailable();
   info = await lib.getGpuBackendInfo();
-  failure = await failureOf(analyseNeurons({ neurons: ["output-0"] }));
+  failure = await failureOf(callNeatAiAsync("discovery.discover", {}));
 }
 const teardownReason = latchMod.discoveryTeardownReason() ?? null;
 self.postMessage({
@@ -229,8 +229,7 @@ interface LatchWorker {
 
 /**
  * Starts a worker that adopts `latch`, then runs `body` with `lib`, `latchMod`,
- * `analyseNeurons`, `callNative` (the same call without a look at the GPU),
- * `failureOf` and the `gate` cells in scope.
+ * `callNeatAiAsync`, `failureOf` and the `gate` cells in scope.
  */
 async function startLatchWorker(
   body: string,
@@ -248,18 +247,12 @@ const latchMod = await import(${
 const lib = await import(${
       JSON.stringify(moduleUrl("RustDiscoveryLibrary.ts"))
     });
-const { analyseNeurons } = await import(${
-      JSON.stringify(moduleUrl("NeuronAnalysis.ts"))
-    });
 const { callNeatAiAsync } = await import(${
       JSON.stringify(
         new URL("../../src/utils/NeatAiLibrary.ts", import.meta.url).href,
       )
     });
-const callNative = (request) =>
-  callNeatAiAsync("discovery.analyseNeurons", request);
-const failureOf = (analysis) =>
-  analysis.then(() => null, (error) => error.message);
+const failureOf = (call) => call.then(() => null, (error) => error.message);
 self.onmessage = async (event) => {
   latchMod.adoptDiscoveryTeardownLatch(event.data.latch, event.data.gpuLifecycleId);
   const gate = new Int32Array(event.data.gate);
@@ -359,7 +352,8 @@ async function runLatchWorker(
 }
 
 /** An analysis that is let in, or not, before it opens the recording. */
-const ANALYSIS_IN_LIFECYCLE = `await failureOf(callNative({
+const ANALYSIS_IN_LIFECYCLE =
+  `await failureOf(callNeatAiAsync("discovery.analyseNeurons", {
   recording: "/nonexistent/issue_2588.parquet",
   creature: {
     neurons: [{ uuid: "output-0", type: "output", squash: "IDENTITY", bias: 0 }],

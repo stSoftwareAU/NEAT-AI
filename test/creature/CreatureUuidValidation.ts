@@ -1,7 +1,6 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
-import { DiscoverStructure } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
 import { assertPathContained } from "@utils/PathContainment.ts";
 
@@ -107,37 +106,6 @@ Deno.test("exportJSON round-trip survives uuid validation", () => {
   const clone = Creature.fromJSON(original.exportJSON());
   assertEquals(clone.neurons.length, original.neurons.length);
   assertEquals(clone.synapses.length, original.synapses.length);
-});
-
-Deno.test("DiscoverStructure refuses a temp dir outside its base directory", () => {
-  const creature = Creature.fromJSON(baseJSON());
-  // Bypass the deserialisation guard to prove the second layer holds on its
-  // own — any future caller-supplied component is contained too.
-  creature.uuid = "../../escape";
-
-  assertThrows(
-    () =>
-      new DiscoverStructure(creature, 60, undefined, {}, {
-        baseDirectory: ".discovery/issue-3670",
-      }),
-    ValidationError,
-    "escapes base directory",
-  );
-});
-
-Deno.test("DiscoverStructure accepts a contained temp dir", async () => {
-  const creature = Creature.fromJSON(baseJSON());
-  creature.uuid = crypto.randomUUID();
-  const baseDirectory = `.discovery/issue-3670-${creature.uuid}`;
-
-  try {
-    const discover = new DiscoverStructure(creature, 60, undefined, {}, {
-      baseDirectory,
-    });
-    assertEquals(typeof discover, "object");
-  } finally {
-    await Deno.remove(baseDirectory, { recursive: true });
-  }
 });
 
 Deno.test("assertPathContained allows the base itself and descendants", () => {

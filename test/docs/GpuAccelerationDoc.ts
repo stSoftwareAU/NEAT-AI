@@ -3,23 +3,19 @@
  * sibling docs that repeated its CPU-fallback claim.
  *
  * Four documents told operators that discovery analysis "falls back to CPU"
- * when no GPU adapter is present. It does not: `analyseNeurons()` refuses the
- * call with "GPU adapter not available", and NEAT-AI-Discovery itself
+ * when no GPU adapter is present. It does not: the search goes on without that
+ * analysis, "GPU adapter not available", and NEAT-AI-Discovery itself
  * hard-requires a GPU for synapse/neuron analysis. These are "what" tests —
  * each documented claim is exercised against the real code path, so the docs
  * cannot silently drift back.
  */
 
-import { stubRecording } from "../ErrorGuidedStructuralEvolution/_stubRecording.ts";
-import { recordSamples } from "../ErrorGuidedStructuralEvolution/_recordSamples.ts";
-import { noGpu } from "../ErrorGuidedStructuralEvolution/_neuronFindings.ts";
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { createNeatConfig, getGpuBackendInfo } from "../../mod.ts";
-import { DiscoverStructure } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
+import { makeDataDir } from "@architecture/DataSet.ts";
+import { recordDirectory } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
-import { getLogger, setLogger } from "@utils/Logger.ts";
-import { initWasmForTests } from "../_initWasm.ts";
 
 /** Builds a creature with a hidden neuron suitable for discovery analysis. */
 function makeTestCreature(): Creature {
@@ -70,46 +66,46 @@ Deno.test({
   },
 });
 
-Deno.test("GPU doc — a GPU-less analysis yields no candidates, not CPU results", async () => {
-  await initWasmForTests();
-  const creature = makeTestCreature();
-  const warnings: string[] = [];
-  const before = getLogger();
-  const ignore = () => {};
-  setLogger({
-    debug: ignore,
-    info: ignore,
-    warn: (...parts: unknown[]) => warnings.push(parts.join(" ")),
-    error: ignore,
-  });
-  const baseDirectory = await Deno.makeTempDir();
-  const structure = new DiscoverStructure(creature, 60, 100, {
-    isRustDiscoveryEnabled: () => true,
-    isRustLibraryAvailable: () => true,
-    recordTrainingData: stubRecording(),
-    // What the shipped analysis does on a GPU-less host.
-    analyseNeurons: noGpu,
-  }, { baseDirectory });
-  try {
-    structure.initialize();
-    await recordSamples(structure, [{
-      input: Float32Array.from([0.1, 0.2]),
-      output: Float32Array.from([0.3]),
-    }]);
-    const focusId = creature.neurons
-      .find((neuron) => neuron.uuid === "output-0")!.id;
-    assertEquals(
-      await structure.analyseSelectedNeurons([focusId]),
-      undefined,
-      "no CPU path exists — the analysis produces no candidates at all",
-    );
-  } finally {
-    await structure.cleanUp();
-    await Deno.remove(baseDirectory, { recursive: true });
-    setLogger(before);
-  }
-  assertStringIncludes(warnings[0], "synapse/neuron analysis unavailable");
-  assertStringIncludes(warnings[0], "GPU adapter not available");
+Deno.test({
+  name: "GPU doc — a GPU-less analysis yields no candidates, not CPU results",
+  ignore: (await getGpuBackendInfo()).available,
+  sanitizeResources: false,
+  sanitizeOps: false,
+  async fn() {
+    const warnings: string[] = [];
+    const ignore = () => {};
+    const warn = (...parts: unknown[]) => void warnings.push(parts.join(" "));
+    const samples = Array.from({ length: 40 }, (_, at) => ({
+      input: new Float32Array([at / 40, 1 - at / 40]),
+      output: new Float32Array([at % 2]),
+    }));
+    const data = makeDataDir(samples, samples.length);
+    const discoveryBaseDirectory = await Deno.makeTempDir();
+    try {
+      const found = await recordDirectory(
+        makeTestCreature(),
+        data,
+        createNeatConfig({
+          discoveryBaseDirectory,
+          discoverySampleRate: 1,
+          log: 1,
+          logger: { debug: ignore, info: ignore, warn, error: warn },
+        }),
+      );
+      assertEquals(found.analysisOutcome, "native-analysis-unavailable");
+      assertEquals(
+        [found.addHelpfulSynapses, found.addHelpfulNeurons],
+        [undefined, undefined],
+        "no CPU path exists — the analysis produces no candidates at all",
+      );
+    } finally {
+      await Deno.remove(discoveryBaseDirectory, { recursive: true });
+      await Deno.remove(data, { recursive: true });
+    }
+    const said = warnings.join("\n");
+    assertStringIncludes(said, "synapse/neuron analysis unavailable");
+    assertStringIncludes(said, "GPU adapter not available");
+  },
 });
 
 Deno.test("GPU doc — requireGpu is not a NeatOptions key", () => {
@@ -125,7 +121,7 @@ Deno.test("GPU doc — the corrected docs keep the false claims out", async () =
     {
       file: "docs/GPU_ACCELERATION.md",
       text: "analyzeSynapses",
-      why: "no such function exists; the entry point is analyseNeurons()",
+      why: "no such function exists; the library analyses neurons itself",
     },
     {
       file: "docs/GPU_ACCELERATION.md",

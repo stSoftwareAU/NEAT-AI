@@ -118,12 +118,12 @@ see the real memory holder.
 > ceiling. When the runtime cannot report the limit the monitor falls back to
 > `heapTotal` (legacy behaviour).
 >
-> **Discovery shares this denominator.** The Discovery analysis-extension guard
-> (`AnalysisHeapGuard.sampleHeapPressure`) resolves its pressure fraction with
-> the same `resolveHeapLimit` helper, so the guard's degrade/abort decisions and
-> the `MemoryMonitor` pressure level agree for the same `Deno.memoryUsage()` /
-> V8 sample (Issue #3433). The guard's off-heap RSS / `nativeBudgetBytes` abort
-> rules (Issue #3025) still apply on top of the corrected V8 fraction.
+> **Discovery shares this denominator.** A discovery search measures the heap
+> against the same limit (`resolveHeapLimit`), so its decisions and the
+> `MemoryMonitor` pressure level agree for the same `Deno.memoryUsage()` / V8
+> sample (Issue #3433). The search's rules for off-heap RSS and
+> `nativeBudgetBytes` (Issue #3025) still apply on top of the corrected V8
+> fraction.
 
 **Step 2 — Adjust `MemoryMonitor` thresholds:**
 
@@ -339,11 +339,11 @@ to make the guards off-heap aware:
 | `0` (default)       | aborts (legacy)          | aborts          |
 | `> 0`               | continues (RSS headroom) | aborts (OOM)    |
 
-The decision lives in the pure, unit-tested `shouldAbortOnHeapPressure`: a
-CRITICAL sample driven only by the V8 fraction no longer aborts while RSS stays
-within `nativeBudgetBytes`, but RSS exceeding the budget — or RSS being
-unreported — still aborts, so a genuine OOM is never masked. The default of `0`
-preserves the legacy V8-only behaviour.
+The decision lives in `Limits::is_short`
+(`neat-ai/src/discovery/search/memory.rs`): a CRITICAL sample driven only by the
+V8 fraction no longer aborts while RSS stays within `nativeBudgetBytes`, but RSS
+exceeding the budget — or RSS being unreported — still aborts, so a genuine OOM
+is never masked. The default of `0` preserves the legacy V8-only behaviour.
 
 ```mermaid
 flowchart TD
@@ -365,8 +365,8 @@ flowchart TD
 
 #### Degrade and continue at the extension boundary (Issue #3296)
 
-The extension-boundary guard used to **skip-to-partial**: on CRITICAL heap
-pressure it returned an empty `DiscoverResult` carrying
+When memory was short after the recording, a search used to **skip-to-partial**:
+it returned an empty `DiscoverResult` carrying
 `heapAbortedAtExtensionBoundary: true`, logging
 `[Neat] Discovery <id> analysis aborted: heap CRITICAL at extension boundary`.
 
@@ -375,26 +375,21 @@ pressure it returned an empty `DiscoverResult` carrying
 > degraded skip that returns zero candidates is still a failure: the iteration
 > did no useful work. Do **not** re-attempt the skip-to-partial approach.
 
-The production boundary now **degrades and continues** instead
-(`resolveDegradedAnalysisBoundary`):
+A search now **degrades and continues** instead:
 
-- **Reduce the footprint** — `computeDegradedAnalysisKnobs` cuts the focus
-  breadth to a quarter of the neurons (floored at one) and bounds the Rust FFI
-  combined-analysis chunks to a small chunk. The degrade decision is logged with
-  each reduced knob's `from->to` value.
-- **Run one minimal-footprint pass to completion** — `DataRecorder` runs
-  `runAnalysisLoop` with the degraded knobs and a `degradedFirstPass` signal, so
-  the first (retry-attempt 0) pass runs through — including its first chunk —
-  rather than aborting immediately. Subsequent iterations honour the in-loop
-  guard normally, so a run that stays CRITICAL still bails with whatever
+- **Reduce the footprint** — it looks at a quarter of the neurons (at least
+  one), in groups of at most four. The decision is logged with each reduced
+  number's `from->to` value.
+- **Run one minimal-footprint pass to completion** — the first pass runs
+  through, including its first group, rather than aborting immediately. Later
+  passes stop as usual, so a run that stays CRITICAL still ends with whatever
   candidates it has found.
 
 The outcome is a genuine completion — candidates, or an honest no-improvement
 result — instead of a zero-candidate skip.
 
-The legacy skip-to-partial function `resolveHeapAbortBoundary` (and its
-`heapAbortedAtExtensionBoundary` wire contract) is **retained only for its unit
-tests**; it is no longer the production path.
+No search sets `heapAbortedAtExtensionBoundary` any more. It is still part of
+what a `DiscoverResult` may hold.
 
 ## 🧊 Silent single-worker generation: GC thrash excluded (Issue #4069)
 

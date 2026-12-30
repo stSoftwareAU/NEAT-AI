@@ -12,13 +12,13 @@
  *     at async persistDiscoverResultCheckpoint (WorkerProcessor.ts:98:3)
  * ```
  *
- * `DataRecorder.runCleanup` had left `.discovery/<uuid>/` being removed in the
- * background, and `WorkerProcessor.process` wrote the checkpoint into it. Every
- * completed Discovery task lost the analysis it had just paid minutes for.
+ * The search had left `.discovery/<uuid>/` being removed in the background, and
+ * `WorkerProcessor.process` wrote the checkpoint into it. Every completed
+ * Discovery task lost the analysis it had just paid minutes for. A search now
+ * removes its folder before it answers.
  *
  * These tests assert the **artefact** — the checkpoint file and its contents —
- * not the absence of a throw, and they order events with a promise the test
- * controls rather than with elapsed time.
+ * not the absence of a throw.
  */
 
 import { assert, assertEquals } from "@std/assert";
@@ -26,11 +26,12 @@ import { join } from "@std/path";
 import {
   buildDiscoverResponsePayload,
   discoverResultCheckpointPath,
-  persistDiscoverResultCheckpoint,
   persistDiscoverResultCheckpointOrReport,
 } from "@multithreading/workers/WorkerProcessor.ts";
-import { trackDiscoveryCleanup } from "@discovery/DiscoveryCleanupBarrier.ts";
-import { removeDiscoveryTempDir } from "@discovery/DiscoveryTempDirRemoval.ts";
+import { Creature } from "@creature";
+import { makeDataDir } from "@architecture/DataSet.ts";
+import { recordDirectory } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts";
+import { createNeatConfig } from "@config/NeatConfig.ts";
 import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
 
@@ -52,110 +53,68 @@ function completedDiscoverResult(id: string): DiscoverResult {
   } as unknown as DiscoverResult;
 }
 
-/** A discovery run directory with a parquet file in it, as a real run leaves. */
-async function makeRunDir(
-  uuid: string,
-): Promise<{ base: string; run: string }> {
-  const base = await Deno.makeTempDir({ prefix: "grq-4609-discovery-" });
-  const run = join(base, uuid);
-  await Deno.mkdir(run, { recursive: true });
-  await Deno.writeTextFile(join(run, "discovery_data.parquet"), "parquet");
-  return { base, run };
+async function namesIn(folder: string): Promise<string[]> {
+  const entries = await Array.fromAsync(Deno.readDir(folder));
+  return entries.map(({ name }) => name);
 }
 
-/**
- * Starts the recursive removal `runCleanup` leaves in flight, held on a gate
- * the test releases. `state.removed` flips once the directory has actually
- * gone, so ordering is asserted from observed events rather than from elapsed
- * time.
- */
-function startHeldCleanup(runDir: string, discoveryId: string): {
-  release: () => void;
-  state: { removed: boolean };
-} {
-  const state = { removed: false };
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-
-  const cleanup = removeDiscoveryTempDir(runDir, {
-    remove: async (dir) => {
-      await gate;
-      await Deno.remove(dir, { recursive: true });
-      state.removed = true;
-    },
-  });
-  trackDiscoveryCleanup(discoveryId, cleanup);
-
-  return { release, state };
-}
-
-Deno.test(
-  "worker checkpoint is on disk after a Discovery task whose cleanup was in flight (GRQ #4609)",
-  async () => {
-    const uuid = "102e5edb-53f5-5634-b422-9f8b2576ff29";
-    const { base, run } = await makeRunDir(uuid);
+Deno.test({
+  name:
+    "a checkpoint written right after a search stays, and is all that the search leaves (GRQ #4609/#3790)",
+  // The library may hold a handle that outlives a test.
+  sanitizeResources: false,
+  sanitizeOps: false,
+  fn: async () => {
+    const base = await Deno.makeTempDir({ prefix: "grq-4609-discovery-" });
+    const samples = Array.from({ length: 40 }, (_, i) => ({
+      input: new Float32Array([i / 40, 1 - i / 40]),
+      output: new Float32Array([(i % 4) / 4]),
+    }));
+    const dataDir = makeDataDir(samples, samples.length);
     try {
-      const result = completedDiscoverResult(uuid);
-      const checkpointPath = discoverResultCheckpointPath(uuid, base);
-      const { release, state } = startHeldCleanup(run, uuid);
-
-      let wroteAfterRemoval = false;
-      const write = persistDiscoverResultCheckpoint(result, checkpointPath)
-        .then(() => {
-          wroteAfterRemoval = state.removed;
-        });
-
-      release();
-      await write;
-
+      const { ID: uuid, analysisOutcome } = await recordDirectory(
+        new Creature(2, 1, { layers: [{ count: 2 }] }),
+        dataDir,
+        createNeatConfig({
+          discoveryBaseDirectory: base,
+          discoverySampleRate: 1,
+          discoveryRecordTimeOutMinutes: 0.5,
+          discoveryAnalysisTimeoutMinutes: 0.05,
+          log: 0,
+        }),
+      );
       assert(
-        wroteAfterRemoval,
-        "the checkpoint was written while the run directory was still being removed",
+        ["completed", "native-analysis-unavailable"].includes(
+          analysisOutcome!,
+        ),
+        `the search recorded, so it had a folder: ${analysisOutcome}`,
+      );
+      assertEquals(await namesIn(base), [], "the search has cleaned up");
+
+      const checkpointPath = discoverResultCheckpointPath(uuid, base);
+      assertEquals(
+        await persistDiscoverResultCheckpointOrReport(
+          completedDiscoverResult(uuid),
+          checkpointPath,
+        ),
+        checkpointPath,
       );
 
-      // The artefact, not the absence of a throw: the completed analysis is
-      // recoverable from disk once the task has finished.
+      // A second top-level directory here fails GRQ's snapshot (Issue #3790).
+      assertEquals(await namesIn(base), [uuid]);
+      assertEquals(await namesIn(join(base, uuid)), [
+        "worker-result-checkpoint.json",
+      ]);
       const roundTrip = JSON.parse(await Deno.readTextFile(checkpointPath));
       assertEquals(roundTrip.ID, uuid);
       assertEquals(roundTrip.candidateSquashes.length, 17);
       assertEquals(roundTrip.removalCandidates.length, 21);
     } finally {
       await Deno.remove(base, { recursive: true });
+      await Deno.remove(dataDir, { recursive: true });
     }
   },
-);
-
-Deno.test(
-  "the checkpoint leaves exactly one run directory under the discovery base (GRQ #4609/#3790)",
-  async () => {
-    const uuid = "202e5edb-53f5-5634-b422-9f8b2576ff29";
-    const { base, run } = await makeRunDir(uuid);
-    try {
-      const checkpointPath = discoverResultCheckpointPath(uuid, base);
-      const { release } = startHeldCleanup(run, uuid);
-
-      const write = persistDiscoverResultCheckpoint(
-        completedDiscoverResult(uuid),
-        checkpointPath,
-      );
-      release();
-      await write;
-
-      // A second top-level directory here fails GRQ's snapshot (Issue #3790).
-      const topLevel: string[] = [];
-      for await (const entry of Deno.readDir(base)) topLevel.push(entry.name);
-      assertEquals(topLevel, [uuid]);
-
-      const runEntries: string[] = [];
-      for await (const entry of Deno.readDir(run)) runEntries.push(entry.name);
-      assertEquals(runEntries, ["worker-result-checkpoint.json"]);
-    } finally {
-      await Deno.remove(base, { recursive: true });
-    }
-  },
-);
+});
 
 Deno.test(
   "a checkpoint that cannot be written is reported loudly and keeps the analysis (GRQ #4609)",

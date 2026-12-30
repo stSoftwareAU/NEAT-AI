@@ -154,6 +154,19 @@ fn round(digits: &[u8], keep: usize) -> String {
     String::from_utf8(kept).expect("the digits are ASCII")
 }
 
+/// `number` with a comma between the thousands.
+pub fn grouped(number: usize) -> String {
+    let digits = number.to_string();
+    let mut out = String::with_capacity(digits.len() * 4 / 3);
+    for (at, digit) in digits.char_indices() {
+        if at > 0 && (digits.len() - at).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -57,21 +57,6 @@ const STRIPPED_MODULES: readonly StrippedModule[] = [
     removed: ["moveNeuronToIndex"],
   },
   {
-    specifier:
-      "../../src/architecture/ErrorGuidedStructuralEvolution/DataRecorderRecording.ts",
-    removed: ["processDiscoveryFile"],
-  },
-  {
-    specifier:
-      "../../src/architecture/ErrorGuidedStructuralEvolution/AnalysisDegradeDecision.ts",
-    removed: ["DEGRADED_MAX_NEURONS_FACTOR"],
-  },
-  {
-    specifier:
-      "../../src/architecture/ErrorGuidedStructuralEvolution/DiscoveryAnalysisMemory.ts",
-    removed: ["DEFAULT_DISCOVERY_ANALYSIS_MEMORY_DEPS"],
-  },
-  {
     specifier: "../../src/breed/Father.ts",
     removed: ["DEFAULT_SYNTHETIC_ALIGNMENT_THRESHOLD"],
   },
@@ -111,9 +96,9 @@ Deno.test("Issue #3511 - file-local symbols are absent from the module namespace
     }
   }
 
-  // The 24 symbols listed in Issue #3511, less the ten whose modules have
-  // since been deleted outright.
-  assertEquals(checked, 14);
+  // The 24 symbols listed in Issue #3511, less the thirteen whose modules
+  // have since been deleted outright.
+  assertEquals(checked, 11);
 });
 
 Deno.test("Issue #3511 - modules keep the exports their consumers rely on", async () => {

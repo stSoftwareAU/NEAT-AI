@@ -15,7 +15,7 @@ import type {
   CandidateHarmfulNeuron,
   CandidateNeuron,
   CandidateSquash,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
+} from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
 import {
   buildDiscoveryCandidates,
   type DiscoveryChangeType,

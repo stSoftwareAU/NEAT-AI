@@ -42,6 +42,21 @@ impl Trace<'_> {
         Ok(Some(path))
     }
 
+    /// Writes the file, and says so in the log of `focus`. Discovery can do
+    /// without the file, so a failure only goes to the log.
+    pub(crate) fn note(&self, focus: &mut Focus) {
+        match self.write(focus) {
+            Ok(Some(path)) => focus.log.info(format!(
+                "Wrote focus selection analysis to {}",
+                path.display()
+            )),
+            Ok(None) => {}
+            Err(cause) => focus
+                .log
+                .warn(format!("Failed to write focus selection analysis: {cause}")),
+        }
+    }
+
     fn text(&self, focus: &Focus) -> JsonValue {
         let method = match focus.method {
             Method::All | Method::NoneViable => "all",

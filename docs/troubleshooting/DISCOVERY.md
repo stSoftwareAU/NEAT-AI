@@ -152,7 +152,7 @@ line instead. See
 [Turning the GPU off on a CPU-only host](../GPU_ACCELERATION.md#-turning-the-gpu-off-on-a-cpu-only-host).)
 This is **not fatal to evolution** — mutation, breeding, training and scoring
 all continue — but it **is fatal to discovery proposals**: the analysis kernels
-are GPU-only, so `analyseNeurons()` refuses the call and that pass produces no
+are GPU-only, so the analysis refuses to run and that pass produces no
 candidates.
 
 The GPU probe does not gate discovery _enablement_ — `isRustDiscoveryEnabled()`

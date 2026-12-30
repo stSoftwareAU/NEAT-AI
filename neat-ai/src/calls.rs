@@ -37,6 +37,7 @@ mod analysis;
 mod construction;
 mod focus;
 mod recording;
+mod search;
 
 type Answer = Result<Vec<(&'static str, JsonValue)>, Error>;
 
@@ -69,8 +70,15 @@ pub fn answer(request: &str) -> Result<String, Error> {
                 failure_cache::is_cached(request.path("cacheDir")?, &request.candidate()?)?;
             vec![("cached", JsonValue::Bool(cached))]
         }
+        "discovery.discover" => search::discover(&request)?,
+        "discovery.look" => search::look(&request)?,
+        // Packages before Issue #4472 ran the search in TypeScript. Only they make
+        // these calls, which go with version 1 of the contract.
         "discovery.record" => recording::record(&request)?,
         "discovery.stopRecording" => recording::stop(&request)?,
+        "discovery.selectFocusNeurons" => focus::select_focus_neurons(&request)?,
+        "discovery.analyseNeurons" => analysis::analyse_neurons(&request)?,
+        "discovery.analyseSquashes" => analysis::analyse_squashes(&request)?,
         "discovery.recordFailure" => record_failure(&request)?,
         "discovery.pruneCache" => {
             let left = prune_cache(
@@ -131,12 +139,9 @@ pub fn answer(request: &str) -> Result<String, Error> {
             )?;
             vec![("evictedCount", JsonValue::Number(evicted as f64))]
         }
-        "discovery.analyseNeurons" => analysis::analyse_neurons(&request)?,
-        "discovery.analyseSquashes" => analysis::analyse_squashes(&request)?,
         "discovery.addSynapses" => construction::add_synapses(&request)?,
         "discovery.buildCandidates" => construction::build_candidates(&request)?,
         "discovery.selectCandidates" => select_candidates(&request)?,
-        "discovery.selectFocusNeurons" => focus::select_focus_neurons(&request)?,
         "discovery.pruneSuccesses" => construction::prune(&request)?,
         "discovery.supplementFromCache" => construction::supplement(&request)?,
         "discovery.combineSuccesses" => construction::combine(&request)?,
@@ -488,8 +493,12 @@ impl<'a> Request<'a> {
     /// The random numbers that follow from `seed`, if the caller gives one. Each
     /// `stream` has other numbers.
     fn seeded(&self, stream: u32) -> Option<SeededRandom> {
+        Some(SeededRandom::new(self.seed()? ^ stream))
+    }
+
+    fn seed(&self) -> Option<u32> {
         let seed = self.optional("seed").and_then(JsonValue::as_number)?;
-        Some(SeededRandom::new(seed as u32 ^ stream))
+        Some(seed as u32)
     }
 
     fn candidate(&self) -> Result<Candidate<'a>, Error> {

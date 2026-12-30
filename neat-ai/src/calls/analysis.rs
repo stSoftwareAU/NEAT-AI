@@ -1,7 +1,9 @@
 //! The calls that look through what discovery recorded.
 
 use jiff::Timestamp;
-use neat_ai_discovery::{CandidateNeuronJson, CandidateSynapseJson};
+use neat_ai_discovery::{
+    CandidateNeuronJson, CandidateSynapseJson, CoordinatedStructuralCandidateJson,
+};
 use neat_core::{JsonObject, JsonValue};
 use serde::Serialize;
 
@@ -46,7 +48,7 @@ pub(super) fn analyse_neurons(request: &Request) -> Answer {
     let findings = NeuronAnalysis {
         creature: &request.creature()?,
         recording: request.path("recording")?,
-        neurons: &uuids(request)?,
+        neurons: &uuids(request, "neurons")?,
         deadline: deadline.is_finite().then_some(deadline),
         memory_budget_mb,
         cost_name: request.text("costName")?,
@@ -70,12 +72,8 @@ fn tell(findings: Findings) -> Vec<(&'static str, JsonValue)> {
     list("helpfulSynapses", synapses.map(synapse).collect());
     let neurons = findings.helpful_neurons.iter();
     list("helpfulNeurons", neurons.map(neuron).collect());
-    let coordinated = findings.coordinated.iter().map(|together| {
-        let mut together = as_json(together);
-        together.insert("type", JsonValue::String("coordinated_structural".into()));
-        JsonValue::Object(together)
-    });
-    list("coordinatedStructuralCandidates", coordinated.collect());
+    let together = findings.coordinated.iter().map(coordinated);
+    list("coordinatedStructuralCandidates", together.collect());
     let harmful = findings.harmful_synapse.iter();
     answer.extend(harmful.map(|harmful| ("harmfulSynapse", synapse(harmful))));
     answer.extend(findings.synapses.map(|went| ("synapses", pass(went))));
@@ -83,11 +81,17 @@ fn tell(findings: Findings) -> Vec<(&'static str, JsonValue)> {
     answer
 }
 
-fn synapse(synapse: &CandidateSynapseJson) -> JsonValue {
+pub(super) fn coordinated(together: &CoordinatedStructuralCandidateJson) -> JsonValue {
+    let mut together = as_json(together);
+    together.insert("type", JsonValue::String("coordinated_structural".into()));
+    JsonValue::Object(together)
+}
+
+pub(super) fn synapse(synapse: &CandidateSynapseJson) -> JsonValue {
     joining(&synapse.from_neuron_uuid, &synapse.to_neuron_uuid, synapse)
 }
 
-fn neuron(neuron: &CandidateNeuronJson) -> JsonValue {
+pub(super) fn neuron(neuron: &CandidateNeuronJson) -> JsonValue {
     joining(
         &neuron.source_neuron_uuid,
         &neuron.target_neuron_uuid,
@@ -95,10 +99,11 @@ fn neuron(neuron: &CandidateNeuronJson) -> JsonValue {
     )
 }
 
-fn uuids<'a>(request: &'a Request<'_>) -> Result<Vec<&'a str>, Error> {
-    let uuids = request.array("neurons")?.iter().map(|uuid| {
+/// The list of UUIDs that the request has under `name`.
+pub(super) fn uuids<'a>(request: &'a Request<'_>, name: &str) -> Result<Vec<&'a str>, Error> {
+    let uuids = request.array(name)?.iter().map(|uuid| {
         let uuid = uuid.as_str();
-        uuid.ok_or_else(|| Error::invalid("'neurons' holds something that is not text"))
+        uuid.ok_or_else(|| Error::invalid(format!("'{name}' holds something that is not text")))
     });
     uuids.collect()
 }
@@ -154,7 +159,7 @@ pub(super) fn analyse_squashes(request: &Request) -> Answer {
         time_is_up: &|| Timestamp::now().as_millisecond() as f64 > deadline,
         random: &mut request.draws(),
     }
-    .run(uuids(request)?)?;
+    .run(uuids(request, "neurons")?)?;
 
     Ok(vec![
         (
@@ -170,7 +175,7 @@ pub(super) fn analyse_squashes(request: &Request) -> Answer {
     ])
 }
 
-fn better(better: BetterSquash) -> JsonValue {
+pub(super) fn better(better: BetterSquash) -> JsonValue {
     object([
         ("neuronUuid", JsonValue::String(better.neuron_uuid)),
         ("previousSquash", JsonValue::String(better.previous_squash)),
@@ -186,7 +191,7 @@ fn better(better: BetterSquash) -> JsonValue {
 
 /// Nobody has worked out what the creature gains without the neuron, so the
 /// gain is 0. It is the error that has it removed.
-fn harmful(neuron: HarmfulNeuron) -> JsonValue {
+pub(super) fn harmful(neuron: HarmfulNeuron) -> JsonValue {
     object([
         ("neuronUuid", JsonValue::String(neuron.neuron_uuid)),
         ("errorMagnitude", JsonValue::Number(neuron.error)),

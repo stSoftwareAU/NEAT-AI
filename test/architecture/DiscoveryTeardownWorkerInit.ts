@@ -15,6 +15,7 @@
  * inline string, as in `test/architecture/DiscoveryGpuOffProcess.ts`.
  */
 import { findNeatAiLibrary } from "@utils/NeatAiLibrary.ts";
+import { makeDataDir } from "@architecture/DataSet.ts";
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl } from "@std/path/from-file-url";
 
@@ -388,6 +389,11 @@ Deno.test({
         free_discovery_result: { parameters: ["pointer"], result: "void" },
       } as const,
     );
+    const samples = Array.from({ length: 20 }, (_, i) => ({
+      input: new Float32Array([i / 20]),
+      output: new Float32Array([i / 10]),
+    }));
+    const dataDir = makeDataDir(samples, samples.length);
     let id = 0n;
     let worker: Worker | undefined;
     let drained = false;
@@ -420,54 +426,57 @@ const { adoptDiscoveryTeardownLatch } = await import(${
             "architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts",
           ))
         });
-const { runAnalysisUnderMemoryGuard } = await import(${
-          JSON.stringify(moduleUrl(
-            "architecture/ErrorGuidedStructuralEvolution/DiscoveryAnalysisMemory.ts",
-          ))
-        });
-const { callNeatAiAsync } = await import(${
+const { callNeatAi, callNeatAiAsync } = await import(${
           JSON.stringify(moduleUrl("utils/NeatAiLibrary.ts"))
-        });
-const { isRustLibraryAvailable } = await import(${
-          JSON.stringify(moduleUrl(
-            "architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts",
-          ))
         });
 const { usualConfig } = await import(${
           JSON.stringify(moduleUrl("config/NeatConfig.ts"))
         });
 self.onmessage = async ({ data }) => {
   adoptDiscoveryTeardownLatch(data.buffer, data.id);
-  // The guard reads the memory of the child through the library that the probe
-  // of the GPU leaves open.
-  isRustLibraryAvailable();
   const mb = 1024 * 1024;
-  const result = await runAnalysisUnderMemoryGuard(
-    { ...usualConfig().memory, nativeBudgetBytes: 1000 * mb },
-    () => callNeatAiAsync("discovery.analyseNeurons", {
-      recording: "/nonexistent/child-memory.parquet",
-      creature: {
-        neurons: [{ uuid: "output-0", type: "output", squash: "IDENTITY", bias: 0 }],
-        synapses: [{ fromUUID: "input-0", toUUID: "output-0", weight: 0.4 }],
-        input: 1,
-        output: 1,
-      },
-      neurons: ["output-0"],
-      costName: "MSE",
-      gpuLifecycle: data.id,
-    }),
-    {
-      intervalMs: 20,
-      provider: () => ({
-        rss: 400 * mb,
-        heapUsed: 10 * mb,
-        heapTotal: 100 * mb,
-        external: 0,
-        heapLimit: 1000 * mb,
-      }),
+  const run = crypto.randomUUID();
+  const found = await callNeatAiAsync("discovery.discover", {
+    run,
+    id: "child-memory",
+    creature: {
+      neurons: [{ uuid: "output-0", type: "output", squash: "IDENTITY", bias: 0 }],
+      synapses: [{ fromUUID: "input-0", toUUID: "output-0", weight: 0.4 }],
+      input: 1,
+      output: 1,
     },
-  );
-  self.postMessage(result);
+    data: data.dataDir,
+    folder: data.folder,
+    keepFiles: false,
+    reuseRecording: false,
+    sampleRate: 1,
+    batchSize: 10,
+    recordsPerChunk: 100,
+    bytesPerChunk: 100_000,
+    minimumCoverage: 0,
+    recordingTime: 60_000,
+    analysisTime: 60_000,
+    neurons: 1,
+    neuronsAtATime: 1,
+    timePerAnalysis: 60_000,
+    neuronsFirst: [],
+    costOfGrowth: 1e-7,
+    costName: "MSE",
+    memory: { ...usualConfig().memory, nativeBudgetBytes: 1000 * mb },
+    usage: {
+      rss: 400 * mb,
+      heapUsed: 10 * mb,
+      heapTotal: 100 * mb,
+      external: 0,
+      heapLimit: 1000 * mb,
+      machine: 0,
+    },
+    gpuLifecycle: data.id,
+    verbose: true,
+    seed: 1,
+  });
+  const { lines } = callNeatAi("discovery.look", { run, end: true });
+  self.postMessage({ found, lines: lines.map(({ text }) => text) });
 };
 // A module worker with top-level await may not see a message posted before
 // its imports settle, so announce readiness and let the parent reply.
@@ -479,18 +488,20 @@ self.postMessage({ ready: true });
       });
       const activeWorker = worker;
       const result = await new Promise<{
-        cancelled: boolean;
-        value: {
-          cutShort: boolean;
-          helpfulSynapses?: unknown[];
-          helpfulNeurons?: unknown[];
+        found: {
+          analysisOutcome: string;
+          addHelpfulSynapses?: unknown[];
+          addHelpfulNeurons?: unknown[];
         };
+        lines: string[];
       }>((resolve, reject) => {
         activeWorker.onmessage = ({ data }) => {
           if (data?.ready === true) {
             activeWorker.postMessage({
               buffer: latch.buffer,
               id: Number(id),
+              dataDir,
+              folder: `${workDir}/runs`,
             });
           } else {
             resolve(data);
@@ -509,14 +520,16 @@ self.postMessage({ ready: true });
           15_000,
         );
       });
-      assertEquals(
-        result.cancelled,
-        true,
+      const log = result.lines.join("\n");
+      assertStringIncludes(
+        log,
+        "cancelled in-flight discovery analysis",
         "combined RSS must cancel the live pass",
       );
-      assertEquals(result.value.cutShort, true);
-      assertEquals(result.value.helpfulSynapses, undefined);
-      assertEquals(result.value.helpfulNeurons, undefined);
+      assertStringIncludes(log, "analysis cancelled by memory pressure");
+      assertEquals(result.found.analysisOutcome, "native-analysis-unavailable");
+      assertEquals(result.found.addHelpfulSynapses, undefined);
+      assertEquals(result.found.addHelpfulNeurons, undefined);
     } finally {
       clearTimeout(watchdog);
       try {
@@ -538,6 +551,7 @@ self.postMessage({ ready: true });
         worker?.terminate();
         if (id === 0n || drained) handle.close();
         await Deno.remove(workDir, { recursive: true });
+        await Deno.remove(dataDir, { recursive: true });
       }
     }
   },

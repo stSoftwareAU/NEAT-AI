@@ -2,7 +2,31 @@
 
 mod seeded;
 
+use std::sync::{Arc, Mutex, PoisonError};
+
 pub(crate) use seeded::SeededRandom;
+
+/// One row of random numbers for all the parts of one job, on any thread.
+#[derive(Debug, Clone)]
+pub(crate) struct Numbers {
+    seeded: Option<Arc<Mutex<SeededRandom>>>,
+}
+
+impl Numbers {
+    /// The numbers that follow from `seed`, or new ones each time without one.
+    pub(crate) fn new(seed: Option<u32>) -> Self {
+        let seeded = seed.map(|seed| Arc::new(Mutex::new(SeededRandom::new(seed))));
+        Self { seeded }
+    }
+
+    /// The next number from 0 up to 1.
+    pub(crate) fn next(&self) -> f64 {
+        match &self.seeded {
+            Some(random) => random.lock().unwrap_or_else(PoisonError::into_inner).next(),
+            None => number(),
+        }
+    }
+}
 
 fn bytes<const COUNT: usize>() -> [u8; COUNT] {
     let mut bytes = [0; COUNT];

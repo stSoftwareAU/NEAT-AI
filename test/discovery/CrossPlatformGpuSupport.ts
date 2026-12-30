@@ -2,8 +2,7 @@
  * Tests for cross-platform GPU support via wgpu abstraction.
  *
  * Issue #1864: what the GPU probe reports about each backend. How an analysis
- * behaves without a GPU is in
- * `test/ErrorGuidedStructuralEvolution/NeuronAnalysis.ts`.
+ * behaves without a GPU is in `test/docs/GpuAccelerationDoc.ts`.
  */
 import { assertEquals } from "@std/assert";
 import type {
