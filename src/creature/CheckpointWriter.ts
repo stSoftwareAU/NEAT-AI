@@ -102,10 +102,10 @@ export async function writeCreatures(
       if (batch.length === 0) continue;
       // One batch after the other keeps the number of creatures held as JSON low.
       // deno-lint-ignore no-await-in-loop
-      const { leftOut: unsavable, lines } = await callNeatAiOnEachAsync<
+      const { leftOut: unsaved, lines } = await callNeatAiOnEachAsync<
         { leftOut: number; lines: { level: "warn"; text: string }[] }
       >("checkpoint.add", creatures, { save, candidates: batch });
-      leftOut += unsavable;
+      leftOut += unsaved;
       for (const { level, text } of lines) getLogger()[level](text);
     }
     await callNeatAiAsync("checkpoint.commit", { save, leftOut });
