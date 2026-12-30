@@ -1,10 +1,7 @@
 import { assert, assertEquals, assertGreater } from "@std/assert";
 import { Creature } from "@creature";
-import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { Neat } from "@neat/Neat.ts";
-import { Genus } from "@neat/Genus.ts";
-import { Species } from "@neat/Species.ts";
 import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
@@ -14,7 +11,7 @@ import {
 /**
  * Behavioural tests for the core NEAT algorithm (Neat.ts).
  *
- * Issue #1439: Verify outcomes of evolution, speciation, elitism,
+ * Issue #1439: Verify outcomes of evolution, elitism,
  * and population management without testing implementation details.
  */
 
@@ -113,103 +110,6 @@ Deno.test("NeatBehavioural: evolve improves fitness over generations for XOR", a
     );
   } finally {
     await terminateWorkers(workers);
-  }
-});
-
-// ============================================================================
-// Speciation Tests
-// ============================================================================
-
-Deno.test("NeatBehavioural: speciation separates genetically distant creatures", () => {
-  const genus = new Genus();
-
-  // Create creatures with very different architectures
-  const small = new Creature(2, 1, { layers: [{ count: 2 }] });
-  CreatureUtil.makeUUID(small);
-
-  const medium = new Creature(2, 1, { layers: [{ count: 15 }] });
-  CreatureUtil.makeUUID(medium);
-
-  const large = new Creature(2, 1, { layers: [{ count: 30 }] });
-  CreatureUtil.makeUUID(large);
-
-  genus.addCreature(small);
-  genus.addCreature(medium);
-  genus.addCreature(large);
-
-  // Different sized creatures should be placed in different species
-  const smallSpecies = genus.findSpeciesByCreatureUUID(small.uuid!);
-  const mediumSpecies = genus.findSpeciesByCreatureUUID(medium.uuid!);
-  const largeSpecies = genus.findSpeciesByCreatureUUID(large.uuid!);
-
-  // At least 2 of the 3 should be in different species given the
-  // architectural differences (2 vs 15 vs 30 hidden neurons)
-  const speciesKeys = new Set([
-    smallSpecies.speciesKey,
-    mediumSpecies.speciesKey,
-    largeSpecies.speciesKey,
-  ]);
-  assertGreater(
-    speciesKeys.size,
-    1,
-    "Genetically distant creatures should be in different species",
-  );
-});
-
-Deno.test("NeatBehavioural: cloned creatures are grouped in the same species", () => {
-  const genus = new Genus();
-
-  // Create two creatures from the same blueprint (same squash distribution)
-  const original = new Creature(2, 1, { layers: [{ count: 4 }] });
-  const creature1 = Creature.fromJSON(original.exportJSON());
-  const creature2 = Creature.fromJSON(original.exportJSON());
-  CreatureUtil.makeUUID(creature1);
-  CreatureUtil.makeUUID(creature2);
-
-  genus.addCreature(creature1);
-  genus.addCreature(creature2);
-
-  const species1 = genus.findSpeciesByCreatureUUID(creature1.uuid!);
-  const species2 = genus.findSpeciesByCreatureUUID(creature2.uuid!);
-
-  assertEquals(
-    species1.speciesKey,
-    species2.speciesKey,
-    "Cloned creatures should be in the same species",
-  );
-});
-
-Deno.test("NeatBehavioural: species key is deterministic for same creature", () => {
-  const creature = new Creature(3, 2, { layers: [{ count: 5 }] });
-
-  const key1 = Species.calculateKey(creature);
-  const key2 = Species.calculateKey(creature);
-
-  assertEquals(
-    key1,
-    key2,
-    "Same creature should always produce the same species key",
-  );
-});
-
-Deno.test("NeatBehavioural: genus validates creature-species mapping", () => {
-  const genus = new Genus();
-
-  const creatures: Creature[] = [];
-  for (let i = 0; i < 10; i++) {
-    const c = new Creature(2, 1, { layers: [{ count: 3 + i }] });
-    CreatureUtil.makeUUID(c);
-    genus.addCreature(c);
-    creatures.push(c);
-  }
-
-  // Validate should not throw — all creatures are correctly mapped
-  genus.validate();
-
-  // Every creature should be findable via UUID
-  for (const creature of creatures) {
-    const species = genus.findSpeciesByCreatureUUID(creature.uuid!);
-    assert(species, `Creature ${creature.uuid} should have a species`);
   }
 });
 

@@ -90,6 +90,37 @@ fn like_creatures_share_a_species() {
     assert_eq!(members, [&[0, 1][..], &[2]]);
 }
 
+/// Two creatures share a species while they are about as big, about as connected and
+/// have the same squashes in about the same shares.
+#[test]
+fn creatures_that_are_about_alike_share_a_species() {
+    let key = |build: &Build| build.likeness().key();
+    let few = |tanh| {
+        build(
+            tanh + 3,
+            2,
+            8,
+            &[("TANH", tanh), ("LOGISTIC", 1), ("IF", 2)],
+        )
+    };
+    let one = key(&few(3));
+    assert_eq!(key(&few(4)), one, "one neuron more");
+    let larger = Build {
+        neurons: 16,
+        ..few(3)
+    };
+    assert_ne!(key(&larger), one, "ten neurons more");
+    let connected = Build {
+        synapses: 16,
+        ..few(3)
+    };
+    assert_ne!(key(&connected), one, "more synapses per neuron");
+    let other_shares = build(6, 2, 8, &[("TANH", 1), ("LOGISTIC", 3), ("IF", 2)]);
+    assert_ne!(key(&other_shares), one, "the squashes in other shares");
+    let other_squash = build(6, 2, 8, &[("Cosine", 3), ("LOGISTIC", 1), ("IF", 2)]);
+    assert_ne!(key(&other_squash), one, "another squash");
+}
+
 #[test]
 fn a_creature_joins_once() {
     let mut genus = Genus::default();

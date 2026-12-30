@@ -31,15 +31,6 @@ export class Genus {
   /** What Rust knows it by. */
   readonly name: string = keepInRust(this, "genus");
 
-  /** @throws AssertionError when a creature is missing from its species. */
-  validate() {
-    for (const creature of this.population) {
-      assert(creature.uuid);
-      const { creatures } = this.findSpeciesByCreatureUUID(creature.uuid);
-      assert(creatures.includes(creature), "Not found in the species");
-    }
-  }
-
   /** Adds a creature, unless it is there already, and gives its species. */
   addCreature(creature: Creature): Species {
     const { uuid } = creature;

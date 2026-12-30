@@ -805,6 +805,11 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- **Issue #4497 (breaking):** `Species.computeStatistics()`,
+  `Species.getArchitectureInfo()` and `Genus.validate()`. Only tests called
+  them, and those are tests of the `neat-ai` crate now.
+  `Genus.updateSpeciesStatistics()` takes the statistics.
+
 - **Issue #4488 (breaking):** the TypeScript that chose neurons for sparse
   training, followed their paths to the outputs, shared an error between
   synapses and clamped it is deleted (`src/propagate/sparse/`,

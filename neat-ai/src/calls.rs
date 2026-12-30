@@ -89,7 +89,6 @@ pub fn answer(request: &str) -> Result<String, Error> {
         "tuning.take" => tuning::take(&request)?,
         "tuning.end" => tuning::end(&request)?,
         "species.likeness" => species::likeness(&request)?,
-        "species.statistics" => species::statistics(&request)?,
         "species.add" => species::add(&request)?,
         "species.measure" => species::measure(&request)?,
         "species.closest" => species::closest(&request)?,

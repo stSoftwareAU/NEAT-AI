@@ -7,7 +7,7 @@
 use neat_core::{JsonObject, JsonValue};
 
 use super::kept::Kept;
-use super::{Answer, Request, fields, object};
+use super::{Answer, Request, object};
 use crate::Error;
 use crate::options::SpeciesStagnation;
 use crate::species::{Build, Genus, History, Species, Statistics};
@@ -15,28 +15,10 @@ use crate::species::{Build, Genus, History, Species, Statistics};
 static GENERA: Kept<Genus> = Kept::new();
 static HISTORIES: Kept<History> = Kept::new();
 
-/// Answers with the `speciesKey` that a creature of the `build` has, and with what
-/// that is made of.
+/// Answers with the `speciesKey` that a creature of the `build` has.
 pub(super) fn likeness(request: &Request) -> Answer {
-    let likeness = build(request)?.likeness();
-    Ok(vec![
-        ("speciesKey", JsonValue::String(likeness.key())),
-        ("neurons", JsonValue::Number(likeness.neurons as f64)),
-        (
-            "connectivity",
-            JsonValue::Number(likeness.connectivity as f64),
-        ),
-        ("squashes", JsonValue::String(likeness.squashes)),
-    ])
-}
-
-/// Answers with the `statistics` of a species whose members have the `scores`.
-pub(super) fn statistics(request: &Request) -> Answer {
-    let statistics = Statistics::of(&scores(request)?);
-    Ok(vec![(
-        "statistics",
-        JsonValue::Object(fields(numbers(&statistics))),
-    )])
+    let key = build(request)?.likeness().key();
+    Ok(vec![("speciesKey", JsonValue::String(key))])
 }
 
 /// Adds the creature `uuid` of the `build` to the `genus`. Answers with its
