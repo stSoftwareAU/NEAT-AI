@@ -2,6 +2,7 @@
 // clones only. `Offspring.breed` drops clones, so the batch used to breed
 // nothing and mutation never ran. The batch now fills those slots with copies
 // of the mother, which the mutation step then changes.
+import type { CrossoverOptions } from "@breed/CrossoverOptions.ts";
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
@@ -67,14 +68,10 @@ function createMockWorker(): WorkerHandler {
     breed(
       mother: Creature,
       father: Creature,
-      geneticCompatibilityThreshold: number,
-      forwardOnly: boolean,
+      options: CrossoverOptions,
     ) {
       try {
-        const child = Offspring.breed(mother, father, {
-          geneticCompatibilityThreshold,
-          forwardOnly,
-        });
+        const child = Offspring.breed(mother, father, options);
         if (child) {
           return Promise.resolve({
             taskID: 0,

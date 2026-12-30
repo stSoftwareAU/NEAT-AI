@@ -27,28 +27,22 @@
  * TypeScript/WASM engine is still the one that serves it.
  *
  * Configuration comes from `NeatOptions.rustScorer` layered over the
- * `NEAT_AI_RUST_SCORER_*` environment variables — see
- * {@link resolveRustScorerConfig} for the precedence rule. Only the env layer
- * ({@link getEnvRustScorerConfig}) is cached for the process. The `__`-prefixed
- * exports are test seams: under `deno test --parallel` every test file shares
- * one OS environment, so tests must override module state rather than
- * `Deno.env` (Issue #3234).
+ * `NEAT_AI_RUST_SCORER_*` environment variables, both read in Rust
+ * (`neat-ai/src/options/scorer.rs`). The `__`-prefixed exports are test seams:
+ * under `deno test --parallel` every test file shares one OS environment, so
+ * tests must override module state rather than `Deno.env` (Issue #3234).
  */
 import { join, resolve } from "@std/path";
 import type { Creature } from "@creature";
-import type {
-  RequiredRustScorerConfig,
-  RustScorerConfig,
-} from "@config/RustScorerConfig.ts";
-import { parseNumber } from "@config/ParseOptions.ts";
+import type { RequiredRustScorerConfig } from "@config/RustScorerConfig.ts";
 import type { BuiltInCostName } from "@costs";
-import { ConfigurationError } from "@errors/ConfigurationError.ts";
 import { DatasetError } from "@errors/DatasetError.ts";
 import {
   ScorerStrictError,
   toScorerStrictError,
 } from "@errors/ScorerStrictError.ts";
 import { getLogger } from "@utils/Logger.ts";
+import { callNeatAi } from "@utils/NeatAiLibrary.ts";
 import { assertNotCorruptDataset } from "./ScorerFailureClassification.ts";
 import {
   __getBatchRunner,
@@ -69,18 +63,24 @@ interface RustScorerResult {
 
 let envRustScorerCache: RequiredRustScorerConfig | undefined;
 
+/** The variables that set the scorer up. `neat-ai/src/options/scorer.rs` reads them. */
+const VARIABLES = {
+  enabled: "NEAT_AI_RUST_SCORER_ENABLED",
+  binaryPath: "NEAT_AI_RUST_SCORER_BINARY_PATH",
+  timeoutMs: "NEAT_AI_RUST_SCORER_TIMEOUT_MS",
+  env: "NEAT_AI_RUST_SCORER_ENV",
+  batch: "NEAT_AI_RUST_SCORER_BATCH",
+  strict: "NEAT_AI_RUST_SCORER_STRICT",
+};
+
 /**
- * In-process (per-isolate) scorer-config override for tests.
+ * Variables that stand before those of the process, for tests.
  *
- * Tests must NOT drive the enabled/batch flags through process-global
- * `Deno.env`: under `deno test --parallel` every test file runs in its own
- * worker thread but they all share the one OS process environment, so one
- * file's `Deno.env.set`/`delete` races with another's mid-test and
- * intermittently flips the batch path off (Issue #3234 flake). This override
- * lives in module state, which IS isolated per worker, so tests can force a
- * config without touching the shared environment.
+ * Every file of `deno test --parallel` runs in a worker of its own, but they
+ * all share one environment, so one file's `Deno.env.set` would switch another
+ * file's scorer (Issue #3234). Module state belongs to one worker.
  */
-let testConfigOverride: Partial<RequiredRustScorerConfig> | undefined;
+let testVariables: Record<string, string> = {};
 
 /** Maximum characters of stdout/stderr preserved in a warning log line. */
 const LOG_TRIM_LIMIT = 2000;
@@ -95,48 +95,6 @@ function readEnvString(key: string): string | undefined {
   }
 }
 
-function parseBoolLike(value: unknown): boolean | undefined {
-  if (typeof value === "boolean") return value;
-  if (typeof value === "string") {
-    const n = value.trim().toLowerCase();
-    if (n === "1" || n === "true" || n === "yes") return true;
-    if (n === "0" || n === "false" || n === "no") return false;
-  }
-  return undefined;
-}
-
-/**
- * Fail loud on a retired `strict: false` opt-out (Issue #3871).
- *
- * The degrading WASM dataset-scoring path no longer exists, so honouring the
- * request is impossible and silently dropping it would hand the operator a
- * run that fails where they asked it to degrade. `true` stays accepted as a
- * no-op so existing configurations and `NEAT_AI_RUST_SCORER_STRICT=1` keep
- * working unchanged.
- *
- * @param strict - The requested value, or `undefined` when unset.
- * @param source - How it was supplied, quoted back in the error.
- */
-function assertStrictOptOutRetired(
-  strict: boolean | undefined,
-  source: string,
-): void {
-  if (strict !== false) return;
-  throw new ConfigurationError(
-    `${source} is no longer supported (Issue #3871): the TypeScript/WASM ` +
-      `dataset-scoring fallback was deleted, so a rust_scorer failure is ` +
-      `always fatal. Remove the setting, and fix the scorer fault instead.`,
-    "CROSS_FIELD_VALIDATION",
-  );
-}
-
-function parseEnvTimeoutMs(): number {
-  const raw = readEnvString("NEAT_AI_RUST_SCORER_TIMEOUT_MS");
-  if (raw === undefined) return 0;
-  const n = Number(raw);
-  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
-}
-
 /**
  * Trim untrusted child-process output for safe inclusion in a log line.
  * Collapses whitespace and caps total length so large diagnostics do not
@@ -149,112 +107,27 @@ function trimForLog(value: string, limit: number = LOG_TRIM_LIMIT): string {
   return collapsed.slice(0, limit) + "…";
 }
 
-/**
- * Lazily resolved scorer config from environment (NEAT_AI_RUST_SCORER_*).
- * Cached for the lifetime of the process unless reset by tests.
- *
- * Issue #2422: Exposed so that `Fitness.calculate` can drive batch scoring
- * from the same env-derived config as the per-creature call site.
- */
-export function getEnvRustScorerConfig(): RequiredRustScorerConfig {
-  if (envRustScorerCache !== undefined) return envRustScorerCache;
-
-  const enabled = parseBoolLike(readEnvString("NEAT_AI_RUST_SCORER_ENABLED")) ??
-    false;
-
-  const binaryPath = readEnvString("NEAT_AI_RUST_SCORER_BINARY_PATH") ??
-    "rust_scorer";
-
-  const timeoutMs = parseEnvTimeoutMs();
-
-  const env: Record<string, string> = {};
-  const envJson = readEnvString("NEAT_AI_RUST_SCORER_ENV");
-  if (envJson) {
-    try {
-      const parsed = JSON.parse(envJson) as Record<string, unknown>;
-      for (const [k, v] of Object.entries(parsed)) {
-        if (typeof v === "string") env[k] = v;
-      }
-    } catch {
-      // Ignore malformed JSON from the environment.
-    }
+/** The `NEAT_AI_RUST_SCORER_*` variables that say something. */
+export function rustScorerVariables(): Record<string, string> {
+  const found: Record<string, string> = {};
+  for (const name of Object.values(VARIABLES)) {
+    const value = readEnvString(name);
+    if (value !== undefined) found[name] = value;
   }
-
-  // Issue #2422: Directory/batch mode is preferred when the external scorer
-  // is enabled. Operators can opt out with NEAT_AI_RUST_SCORER_BATCH=false to
-  // fall back to per-creature invocations.
-  const batch = parseBoolLike(readEnvString("NEAT_AI_RUST_SCORER_BATCH")) ??
-    true;
-
-  // Issue #3871: the WASM dataset-scoring fallback is gone, so there is nothing
-  // for `NEAT_AI_RUST_SCORER_STRICT=0` to opt into. Reject the stale opt-out
-  // loudly rather than ignoring it — an operator who asked for a degraded run
-  // instead of a failed one must be told the choice no longer exists.
-  assertStrictOptOutRetired(
-    parseBoolLike(readEnvString("NEAT_AI_RUST_SCORER_STRICT")),
-    "NEAT_AI_RUST_SCORER_STRICT=0",
-  );
-
-  const base: RequiredRustScorerConfig = {
-    enabled,
-    binaryPath,
-    timeoutMs,
-    env,
-    batch,
-  };
-  // Apply any in-process test override on top of the env-derived config.
-  envRustScorerCache = testConfigOverride === undefined
-    ? base
-    : { ...base, ...testConfigOverride };
-  return envRustScorerCache;
+  return { ...found, ...testVariables };
 }
 
 /**
- * Resolve the scorer configuration for one run (Issue #3865).
- *
- * **Precedence: an explicit option beats the environment, and the environment
- * beats the built-in default.** A field supplied on `NeatOptions.rustScorer`
- * wins outright; a field left out falls through to `NEAT_AI_RUST_SCORER_*`, and
- * then to the default baked into {@link getEnvRustScorerConfig}. The direction
- * that matters is the first one — an explicit `enabled: false` must survive
- * `NEAT_AI_RUST_SCORER_ENABLED=1`, because failing open turns the native path
- * on for an embedder who asked for it off and every resulting score still looks
- * plausible.
- *
- * Only the **env layer** is memoised (`envRustScorerCache`, process-lifetime).
- * The merged result belongs to one run and is deliberately never written back
- * into that cache, so a per-run option cannot leak into another run.
- *
- * `env` is replaced wholesale rather than merged key by key: the supplied map
- * is the complete set of extra variables the caller wants the scorer child
- * process to see.
- *
- * @param overrides - Caller-supplied partial config; `undefined` yields the
- *   env-derived config unchanged.
+ * The scorer as the environment sets it up, for a caller with no options of a
+ * run at hand. `createNeatConfig` lays `rustScorer` over the same variables.
+ * The answer is kept for as long as the process lives.
  */
-export function resolveRustScorerConfig(
-  overrides?: RustScorerConfig,
-): RequiredRustScorerConfig {
-  const base = getEnvRustScorerConfig();
-  if (overrides === undefined) return base;
-
-  // Issue #3871: an explicit `strict: false` on the option layer is rejected
-  // for the same reason the env layer rejects it — the fallback it asks for is
-  // gone, and ignoring the request would mask that.
-  assertStrictOptOutRetired(overrides.strict, "rustScorer.strict = false");
-
-  return {
-    enabled: overrides.enabled ?? base.enabled,
-    binaryPath: overrides.binaryPath ?? base.binaryPath,
-    timeoutMs: parseNumber(
-      "Rust scorer timeoutMs",
-      overrides.timeoutMs,
-      base.timeoutMs,
-      { integer: true, min: 0 },
-    ),
-    env: overrides.env ?? base.env,
-    batch: overrides.batch ?? base.batch,
-  };
+export function getEnvRustScorerConfig(): RequiredRustScorerConfig {
+  envRustScorerCache ??= callNeatAi<{ config: RequiredRustScorerConfig }>(
+    "options.rustScorer",
+    { env: rustScorerVariables() },
+  ).config;
+  return envRustScorerCache;
 }
 
 function getTmpDiagnostics(): string {
@@ -449,7 +322,7 @@ export async function tryScoreWithRustScorer(
 export function __resetRustScorerBridgeForTests(): void {
   __resetInternal();
   envRustScorerCache = undefined;
-  testConfigOverride = undefined;
+  testVariables = {};
 }
 
 export function __setRustScorerRunnerForTests(runner: CommandRunner): void {
@@ -476,9 +349,10 @@ export function __setRustScorerTmpDirForTests(dir: string): void {
  * Cleared by `__resetRustScorerBridgeForTests`.
  */
 export function __setRustScorerConfigForTests(
-  partial: Partial<RequiredRustScorerConfig>,
+  given: { enabled?: boolean; binaryPath?: string; batch?: boolean },
 ): void {
-  testConfigOverride = { ...testConfigOverride, ...partial };
-  // Drop the cache so the next read recomputes with the override applied.
+  for (const [name, value] of Object.entries(given)) {
+    testVariables[VARIABLES[name as keyof typeof given]] = String(value);
+  }
   envRustScorerCache = undefined;
 }

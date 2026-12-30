@@ -107,7 +107,10 @@ the replay of what helped before
 ([#4473](https://github.com/stSoftwareAU/NEAT-AI/issues/4473)), parts of #4455.
 From #4456 it has fine tuning
 ([#4491](https://github.com/stSoftwareAU/NEAT-AI/issues/4491)) and Intelligent
-Design ([#4492](https://github.com/stSoftwareAU/NEAT-AI/issues/4492)).
+Design ([#4492](https://github.com/stSoftwareAU/NEAT-AI/issues/4492)). The
+options of evolution
+([#4494](https://github.com/stSoftwareAU/NEAT-AI/issues/4494)) came next from
+#4457. [EVOLVE_OPTIONS.md](EVOLVE_OPTIONS.md) lists each of them.
 
 ## 🔌 The smallest public interface
 
@@ -210,8 +213,10 @@ Both routes are in use today.
   so that a failing driver cannot take the evolution down with it, and this is
   the program that it starts. It is not meant to be run by hand.
 - **Whole steps cross the boundary, not single operations.** A call passes
-  creatures as JSON and data as directory paths, and gets JSON back. The crate
-  does not call back into TypeScript in the middle of a step. Once the loop has
+  creatures as JSON and data as directory paths, and gets JSON back. When there
+  can be many creatures, each is on a line of its own, because all of them
+  together can be longer than the longest text that V8 allows. The crate does
+  not call back into TypeScript in the middle of a step. Once the loop has
   moved, its events are the only thing that crosses the other way, also as JSON.
 - **Each step has one owner.** The PR that connects the Rust deletes the
   TypeScript for that step

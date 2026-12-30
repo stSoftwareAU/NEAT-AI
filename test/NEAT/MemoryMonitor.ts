@@ -1,3 +1,4 @@
+import { usualConfig } from "@config/NeatConfig.ts";
 import { assertEquals, assertStrictEquals } from "@std/assert";
 import {
   applyCriticalResponse,
@@ -16,10 +17,7 @@ import {
   resolveHeapLimit,
   restoreActivationCapIfRecovered,
 } from "@neat/MemoryMonitor.ts";
-import {
-  DEFAULT_MEMORY_CONFIG,
-  type RequiredMemoryConfig,
-} from "@config/MemoryConfig.ts";
+import type { RequiredMemoryConfig } from "@config/MemoryConfig.ts";
 import {
   getMaxCachedWasmCreatureActivations,
   setMaxCachedWasmCreatureActivations,
@@ -101,33 +99,33 @@ function fakeClock(startMs = 1_000_000): {
 }
 
 Deno.test("determinePressureLevel returns normal below warning threshold", () => {
-  const level = determinePressureLevel(0.5, DEFAULT_MEMORY_CONFIG);
+  const level = determinePressureLevel(0.5, usualConfig().memory);
   assertStrictEquals(level, "normal");
 });
 
 Deno.test("determinePressureLevel returns warning at warning threshold", () => {
-  const level = determinePressureLevel(0.70, DEFAULT_MEMORY_CONFIG);
+  const level = determinePressureLevel(0.70, usualConfig().memory);
   assertStrictEquals(level, "warning");
 });
 
 Deno.test("determinePressureLevel returns warning between warning and critical", () => {
-  const level = determinePressureLevel(0.80, DEFAULT_MEMORY_CONFIG);
+  const level = determinePressureLevel(0.80, usualConfig().memory);
   assertStrictEquals(level, "warning");
 });
 
 Deno.test("determinePressureLevel returns critical at critical threshold", () => {
-  const level = determinePressureLevel(0.85, DEFAULT_MEMORY_CONFIG);
+  const level = determinePressureLevel(0.85, usualConfig().memory);
   assertStrictEquals(level, "critical");
 });
 
 Deno.test("determinePressureLevel returns critical above critical threshold", () => {
-  const level = determinePressureLevel(0.95, DEFAULT_MEMORY_CONFIG);
+  const level = determinePressureLevel(0.95, usualConfig().memory);
   assertStrictEquals(level, "critical");
 });
 
 Deno.test("determinePressureLevel uses custom thresholds", () => {
   const config: RequiredMemoryConfig = {
-    ...DEFAULT_MEMORY_CONFIG,
+    ...usualConfig().memory,
     enabled: true,
     warningThreshold: 0.50,
     criticalThreshold: 0.60,
@@ -206,7 +204,7 @@ Deno.test("checkMemoryAndEvict does nothing when below warning threshold", () =>
     const logger = createTestLogger();
     // 50% usage — well below warning
     const result = checkMemoryAndEvict(
-      DEFAULT_MEMORY_CONFIG,
+      usualConfig().memory,
       logger,
       fakeMemoryProvider(500, 1000),
     );
@@ -227,7 +225,7 @@ Deno.test("checkMemoryAndEvict triggers warning response at 75% usage", () => {
     setMaxCachedWasmCreatureActivations(100);
     const logger = createTestLogger();
     const result = checkMemoryAndEvict(
-      DEFAULT_MEMORY_CONFIG,
+      usualConfig().memory,
       logger,
       fakeMemoryProvider(750, 1000),
     );
@@ -248,7 +246,7 @@ Deno.test("checkMemoryAndEvict triggers critical response at 90% usage", () => {
     setWasmCompilationCacheSize(50);
     const logger = createTestLogger();
     const result = checkMemoryAndEvict(
-      DEFAULT_MEMORY_CONFIG,
+      usualConfig().memory,
       logger,
       fakeMemoryProvider(900, 1000),
     );
@@ -266,7 +264,7 @@ Deno.test("checkMemoryAndEvict triggers critical response at 90% usage", () => {
 Deno.test("checkMemoryAndEvict handles zero heapTotal gracefully", () => {
   const logger = createTestLogger();
   const result = checkMemoryAndEvict(
-    DEFAULT_MEMORY_CONFIG,
+    usualConfig().memory,
     logger,
     fakeMemoryProvider(0, 0),
   );
@@ -279,7 +277,7 @@ Deno.test("checkMemoryAndEvict handles zero heapTotal gracefully", () => {
 Deno.test("checkMemoryAndEvict returns correct heap diagnostics", () => {
   const logger = createTestLogger();
   const result = checkMemoryAndEvict(
-    DEFAULT_MEMORY_CONFIG,
+    usualConfig().memory,
     logger,
     fakeMemoryProvider(1024 * 1024 * 100, 1024 * 1024 * 200),
   );
@@ -294,7 +292,7 @@ Deno.test("checkMemoryAndEvict skips when disabled", () => {
   try {
     setMaxCachedWasmCreatureActivations(100);
     const config: RequiredMemoryConfig = {
-      ...DEFAULT_MEMORY_CONFIG,
+      ...usualConfig().memory,
       enabled: false,
     };
     const logger = createTestLogger();
@@ -457,7 +455,7 @@ Deno.test("checkMemoryAndEvict emits snapshot when heap crosses threshold", () =
   const logger = createTestLogger();
   const clock = fakeClock();
   const result = checkMemoryAndEvict(
-    DEFAULT_MEMORY_CONFIG,
+    usualConfig().memory,
     logger,
     fakeMemoryProvider(900, 1000, { rss: 1200, external: 100 }),
     clock.now,
@@ -477,7 +475,7 @@ Deno.test(
     const clock = fakeClock();
     // 85% >= critical but < default snapshot threshold of 90%.
     const result = checkMemoryAndEvict(
-      DEFAULT_MEMORY_CONFIG,
+      usualConfig().memory,
       logger,
       fakeMemoryProvider(850, 1000),
       clock.now,
@@ -494,7 +492,7 @@ Deno.test(
     const logger = createTestLogger();
     const clock = fakeClock();
     const first = checkMemoryAndEvict(
-      DEFAULT_MEMORY_CONFIG,
+      usualConfig().memory,
       logger,
       fakeMemoryProvider(950, 1000),
       clock.now,
@@ -504,7 +502,7 @@ Deno.test(
     // Advance less than the throttling interval — no new snapshot.
     clock.advance(1000);
     const second = checkMemoryAndEvict(
-      DEFAULT_MEMORY_CONFIG,
+      usualConfig().memory,
       logger,
       fakeMemoryProvider(950, 1000),
       clock.now,
@@ -512,9 +510,9 @@ Deno.test(
     assertStrictEquals(second.snapshot, null);
 
     // Advance past the interval — snapshot fires again.
-    clock.advance(DEFAULT_MEMORY_CONFIG.snapshotIntervalMs);
+    clock.advance(usualConfig().memory.snapshotIntervalMs);
     const third = checkMemoryAndEvict(
-      DEFAULT_MEMORY_CONFIG,
+      usualConfig().memory,
       logger,
       fakeMemoryProvider(950, 1000),
       clock.now,
@@ -530,7 +528,7 @@ Deno.test(
     const originalCap = getMaxCachedWasmCreatureActivations();
     try {
       const config: RequiredMemoryConfig = {
-        ...DEFAULT_MEMORY_CONFIG,
+        ...usualConfig().memory,
         criticalBackoffBurst: 3,
         criticalBackoffWindowMs: 1_000,
         criticalBackoffCooldownMs: 10_000,
@@ -600,7 +598,7 @@ Deno.test(
     const originalCap = getMaxCachedWasmCreatureActivations();
     try {
       const config: RequiredMemoryConfig = {
-        ...DEFAULT_MEMORY_CONFIG,
+        ...usualConfig().memory,
         criticalBackoffBurst: 3,
         criticalBackoffWindowMs: 1_000,
         criticalBackoffCooldownMs: 10_000,
@@ -640,7 +638,7 @@ Deno.test(
       const logger = createTestLogger();
       const clock = fakeClock();
       checkMemoryAndEvict(
-        DEFAULT_MEMORY_CONFIG,
+        usualConfig().memory,
         logger,
         fakeMemoryProvider(950, 1000),
         clock.now,
@@ -652,7 +650,7 @@ Deno.test(
       // the same clock tick.
       setMaxCachedWasmCreatureActivations(100);
       const result = checkMemoryAndEvict(
-        DEFAULT_MEMORY_CONFIG,
+        usualConfig().memory,
         logger,
         fakeMemoryProvider(950, 1000),
         clock.now,
@@ -676,7 +674,7 @@ Deno.test(
   () => {
     const originalCap = getMaxCachedWasmCreatureActivations();
     const config: RequiredMemoryConfig = {
-      ...DEFAULT_MEMORY_CONFIG,
+      ...usualConfig().memory,
       enabled: true,
     };
     try {
@@ -717,7 +715,7 @@ Deno.test(
   () => {
     const originalCap = getMaxCachedWasmCreatureActivations();
     const config: RequiredMemoryConfig = {
-      ...DEFAULT_MEMORY_CONFIG,
+      ...usualConfig().memory,
       enabled: true,
     };
     try {
@@ -836,7 +834,7 @@ Deno.test(
       // (650/676 ≈ 96% → would be CRITICAL against heapTotal) but is a small
       // fraction of the real 4373 MB limit (≈15% → normal).
       const result = checkMemoryAndEvict(
-        DEFAULT_MEMORY_CONFIG,
+        usualConfig().memory,
         logger,
         fakeMemoryProvider(650, 676, { heapLimit: 4373 }),
       );
@@ -868,7 +866,7 @@ Deno.test(
       const logger = createTestLogger();
       // The genuine OOM approach: 4200 MB used against the 4373 MB limit ≈ 96%.
       const result = checkMemoryAndEvict(
-        DEFAULT_MEMORY_CONFIG,
+        usualConfig().memory,
         logger,
         fakeMemoryProvider(4200, 4250, { heapLimit: 4373 }),
       );
@@ -895,7 +893,7 @@ Deno.test(
       const logger = createTestLogger();
       // No heapLimit — behaviour must match the pre-fix path exactly.
       const result = checkMemoryAndEvict(
-        DEFAULT_MEMORY_CONFIG,
+        usualConfig().memory,
         logger,
         fakeMemoryProvider(900, 1000),
       );
@@ -1009,7 +1007,7 @@ Deno.test(
 
       const sink = recordingSink(6);
       const result = checkMemoryAndEvict(
-        DEFAULT_MEMORY_CONFIG,
+        usualConfig().memory,
         createTestLogger(),
         fakeMemoryProvider(900, 1000),
         undefined,
@@ -1043,7 +1041,7 @@ Deno.test(
 
       const sink = recordingSink();
       const config: RequiredMemoryConfig = {
-        ...DEFAULT_MEMORY_CONFIG,
+        ...usualConfig().memory,
         enabled: false,
       };
       const result = checkMemoryAndEvict(
