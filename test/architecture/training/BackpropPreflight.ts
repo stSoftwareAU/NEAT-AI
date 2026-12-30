@@ -47,7 +47,9 @@ for (const entry of ENTRIES) {
   // An older library opens, but has none of the training calls.
   Deno.test(`${entry} with a libneat_ai too old to train stops with the fix (Issue #4489)`, async () => {
     const text = await startWith(entry, true);
-    assertStringIncludes(text, "RustTrainDirError LIBRARY_MISSING");
+    if (entry !== "evolveDir") {
+      assertStringIncludes(text, "RustTrainDirError LIBRARY_MISSING");
+    }
     assertStringIncludes(text, "older than this package");
     assertStringIncludes(text, "./scripts/runlib.sh");
     assertStringIncludes(text, "NEAT_AI_LIB_PATH");

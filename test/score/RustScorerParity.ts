@@ -1,15 +1,13 @@
 /**
- * The scorer program and the library say the same about the same creatures
- * (Issues #3853, #3854, #3870).
+ * A run says the same about the same creatures whether the scorer program or
+ * the library scores them (Issues #3853, #3854, #3870).
  *
  * This runs the real `rust_scorer`, and is left out where there is none.
  * `quality.sh` always has one.
  */
 import { assert, assertEquals } from "@std/assert";
-import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { BUILT_IN_COST_NAMES } from "@costs";
-import { usualConfig } from "@config/NeatConfig.ts";
-import { TestWorker } from "../_worker.ts";
+import { evolveDir } from "@creature/EvolveDir.ts";
 import {
   buildScoringCreature,
   libraryScorerConfig,
@@ -27,45 +25,47 @@ BUILT_IN_COST_NAMES.forEach((costName) =>
     ignore: BINARY === undefined,
     async fn() {
       const dir = makeScoringDataDir();
-      const lane = new TestWorker(dir, costName);
-      // The second has a loop, and weights that tell the two apart.
-      const creatures = [
-        buildScoringCreature(false),
-        buildScoringCreature(true, 0.5),
-      ];
-      for (const creature of creatures) CreatureUtil.makeUUID(creature);
-      const scoresOf = async (byProgram: boolean) => {
+      /** The best error among the creatures that a seeded run starts with. */
+      const errorOf = async (byProgram: boolean, magnitude: number) => {
         const config = byProgram ? liveScorerConfig : libraryScorerConfig;
-        const { response } = lane.score(creatures, {
-          scored: [],
-          costOfGrowth: 0,
-          feedbackLoop: false,
-          rustScorer: { ...config(BINARY!), batch: true },
-          racing: usualConfig().racing,
-          elitism: 2,
-          threads: 1,
-        });
-        const answer = (await response).evaluate!;
-        assertEquals(
-          [answer.calls, answer.byProgram, answer.byLibrary],
-          byProgram ? [1, 2, 0] : [0, 0, 2],
+        const { error, scorerUtilisation: used } = await evolveDir(
+          buildScoringCreature(false, magnitude),
+          dir,
+          {
+            seed: 3870,
+            costName,
+            costOfGrowth: 0,
+            iterations: 1,
+            populationSize: 4,
+            threads: 1,
+            trainPerGen: 0,
+            discoverySampleRate: -1,
+            rustScorer: { ...config(BINARY!), batch: true },
+          },
         );
-        return answer.scores.map(({ error }) => Number(error));
+        const counts = [
+          used.creaturesBatchScored,
+          used.creaturesPerCreatureScored,
+        ];
+        assertEquals(counts.map((count) => count > 0), [byProgram, !byProgram]);
+        return error;
       };
       try {
-        const program = await scoresOf(true);
-        const library = await scoresOf(false);
-        assert(relativeDifference(library[0], library[1]) > 1e-4);
-        program.forEach((error, at) =>
+        const errors = await Promise.all(
+          [1, 0.5].map((magnitude) =>
+            Promise.all([true, false].map((by) => errorOf(by, magnitude)))
+          ),
+        );
+        for (const [program, library] of errors) {
           assert(
             // They add up in another order.
-            relativeDifference(error, library[at]) <= 1e-6,
-            `creature ${at}: the program says ${error}, the library ` +
-              `${library[at]}`,
-          )
-        );
+            relativeDifference(program, library) <= 1e-6,
+            `the program says ${program}, the library ${library}`,
+          );
+        }
+        // The two starts are told apart.
+        assert(relativeDifference(errors[0][1], errors[1][1]) > 1e-4);
       } finally {
-        lane.terminate();
         await Deno.remove(dir, { recursive: true });
       }
     },

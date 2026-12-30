@@ -39,10 +39,6 @@ import { Mutation } from "@neat/Mutation.ts";
 import { Mutator } from "@neat/Mutator.ts";
 import { Genus } from "@neat/Genus.ts";
 import {
-  computeSquashHistogram,
-  type SquashHistogram,
-} from "@neat/SquashHistogram.ts";
-import {
   probeGradientDepth,
   type ZeroGradientCause,
 } from "@propagate/GradientDepthProbe.ts";
@@ -323,7 +319,13 @@ function runArm(
     population.push(subject);
   }
 
-  const histogram = computeSquashHistogram(population);
+  const histogram: SquashHistogram = {};
+  for (const { neurons } of population) {
+    for (const { type, squash } of neurons) {
+      if (squash === undefined || type === "constant") continue;
+      histogram[squash] = (histogram[squash] ?? 0) + 1;
+    }
+  }
   const genus = new Genus();
   for (const creature of population) {
     CreatureUtil.makeUUID(creature);

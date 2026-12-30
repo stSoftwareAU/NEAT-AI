@@ -1,6 +1,6 @@
 /**
  * Issue #2671 — Regression tests for the producer-side WASM compile gate
- * wired into the remaining producer paths: DeDuplicator,
+ * wired into the remaining producer paths:
  * transfer-learning import (PopulationSeeding + Checkpoint), and CRISPR
  * injection.
  *
@@ -28,10 +28,6 @@ import { CRISPR } from "@reconstruct/CRISPR.ts";
 import { exportCheckpoint, importCheckpoint } from "@transfer/Checkpoint.ts";
 import { createSeededPopulation } from "@transfer/PopulationSeeding.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
-import { Breed } from "@breed/Breed.ts";
-import { Genus } from "@neat/Genus.ts";
-import { Mutator } from "@neat/Mutator.ts";
-import { DeDuplicator } from "@architecture/DeDuplicator.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import { getLogger, setLogger } from "@utils/Logger.ts";
@@ -217,64 +213,6 @@ Deno.test(
       assert(
         matched !== undefined,
         `expected PopulationSeeding gate warn line, got: ${
-          capture.warnings.join("\n")
-        }`,
-      );
-    } finally {
-      capture.dispose();
-      restore();
-    }
-  },
-);
-
-Deno.test(
-  "Issue #2671: DeDuplicator culls a duplicate slot when every replacement fails the gate",
-  async () => {
-    await initWasmForTests();
-    const restore = __setProducerCompileGateProbeForTesting(REJECT_PROBE);
-    // createNeatConfig calls setLogger() with the default console logger
-    // (NeatConfig.ts), so install the warn-capturing logger *after* the
-    // config is built. Without this ordering, the dedup pass logs through
-    // the console logger and the assertion below finds nothing.
-    const config = createNeatConfig({
-      populationSize: 3,
-      elitism: 1,
-      mutationRate: 0.5,
-    });
-    const capture = captureWarnLogs();
-    try {
-      const genus = new Genus();
-      const breed = new Breed(genus, config);
-      const mutator = new Mutator(config);
-      const dedup = new DeDuplicator(breed, mutator);
-
-      // Build a duplicate population (every creature shares the same UUID).
-      const template = buildHealthyCreature();
-      const json = template.exportJSON();
-      const creatures: Creature[] = [];
-      for (let i = 0; i < 3; i++) {
-        const c = Creature.fromJSON(json, true);
-        CreatureUtil.makeUUID(c);
-        creatures.push(c);
-      }
-
-      await dedup.perform(creatures);
-
-      // Every replacement candidate is rejected by the stub probe, so the
-      // dedup pass culls duplicates rather than committing a bad topology.
-      const seen = new Set<string>();
-      for (const c of creatures) {
-        seen.add(CreatureUtil.makeUUID(c));
-      }
-      assertNotEquals(
-        seen.size,
-        0,
-        "dedup must leave at least one creature",
-      );
-      const matched = capture.warnings.find((w) => w.includes("DeDuplicator/"));
-      assert(
-        matched !== undefined,
-        `expected DeDuplicator gate warn line, got: ${
           capture.warnings.join("\n")
         }`,
       );
