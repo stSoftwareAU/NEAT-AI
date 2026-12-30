@@ -4,7 +4,7 @@
  */
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
+import { TestWorker } from "../_worker.ts";
 
 function parent(weight: number): Creature {
   return Creature.fromJSON({
@@ -30,9 +30,8 @@ for (const direct of [false, true]) {
     const mother = parent(0.1);
     mother.score = -0.25;
     const father = parent(-0.2);
-    const worker = new WorkerHandler(dir, "MSE", direct);
+    const worker = new TestWorker(dir, "MSE");
     try {
-      await worker.waitUntilReady();
       const answers = await Promise.all(
         Array.from({ length: 10 }, () =>
           worker.breed(mother, father, {

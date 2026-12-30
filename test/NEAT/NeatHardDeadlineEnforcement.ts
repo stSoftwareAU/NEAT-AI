@@ -1,11 +1,12 @@
 import { assert, assertEquals } from "@std/assert";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { Neat } from "@neat/Neat.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
+import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
+import { terminateWorkers, TestWorker } from "../_worker.ts";
 
 /**
  * Unit tests for Neat.abandonInFlightPastHardDeadline() — Issue #2896.
@@ -32,14 +33,7 @@ function createTestDataDir(input: number, output: number): string {
 }
 
 function createTestWorkers(dataDir: string): WorkerHandler[] {
-  return [new WorkerHandler(dataDir, "MSE", true)];
-}
-
-async function terminateWorkers(workers: WorkerHandler[]): Promise<void> {
-  await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
-  for (const w of workers) {
-    w.terminate();
-  }
+  return [new TestWorker(dataDir, "MSE")];
 }
 
 Deno.test("abandonInFlightPastHardDeadline: breaks and abandons in-flight tasks once the cap has passed", async () => {
@@ -71,7 +65,7 @@ Deno.test("abandonInFlightPastHardDeadline: breaks and abandons in-flight tasks 
       "trainingInProgress must be empty after the forced break",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -103,7 +97,7 @@ Deno.test("abandonInFlightPastHardDeadline: does not break or abandon before the
       "Training bookkeeping must be untouched before the cap",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -133,6 +127,6 @@ Deno.test("abandonInFlightPastHardDeadline: zero deadline disables the cap entir
       "Training bookkeeping must be untouched when the cap is disabled",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });

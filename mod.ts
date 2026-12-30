@@ -680,8 +680,8 @@ export { getCacheStats } from "@cache/getCacheStats.ts";
 export {
   fetchWasmForWorkers,
   loadWasmActivationInitPayloadAsync,
-} from "@multithreading/workers/WorkerHandler.ts";
-export type { WasmActivationInitPayload } from "@workers/WasmActivationPayload.ts";
+  type WasmActivationInitPayload,
+} from "@workers/WasmActivationPayload.ts";
 export { initialiseWasmActivationFromPayload } from "@workers/WasmWorkerInit.ts";
 /**
  * The failure a worker task is settled with when its response can never

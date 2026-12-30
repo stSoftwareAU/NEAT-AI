@@ -29,11 +29,12 @@ import { assert, assertStrictEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { Neat } from "@neat/Neat.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
+import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
+import { terminateWorkers, TestWorker } from "../_worker.ts";
 
 function createTestDataDir(input: number, output: number): string {
   const records: DataRecordInterface[] = [];
@@ -51,14 +52,7 @@ function createTestDataDir(input: number, output: number): string {
 }
 
 function createTestWorkers(dataDir: string): WorkerHandler[] {
-  return [new WorkerHandler(dataDir, "MSE", true)];
-}
-
-async function terminateWorkers(workers: WorkerHandler[]): Promise<void> {
-  await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
-  for (const w of workers) {
-    w.terminate();
-  }
+  return [new TestWorker(dataDir, "MSE")];
 }
 
 Deno.test(
@@ -113,7 +107,7 @@ Deno.test(
         );
       }
     } finally {
-      await terminateWorkers(workers);
+      terminateWorkers(workers);
     }
   },
 );

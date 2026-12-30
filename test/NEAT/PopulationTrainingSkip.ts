@@ -18,11 +18,11 @@ import type {
   TrainingEvent,
   TrainingSkippedEvent,
 } from "@config/TrainingEvent.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
+import { TestWorker } from "../_worker.ts";
 
 function createTestDataDir(input: number, output: number): string {
   const records: DataRecordInterface[] = [];
@@ -44,11 +44,10 @@ async function withNeat(
   fn: (neat: Neat) => void,
 ): Promise<void> {
   const dataDir = createTestDataDir(2, 1);
-  const workers = [new WorkerHandler(dataDir, "MSE", true)];
+  const workers = [new TestWorker(dataDir, "MSE")];
   try {
     fn(new Neat(2, 1, options, workers));
   } finally {
-    await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
     for (const w of workers) w.terminate();
   }
 }

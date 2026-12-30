@@ -17,7 +17,7 @@ import { createNeatConfig } from "@config/NeatConfig.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
-import { buildDiscoverResponsePayload } from "@multithreading/workers/WorkerProcessor.ts";
+import { buildDiscoverResponsePayload } from "@discovery/DiscoverResponse.ts";
 import { chooseDiscoveryCompleteOutcome } from "@neat/DiscoveryOutcome.ts";
 import type { Logger } from "@utils/Logger.ts";
 

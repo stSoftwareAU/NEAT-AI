@@ -6,12 +6,12 @@ import {
 } from "@std/assert";
 import { Offspring } from "@architecture/Offspring.ts";
 import { Creature } from "@creature";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
   createSeededRng,
   getRandomNumberGenerator,
   setRandomNumberGenerator,
 } from "@utils/RandomNumberGenerator.ts";
+import { TestWorker } from "../_worker.ts";
 
 function parent(weight: number): Creature {
   return Creature.fromJSON({
@@ -31,71 +31,68 @@ function parent(weight: number): Creature {
   });
 }
 
-for (const direct of [false, true]) {
-  Deno.test(`worker breeding repeats seeded concurrent requests (${direct ? "direct" : "isolated"})`, async () => {
-    const original = getRandomNumberGenerator();
-    const dir = await Deno.makeTempDir();
-    const mother = parent(0.1);
-    const father = parent(-0.2);
-    async function run(seed: number) {
-      const workers = [
-        new WorkerHandler(dir, "MSE", direct),
-        new WorkerHandler(dir, "MSE", direct),
-      ];
-      try {
-        await Promise.all(workers.map((worker) => worker.waitUntilReady()));
-        const rng = createSeededRng(seed);
-        setRandomNumberGenerator(rng);
-        const responses = await Promise.all(
-          workers.map((worker) =>
-            worker.breed(mother, father, {
-              geneticCompatibilityThreshold: 0,
-              interSpeciesCrossoverThreshold: 0,
-              forwardOnly: true,
-            })
-          ),
-        );
-        assertStrictEquals(
-          getRandomNumberGenerator(),
-          rng,
-          "restore caller RNG",
-        );
-        const next = rng.random();
-        const children = responses.map((response) => response.breed?.offspring);
-        // A crossover may legitimately be refused when it reproduces a parent.
-        assert(children.some((child) => child !== undefined));
-        return { children, next };
-      } finally {
-        workers.forEach((worker) => worker.terminate());
-      }
-    }
+Deno.test("worker breeding repeats seeded concurrent requests", async () => {
+  const original = getRandomNumberGenerator();
+  const dir = await Deno.makeTempDir();
+  const mother = parent(0.1);
+  const father = parent(-0.2);
+  async function run(seed: number) {
+    const workers = [
+      new TestWorker(dir, "MSE"),
+      new TestWorker(dir, "MSE"),
+    ];
     try {
-      const first = await run(3396);
-      assertEquals(await run(3396), first);
-      assertNotEquals((await run(3397)).children, first.children);
-      const expected = createSeededRng(3396);
-      expected.randomInt(1, 0xFFFF_FFFF);
-      expected.randomInt(1, 0xFFFF_FFFF);
-      assertEquals(
-        first.next,
-        expected.random(),
-        "only request seeds consume caller RNG",
+      const rng = createSeededRng(seed);
+      setRandomNumberGenerator(rng);
+      const responses = await Promise.all(
+        workers.map((worker) =>
+          worker.breed(mother, father, {
+            geneticCompatibilityThreshold: 0,
+            interSpeciesCrossoverThreshold: 0,
+            forwardOnly: true,
+          })
+        ),
       );
+      assertStrictEquals(
+        getRandomNumberGenerator(),
+        rng,
+        "restore caller RNG",
+      );
+      const next = rng.random();
+      const children = responses.map((response) => response.breed?.offspring);
+      // A crossover may legitimately be refused when it reproduces a parent.
+      assert(children.some((child) => child !== undefined));
+      return { children, next };
     } finally {
-      setRandomNumberGenerator(original);
-      mother.dispose();
-      father.dispose();
-      await Deno.remove(dir, { recursive: true });
+      workers.forEach((worker) => worker.terminate());
     }
-  });
-}
+  }
+  try {
+    const first = await run(3396);
+    assertEquals(await run(3396), first);
+    assertNotEquals((await run(3397)).children, first.children);
+    const expected = createSeededRng(3396);
+    expected.randomInt(1, 0xFFFF_FFFF);
+    expected.randomInt(1, 0xFFFF_FFFF);
+    assertEquals(
+      first.next,
+      expected.random(),
+      "only request seeds consume caller RNG",
+    );
+  } finally {
+    setRandomNumberGenerator(original);
+    mother.dispose();
+    father.dispose();
+    await Deno.remove(dir, { recursive: true });
+  }
+});
 
 Deno.test("a worker and the main thread make the same child", async () => {
   const original = getRandomNumberGenerator();
   const dir = await Deno.makeTempDir();
   const mother = new Creature(3, 2, { layers: [{ count: 6 }] });
   const father = new Creature(3, 2, { layers: [{ count: 5 }] });
-  const worker = new WorkerHandler(dir, "MSE", false);
+  const worker = new TestWorker(dir, "MSE");
   // The parents share no neuron, so they are crossed as two species.
   const options = {
     geneticCompatibilityThreshold: 0.3,
@@ -103,7 +100,6 @@ Deno.test("a worker and the main thread make the same child", async () => {
     forwardOnly: true,
   };
   try {
-    await worker.waitUntilReady();
     const answers = await Promise.all(
       Array.from({ length: 20 }, async (_, seed) => {
         setRandomNumberGenerator(createSeededRng(seed));
@@ -115,7 +111,10 @@ Deno.test("a worker and the main thread make the same child", async () => {
         return [(await answer).breed?.offspring, here?.exportJSON()];
       }),
     );
-    for (const [there, here] of answers) assertEquals(there, here);
+    for (const [there, here] of answers) {
+      // What crosses to a thread and back is JSON.
+      assertEquals(there, here && JSON.parse(JSON.stringify(here)));
+    }
     const children = new Set(answers.map(([child]) => JSON.stringify(child)));
     assert(children.size > 10, `only ${children.size} different answers`);
   } finally {

@@ -13,7 +13,7 @@
  * ```
  *
  * The search had left `.discovery/<uuid>/` being removed in the background, and
- * `WorkerProcessor.process` wrote the checkpoint into it. Every completed
+ * the worker wrote the checkpoint into it. Every completed
  * Discovery task lost the analysis it had just paid minutes for. A search now
  * removes its folder before it answers.
  *
@@ -27,7 +27,7 @@ import {
   buildDiscoverResponsePayload,
   discoverResultCheckpointPath,
   persistDiscoverResultCheckpointOrReport,
-} from "@multithreading/workers/WorkerProcessor.ts";
+} from "@discovery/DiscoverResponse.ts";
 import { Creature } from "@creature";
 import { makeDataDir } from "@architecture/DataSet.ts";
 import { recordDirectory } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts";

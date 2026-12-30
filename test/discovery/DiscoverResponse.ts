@@ -1,20 +1,14 @@
 /**
- * Tests for WorkerProcessor utility functions.
- *
- * Issue #1698: Validates buildDiscoverResponsePayload and
- * clearDiscoverResultForGC helper functions.
+ * What a discovery tells the evolution (Issue #1698).
  */
-import { assertEquals, assertExists, assertRejects } from "@std/assert";
-import { Creature } from "@creature";
+import { assertEquals, assertExists } from "@std/assert";
 import {
   buildDiscoverResponsePayload,
   clearDiscoverResultForGC,
   discoverResultCheckpointPath,
   persistDiscoverResultCheckpoint,
   selectRemovalCandidatesForWire,
-  WorkerProcessor,
-} from "@multithreading/workers/WorkerProcessor.ts";
-import { useIsolatedDiagnosticsDir } from "../_diagnosticsDir.ts";
+} from "@discovery/DiscoverResponse.ts";
 import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
 import { basename, dirname, join } from "@std/path";
 
@@ -254,45 +248,6 @@ Deno.test(
     assertEquals(payload.heapAbortedAtExtensionBoundary, false);
   },
 );
-
-Deno.test("WorkerProcessor: evaluate errors do not dump diagnostics", async () => {
-  const diagnostics = useIsolatedDiagnosticsDir("evaluate-no-dump");
-  const dataSetDir = await Deno.makeTempDir({
-    prefix: "neat-evaluate-no-dump-",
-  });
-  try {
-    const processor = new WorkerProcessor();
-    await processor.process({
-      taskID: 1,
-      initialize: {
-        dataSetDir,
-        costName: "MSE",
-      },
-    });
-
-    await assertRejects(() =>
-      processor.process({
-        taskID: 2,
-        evaluate: {
-          creature: new Creature(1, 1).exportJSON(),
-          feedbackLoop: false,
-        },
-      })
-    );
-
-    const dumped = (await Array.fromAsync(Deno.readDir(diagnostics.dir))).map(
-      (entry) => entry.name,
-    );
-    assertEquals(
-      dumped.filter((name) => name.startsWith("evaluate-")),
-      [],
-      "evaluate failures must not write diagnostic dumps",
-    );
-  } finally {
-    diagnostics.dispose();
-    await Deno.remove(dataSetDir, { recursive: true });
-  }
-});
 
 Deno.test(
   "buildDiscoverResponsePayload: propagates analysisOutcome completed",

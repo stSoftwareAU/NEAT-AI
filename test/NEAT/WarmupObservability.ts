@@ -30,11 +30,11 @@ import type {
   GenerationCompleteEvent,
   TrainingEvent,
 } from "@config/TrainingEvent.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
+import { TestWorker } from "../_worker.ts";
 
 const INPUTS = 3;
 const OUTPUTS = 1;
@@ -190,7 +190,7 @@ Deno.test("WarmupObservability: lock-lift transition logs exactly once per run",
     });
   }
   const dataDir = makeDataDir(records, 2000);
-  const workers = [new WorkerHandler(dataDir, "MSE", true)];
+  const workers = [new TestWorker(dataDir, "MSE")];
 
   try {
     const { logger, infos } = captureLogger();
@@ -231,7 +231,6 @@ Deno.test("WarmupObservability: lock-lift transition logs exactly once per run",
       "lock-lift must not be logged again",
     );
   } finally {
-    await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
     for (const w of workers) {
       w.terminate();
     }

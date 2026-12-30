@@ -15,9 +15,9 @@ import type {
 import {
   buildDiscoverResponsePayload,
   clearDiscoverResultForGC,
-} from "@multithreading/workers/WorkerProcessor.ts";
+} from "@discovery/DiscoverResponse.ts";
 
-Deno.test("WorkerProcessor: discover response includes coordinated structural candidates", () => {
+Deno.test("discover response includes coordinated structural candidates", () => {
   const coordinated: CoordinatedStructuralCandidate = {
     type: "coordinated_structural",
     expectedCreatureScoreGain: 0.123,
@@ -59,7 +59,7 @@ Deno.test("WorkerProcessor: discover response includes coordinated structural ca
   );
 });
 
-Deno.test("WorkerProcessor: buildDiscoverResponsePayload maps all optional fields when present", () => {
+Deno.test("buildDiscoverResponsePayload maps all optional fields when present", () => {
   const coordinated: CoordinatedStructuralCandidate = {
     type: "coordinated_structural",
     expectedCreatureScoreGain: 0.123,
@@ -168,7 +168,7 @@ Deno.test("WorkerProcessor: buildDiscoverResponsePayload maps all optional field
   assertEquals(payload.candidateSquashes?.[0].squash, "TANH");
 });
 
-Deno.test("WorkerProcessor: clearDiscoverResultForGC clears coordinatedStructuralCandidates alongside other arrays", () => {
+Deno.test("clearDiscoverResultForGC clears coordinatedStructuralCandidates alongside other arrays", () => {
   const result = {
     ID: "gc-test",
     addHelpfulSynapses: [{}],

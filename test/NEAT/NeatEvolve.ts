@@ -2,11 +2,12 @@ import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { Neat } from "@neat/Neat.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
+import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
+import { terminateWorkers, TestWorker } from "../_worker.ts";
 
 /**
  * Unit tests for Neat.evolve method.
@@ -36,14 +37,7 @@ function createTestDataDir(
 }
 
 function createTestWorkers(dataDir: string): WorkerHandler[] {
-  return [new WorkerHandler(dataDir, "MSE", true)];
-}
-
-async function terminateWorkers(workers: WorkerHandler[]): Promise<void> {
-  await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
-  for (const w of workers) {
-    w.terminate();
-  }
+  return [new TestWorker(dataDir, "MSE")];
 }
 
 Deno.test("evolve: returns fittest creature with valid score", async () => {
@@ -72,7 +66,7 @@ Deno.test("evolve: returns fittest creature with valid score", async () => {
       "Fittest score should be finite",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -109,7 +103,7 @@ Deno.test("evolve: returns plateau detection status", async () => {
       "mutationMultiplier should be number",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -135,7 +129,7 @@ Deno.test("evolve: returns average score", async () => {
       "averageScore should be a number",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -162,7 +156,7 @@ Deno.test("evolve: population is repopulated after evolution", async () => {
       "Population should not be empty after evolution",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -191,7 +185,7 @@ Deno.test("evolve: fittest creature has UUID", async () => {
       "Fittest UUID should not be empty",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -224,7 +218,7 @@ Deno.test("evolve: multiple generations improve or maintain fitness", async () =
       `Second generation score (${score2}) should be >= first (${score1})`,
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -263,7 +257,7 @@ Deno.test("evolve: plateau detector records fitness each generation", async () =
       "Should not be on plateau after first generation",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -290,6 +284,6 @@ Deno.test("evolve: elitism preserves best creatures", async () => {
       "Fittest should have been evaluated and scored",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });

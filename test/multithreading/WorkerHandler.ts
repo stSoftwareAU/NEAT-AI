@@ -8,7 +8,7 @@ import { assert, assertEquals, assertExists, assertRejects } from "@std/assert";
 import { addTag } from "@stsoftware/tags/mod";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
+import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import { WorkerTaskCancelledError } from "@workers/WorkerTaskCancelledError.ts";
 import type { NeatConfig } from "@config/NeatConfig.ts";
 import type { TrainOptions } from "@config/TrainOptions.ts";
@@ -16,6 +16,7 @@ import {
   CURRENT_GENERATION_TAG,
   WARMUP_GENERATIONS_TAG,
 } from "@architecture/CreatureFactory.ts";
+import { TestWorker } from "../_worker.ts";
 
 Deno.test("WorkerHandler: constructs in direct mode and initialises", async () => {
   const handler = new WorkerHandler(
@@ -24,19 +25,15 @@ Deno.test("WorkerHandler: constructs in direct mode and initialises", async () =
     true, // direct mode uses MockWorker
   );
 
-  await handler.waitUntilReady();
   assertEquals(handler.isBusy(), false);
   handler.terminate();
 });
 
 Deno.test("WorkerHandler: echo round-trip in direct mode", async () => {
-  const handler = new WorkerHandler(
+  const handler = new TestWorker(
     await Deno.makeTempDir(),
     "MSE",
-    true,
   );
-
-  await handler.waitUntilReady();
 
   const response = await handler.echo("test-message", 0);
   assertExists(response.echo);
@@ -46,13 +43,10 @@ Deno.test("WorkerHandler: echo round-trip in direct mode", async () => {
 });
 
 Deno.test("WorkerHandler: reports busy during echo and idle after", async () => {
-  const handler = new WorkerHandler(
+  const handler = new TestWorker(
     await Deno.makeTempDir(),
     "MSE",
-    true,
   );
-
-  await handler.waitUntilReady();
 
   let idleFired = false;
   handler.addIdleListener(() => {
@@ -70,13 +64,11 @@ Deno.test("WorkerHandler: reports busy during echo and idle after", async () => 
 });
 
 Deno.test("WorkerHandler: terminate cleans up without error", async () => {
-  const handler = new WorkerHandler(
+  const handler = new TestWorker(
     await Deno.makeTempDir(),
     "MSE",
-    true,
   );
 
-  await handler.waitUntilReady();
   handler.terminate();
 
   // Should not throw after termination
@@ -84,12 +76,10 @@ Deno.test("WorkerHandler: terminate cleans up without error", async () => {
 });
 
 Deno.test("WorkerHandler.train: does NOT carry warm-up tags in train payload (Issue #2911)", async () => {
-  const handler = new WorkerHandler(
+  const handler = new TestWorker(
     await Deno.makeTempDir(),
     "MSE",
-    true,
   );
-  await handler.waitUntilReady();
 
   const creature = new Creature(2, 1, { layers: [{ count: 2 }] });
   addTag(creature, WARMUP_GENERATIONS_TAG, "1440");
@@ -148,12 +138,10 @@ Deno.test("WorkerHandler.train: does NOT carry warm-up tags in train payload (Is
 });
 
 Deno.test("WorkerHandler.discover: a quarantine names the discovery task after its creature uuid (Issue #4095)", async () => {
-  const handler = new WorkerHandler(
+  const handler = new TestWorker(
     await Deno.makeTempDir(),
     "MSE",
-    true,
   );
-  await handler.waitUntilReady();
 
   const creature = new Creature(2, 1, { layers: [{ count: 2 }] });
   const uuid = CreatureUtil.makeUUID(creature);
@@ -176,12 +164,10 @@ Deno.test("WorkerHandler.discover: a quarantine names the discovery task after i
 });
 
 Deno.test("WorkerHandler.trainTracked: a quarantine names each training task after its own creature uuid (Issue #4095)", async () => {
-  const handler = new WorkerHandler(
+  const handler = new TestWorker(
     await Deno.makeTempDir(),
     "MSE",
-    true,
   );
-  await handler.waitUntilReady();
 
   const creatures = [0, 1, 2].map((i) =>
     new Creature(2, 1, { layers: [{ count: 2 + i }] })

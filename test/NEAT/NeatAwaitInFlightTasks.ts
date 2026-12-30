@@ -1,11 +1,12 @@
 import { assert, assertEquals } from "@std/assert";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { Neat } from "@neat/Neat.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
+import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
+import { terminateWorkers, TestWorker } from "../_worker.ts";
 
 /**
  * Unit tests for Neat.awaitInFlightTasks() method.
@@ -31,14 +32,7 @@ function createTestDataDir(input: number, output: number): string {
 }
 
 function createTestWorkers(dataDir: string): WorkerHandler[] {
-  return [new WorkerHandler(dataDir, "MSE", true)];
-}
-
-async function terminateWorkers(workers: WorkerHandler[]): Promise<void> {
-  await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
-  for (const w of workers) {
-    w.terminate();
-  }
+  return [new TestWorker(dataDir, "MSE")];
 }
 
 Deno.test("awaitInFlightTasks: resolves immediately when no tasks in flight", async () => {
@@ -52,7 +46,7 @@ Deno.test("awaitInFlightTasks: resolves immediately when no tasks in flight", as
     // Should resolve immediately with no tasks
     await neat.awaitInFlightTasks(1000);
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -85,7 +79,7 @@ Deno.test("awaitInFlightTasks: waits for discovery task to complete", async () =
       clearTimeout(timerId!);
     }
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -116,7 +110,7 @@ Deno.test("awaitInFlightTasks: waits for training task to complete", async () =>
       clearTimeout(timerId!);
     }
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -153,7 +147,7 @@ Deno.test("awaitInFlightTasks: respects timeout with long-running tasks", async 
       clearTimeout(longTimerId!);
     }
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -201,7 +195,7 @@ Deno.test("awaitInFlightTasks: handles both discovery and training simultaneousl
       clearTimeout(trainTimerId!);
     }
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -235,7 +229,7 @@ Deno.test("awaitInFlightTasks: past hard deadline caps the wait and returns imme
       "awaitInFlightTasks must not abandon tasks itself",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -266,7 +260,7 @@ Deno.test("awaitInFlightTasks: zero hardDeadlineTS disables the cap", async () =
       clearTimeout(timerId!);
     }
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -300,6 +294,6 @@ Deno.test("finishUp: logs waiting message with task counts", async () => {
       "Should return false during cleanup delay",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });

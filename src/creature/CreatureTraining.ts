@@ -21,8 +21,9 @@ import {
   refuseOutputWeights,
 } from "@costs/OutputWeights.ts";
 import { assertBackpropReadyForRun } from "@architecture/training/BackpropPreflight.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
-import { initEvolveWorkers } from "@creature/EvolveWorkerPool.ts";
+import type { EvolutionThreads } from "@multithreading/EvolutionThreads.ts";
+import { startEvolveLanes } from "@multithreading/EvolveLanes.ts";
+import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import { AWAIT_IN_FLIGHT_TIMEOUT_MS, Neat } from "@neat/Neat.ts";
 import {
   DEFAULT_OVERRUN_ENFORCEMENT_FACTOR,
@@ -72,6 +73,7 @@ import {
 } from "@creature/EvolveTeardown.ts";
 import {
   type BoundedEvolveTeardownOptions,
+  DEFAULT_TEARDOWN_STEP_BUDGET_MS,
   handleUnreclaimableWorkers,
   runBoundedEvolveTeardown,
 } from "@creature/BoundedEvolveTeardown.ts";
@@ -276,6 +278,7 @@ export async function evolveDir(
   // `finally` at the end of this function, on every exit path. `tornDown` is set
   // once the success path has released them, so the cleanup runs exactly once.
   const workers: WorkerHandler[] = [];
+  let evolutionThreads: EvolutionThreads | undefined;
   let neatForCleanup: Neat | undefined;
   let bestCreature: Creature | undefined;
   let tornDown = false;
@@ -312,30 +315,9 @@ export async function evolveDir(
       firstGeneration: firstGenerationDeadlineMS,
     } = runDeadlines(start, config.timeoutMinutes, overrunFactor);
 
-    const threads = config.threads;
-
-    // Native work must leave the main isolate when this worker is quarantined.
-    // Issue #4241: training is always native, so no slot runs direct.
-    const preferDirect = false;
-    // Issue #1567: Propagate WASM cache limits to worker threads.
-    // GRQ #5815: a slot whose init fails is retired by the pool, not re-thrown.
-    // The pool only throws (WorkerInitFailedError) when no slot initialised.
-    await initEvolveWorkers({
-      threads,
-      preferDirect,
-      readyWorkers: workers,
-      createWorker: (direct: boolean) =>
-        new WorkerHandler(
-          dataSetDir,
-          config.costName,
-          direct,
-          config.wasmCache,
-          // Issue #3865: the per-creature worker path scores with the run's
-          // resolved config, not one re-derived from the worker's own environment.
-          config.rustScorer,
-          config.outputWeights,
-        ),
-    });
+    const lanes = startEvolveLanes(dataSetDir, config);
+    evolutionThreads = lanes.threads;
+    workers.push(...lanes.workers);
 
     // Issue #2243: Partition workers into fast (evaluation) and heavy
     // (discovery/training) pools using the configured heavyTaskWorkerCount.
@@ -677,6 +659,10 @@ export async function evolveDir(
       // Issue #4072: a run that failed mid-way must not leak its workers, its
       // population, its champion or the process-global caches. Each step is
       // isolated, so a cleanup error is logged and never masks the original one.
+      const waitMs = deps?.teardownBudgetMS ?? DEFAULT_TEARDOWN_STEP_BUDGET_MS;
+      await Promise.all(
+        workers.map((worker) => worker.awaitNativeIdle(waitMs)),
+      );
       let unreclaimable = 0;
       for (let index = workers.length - 1; index >= 0; index--) {
         const worker = workers[index];
@@ -714,6 +700,8 @@ export async function evolveDir(
           ));
       }
     }
+    // Not before the lanes have said which of them could not be stopped.
+    runFailureCleanup("evolveDir", () => evolutionThreads?.stop());
     Deno.removeSignalListener("SIGTERM", signalListener);
   }
 }

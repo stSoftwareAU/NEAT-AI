@@ -2,11 +2,12 @@ import { assert, assertEquals, assertGreater } from "@std/assert";
 import { Creature } from "@creature";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { Neat } from "@neat/Neat.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
+import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
+import { terminateWorkers, TestWorker } from "../_worker.ts";
 
 /**
  * Behavioural tests for the core NEAT algorithm (Neat.ts).
@@ -57,14 +58,7 @@ function createTestDataDir(
 }
 
 function createTestWorkers(dataDir: string): WorkerHandler[] {
-  return [new WorkerHandler(dataDir, "MSE", true)];
-}
-
-async function terminateWorkers(workers: WorkerHandler[]): Promise<void> {
-  await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
-  for (const w of workers) {
-    w.terminate();
-  }
+  return [new TestWorker(dataDir, "MSE")];
 }
 
 // ============================================================================
@@ -109,7 +103,7 @@ Deno.test("NeatBehavioural: evolve improves fitness over generations for XOR", a
       `Best score (${bestScore}) should be >= first generation (${score1})`,
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -144,7 +138,7 @@ Deno.test("NeatBehavioural: elitism preserves top performers between generations
       `Elitism should preserve best: gen2 (${gen2BestScore}) >= gen1 (${gen1BestScore})`,
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -182,7 +176,7 @@ Deno.test("NeatBehavioural: population size stays within configured bounds", asy
       "Population should not be empty after evolution",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -218,7 +212,7 @@ Deno.test("NeatBehavioural: populatePopulation creates correct population size",
       assertEquals(creature.output, 2, "Each creature should have 2 outputs");
     }
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -249,6 +243,6 @@ Deno.test("NeatBehavioural: population contains valid creatures after evolution"
       );
     }
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });

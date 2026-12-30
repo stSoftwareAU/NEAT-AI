@@ -13,6 +13,7 @@ import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
 import { addTag } from "@stsoftware/tags/mod";
 import { Creature } from "@creature";
 import { evolve } from "@neat/NeatEvolution.ts";
+import { terminateWorkers, TestWorker } from "../_worker.ts";
 
 /**
  * Unit tests for Neat.finishUp method.
@@ -41,14 +42,7 @@ function createTestDataDir(input: number, output: number): string {
 }
 
 function createTestWorkers(dataDir: string): WorkerHandler[] {
-  return [new WorkerHandler(dataDir, "MSE", true)];
-}
-
-async function terminateWorkers(workers: WorkerHandler[]): Promise<void> {
-  await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
-  for (const w of workers) {
-    w.terminate();
-  }
+  return [new TestWorker(dataDir, "MSE")];
 }
 
 Deno.test("finishUp: returns true when no in-progress work and no delays", async () => {
@@ -68,7 +62,7 @@ Deno.test("finishUp: returns true when no in-progress work and no delays", async
 
     assertEquals(result, true, "Should return true when nothing in progress");
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -92,7 +86,7 @@ Deno.test("finishUp: returns true on multiple calls with no in-progress work", a
     assertEquals(result2, true);
     assertEquals(result3, true);
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -119,7 +113,7 @@ Deno.test("finishUp: returns false when training is in progress", async () => {
     );
     assertEquals(neat.doNotStartMore, true, "doNotStartMore should be set");
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -141,7 +135,7 @@ Deno.test("finishUp: returns false when discovery is in progress", async () => {
       "Should return false when discovery in progress",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -173,7 +167,7 @@ Deno.test("finishUp: discovery timeout clears stuck discoveries", async () => {
       "Discovery map should be empty after timeout",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -213,7 +207,7 @@ Deno.test("finishUp: training timeout clears stuck trainings", async () => {
       "Training map should be empty after timeout",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -247,7 +241,7 @@ Deno.test("finishUp: clears stuck trainings promptly when wall-clock deadline ha
       "Stuck training should be cleared within a few generations after the wall-clock deadline expires",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -306,7 +300,7 @@ Deno.test("finishUp: grants a grace cycle so a cooperatively-returning training 
       "Run finalizes cleanly once the task returns cooperatively",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -350,7 +344,7 @@ Deno.test("finishUp: still force-abandons a genuinely stuck training task within
       "A stuck task is still force-abandoned within a bounded number of cycles",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -419,7 +413,7 @@ Deno.test("finishUp: (Issue #4207) waits for a task still inside its own deadlin
     );
     assertEquals(cancels.length, 0);
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -454,7 +448,7 @@ Deno.test("finishUp: (Issue #4207) a task that never settles is abandoned once p
     );
     assert(cancels.length > 0, "the request was cancelled");
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -500,7 +494,7 @@ Deno.test("finishUp: (Issue #4207) the hard deadline bounds the wait for a task 
       "cancelled with the wall-clock reason past the hard deadline",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -559,7 +553,7 @@ Deno.test("finishUp: (Issue #4207) a never-settling task with no per-task deadli
     }
     assert(finalized, "the run finalises once the task is abandoned");
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -686,7 +680,7 @@ async function settlesAfterItsDeadlineAndCompletes(overrun: boolean) {
     assertEquals(cancels, []);
   } finally {
     log?.restore();
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 }
 
@@ -729,7 +723,7 @@ Deno.test("finishUp: eventually finalizes despite a never-settling training task
       "Stuck training must be abandoned before finalizing",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -750,7 +744,7 @@ Deno.test("finishUp: returns false when additionalGenerationCount > 0", async ()
       "Should return false when additional generations remain",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -790,7 +784,7 @@ Deno.test("finishUp: clears stuck discoveries promptly when wall-clock deadline 
       "Stuck discovery should be cleared within a few generations after wall-clock deadline expires",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -817,7 +811,7 @@ Deno.test("finishUp: sets cleanup delay when work was in progress", async () => 
       "Should wait for cleanup delay after work completes",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -862,7 +856,7 @@ Deno.test("finishUp: the additional-generation wait clears without another evolv
       "the additional-generation counter must be drained once the wait clears",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -940,7 +934,7 @@ Deno.test("finishUp: waits while a settled training result is unmerged, then fin
       "once the settled result is merged the run may finish",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -968,7 +962,7 @@ Deno.test("finishUp: waits while a settled discovery result is unmerged, then fi
       "once the settled result is merged the run may finish",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -993,7 +987,7 @@ Deno.test("finishUp: an over-run stop does not wait on results it will never mer
       "an over-run stop must finish without waiting on unmerged results",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -1038,7 +1032,7 @@ Deno.test("discardUnprocessedResults: returns the count, empties both queues and
     );
   } finally {
     log?.restore();
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -1060,7 +1054,7 @@ Deno.test("discardUnprocessedResults: with nothing unmerged it returns 0 and log
     );
   } finally {
     log?.restore();
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -1124,7 +1118,7 @@ Deno.test("discardUnprocessedResults: skips a failed-task stub but still logs an
     );
   } finally {
     log?.restore();
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -1160,7 +1154,7 @@ Deno.test("discardUnprocessedResults: a result with no task payload is still log
     );
   } finally {
     log?.restore();
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -1180,7 +1174,7 @@ Deno.test("finishUp: an over-run stop with only one kind of unmerged result stil
     neat.discoveryComplete.push(settledDiscovery(8, "def12345"));
     assertEquals(neat.finishUp(), true, "discovery only, over-run");
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -1240,7 +1234,7 @@ Deno.test("abandonInFlightAtTeardown: names each in-flight task, clears the maps
     assertEquals(neat.trainingComplete.length, 0);
   } finally {
     log?.restore();
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -1259,6 +1253,6 @@ Deno.test("abandonInFlightAtTeardown: with nothing in flight it returns 0, logs 
     assertEquals(neat.abandonEpoch, epochBefore);
   } finally {
     log?.restore();
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
