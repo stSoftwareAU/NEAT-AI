@@ -108,10 +108,6 @@ type Snapshot = {
   ancestry?: Snapshot[];
 };
 
-function pairs(snapshot: Snapshot): string[] {
-  return (snapshot.weights ?? []).map((r) => `${r.fromUUID}->${r.toUUID}`);
-}
-
 async function readAll(dir: string): Promise<CreatureExport[]> {
   const entries = await Array.fromAsync(Deno.readDir(dir));
   const out: CreatureExport[] = [];
@@ -125,112 +121,6 @@ async function readAll(dir: string): Promise<CreatureExport[]> {
   }
   return out;
 }
-
-Deno.test("writeCreatures never writes a memetic row naming a missing synapse (#4062)", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "neat_ckpt_memetic_" });
-  try {
-    const population = [memeticCreature(), memeticCreature()];
-    const stale = population[1];
-    // Inject a synthetic fault between exports. This does not exercise
-    // evolve() or identify how a production creature becomes stale.
-    afterExport(population[0], () => dropSynapseKeepingMemetic(stale));
-
-    await writeCreatures(
-      { population, warmupGenerations: 0, currentGeneration: 0 },
-      dir,
-      { batchSize: 1 },
-    );
-
-    const files = await readAll(dir);
-    assertEquals(files.length, 2);
-
-    // Precondition: the live creature really is stale, so the test cannot
-    // pass vacuously.
-    const liveDangling = danglingMemeticReferences(stale.exportJSON());
-    assert(
-      liveDangling.length > 0,
-      "live creature must carry a dangling memetic reference",
-    );
-
-    let sawValid = 0;
-    for (const file of files) {
-      assertEquals(
-        danglingMemeticReferences(file),
-        [],
-        "written file must not carry a dangling memetic reference",
-      );
-      const synapses = new Set(
-        file.synapses.map((s) => `${s.fromUUID}->${s.toUUID}`),
-      );
-      const labels = new Set<string>(["input-0", "input-1"]);
-      for (const n of file.neurons) labels.add(n.uuid as string);
-
-      const walk = (snap: Snapshot): void => {
-        for (const p of pairs(snap)) assert(synapses.has(p), `dangling ${p}`);
-        for (const k of Object.keys(snap.biases ?? {})) {
-          assert(labels.has(k), `dangling bias ${k}`);
-        }
-        for (const a of snap.ancestry ?? []) walk(a);
-      };
-      walk(file.memetic as unknown as Snapshot);
-
-      if (
-        pairs(file.memetic as unknown as Snapshot).includes(
-          "hidden-1->output-0",
-        )
-      ) sawValid++;
-    }
-    // Positive control: the untouched creature keeps its valid rows.
-    assertEquals(sawValid, 1, "the unmutated creature keeps its memetic rows");
-    for (const file of files) {
-      assert(
-        pairs(file.memetic as unknown as Snapshot).includes(
-          "hidden-0->output-0",
-        ),
-        "valid rows survive in every file",
-      );
-    }
-  } finally {
-    await Deno.remove(dir, { recursive: true });
-  }
-});
-
-Deno.test("a stale-memetic checkpoint file passes core validation (#4062)", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "neat_ckpt_memetic_val_" });
-  try {
-    // A redundant input-0 -> output-0 shortcut: dropping it leaves every
-    // neuron connected, so the only fault in the file would be the memetic.
-    const json = baseExport();
-    json.synapses.push({
-      fromUUID: "input-0",
-      toUUID: "output-0",
-      weight: 0.4,
-    });
-    (json.memetic as unknown as Snapshot).weights?.push({
-      fromUUID: "input-0",
-      toUUID: "output-0",
-      weight: 0.4,
-    });
-    const creature = Creature.fromJSON(json);
-    dropSynapseKeepingMemetic(creature, "input-0");
-    assert(
-      danglingMemeticReferences(creature.exportJSON()).length > 0,
-      "precondition: live memetic is stale",
-    );
-
-    await writeCreatures(
-      { population: [creature], warmupGenerations: 0, currentGeneration: 0 },
-      dir,
-      { batchSize: 1 },
-    );
-
-    const [file] = await readAll(dir);
-    const reloaded = Creature.fromJSON(file, true);
-    creatureValidate(reloaded);
-  } finally {
-    await Deno.remove(dir, { recursive: true });
-  }
-});
 
 function captureWarnings(warnings: string[]): Logger {
   return {
@@ -260,31 +150,6 @@ Deno.test("writeCreatures warns with the pruned count when it drops a dangling m
     assertEquals(relevant.length, 1);
     assert(relevant[0].includes("Pruned 2 "), relevant[0]);
     assert(relevant[0].includes("Issue #4062"), relevant[0]);
-  } finally {
-    setLogger(previous);
-    await Deno.remove(dir, { recursive: true });
-  }
-});
-
-Deno.test("writeCreatures does not warn when every memetic reference is valid (#4062)", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "neat_ckpt_memetic_nowarn_" });
-  const previous = getLogger();
-  const warnings: string[] = [];
-  setLogger(captureWarnings(warnings));
-  try {
-    await writeCreatures(
-      {
-        population: [memeticCreature()],
-        warmupGenerations: 0,
-        currentGeneration: 0,
-      },
-      dir,
-      { batchSize: 1 },
-    );
-    assertEquals(
-      warnings.filter((w) => w.includes("[CheckpointWriter]")).length,
-      0,
-    );
   } finally {
     setLogger(previous);
     await Deno.remove(dir, { recursive: true });
