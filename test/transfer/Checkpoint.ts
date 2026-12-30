@@ -842,7 +842,11 @@ Deno.test("checkpoint retains frozen outputs and edges without metadata ID array
 });
 
 Deno.test("checkpoint accepts legacy UUID pairs and triples and rejects unknown UUIDs", () => {
-  const source = new Creature(3, 1);
+  // The output's squash is random otherwise, and a condition has typed synapses.
+  const source = new Creature(3, 1, {
+    layers: [],
+    outputLayer: { squash: "IDENTITY" },
+  });
   function legacy(keys: string[]): CheckpointInterface {
     return {
       ...exportCheckpoint(source),
