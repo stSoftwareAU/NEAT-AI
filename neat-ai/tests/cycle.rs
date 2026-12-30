@@ -3,95 +3,36 @@
 
 mod common;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Barrier, Mutex};
 use std::thread;
 use std::time::Duration;
 
+use common::scripted::{
+    GoOn, Scored, as_text, files, flag, lines_of, recorded_files, recorded_lines, rows, scripted,
+    steady, write_files,
+};
 use common::{fields, given, number, sorted, text};
 use neat_ai::Error;
-use neat_ai::discovery::cycle::{Cycle, Evaluate, Limits, Minimums, Outcome};
+use neat_ai::discovery::cycle::{Cycle, Limits, Minimums, Outcome};
+use neat_ai::discovery::scoring::Evaluate;
 use neat_ai::discovery::search::Control;
 use neat_ai::discovery::subnetwork_index::SharedIndex;
-use neat_ai_discovery::get_library_version_internal;
 use neat_core::{Creature, JsonObject, JsonValue};
 use tempfile::TempDir;
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
-type GoOn<'a> = &'a mut dyn FnMut() -> bool;
-
-/// Scores creatures with a closure.
-struct Scored<F>(F);
-
-impl<F> Evaluate for Scored<F>
-where
-    F: Fn(&Creature, GoOn) -> Result<Option<f64>, Error> + Sync,
-{
-    fn error(&self, creature: &Creature, go_on: GoOn) -> Result<Option<f64>, Error> {
-        self.0(creature, go_on)
-    }
-}
-
-/// Gives each creature the error that was recorded for it.
-fn scripted(case: &JsonObject, run: &JsonObject) -> impl Evaluate {
-    let mut errors = HashMap::new();
-    for (creature, error) in list(run, "tasks").iter().zip(list(case, "errors")) {
-        errors
-            .entry(sorted(creature))
-            .or_insert(number(Some(error)));
-    }
-    Scored(move |creature: &Creature, _: GoOn| {
-        let creature = as_text(creature);
-        let error = errors.get(&creature);
-        Ok(Some(*error.unwrap_or_else(|| {
-            panic!("this creature was not scored before: {creature}")
-        })))
-    })
-}
-
-fn as_text(creature: &Creature) -> String {
-    let creature = creature.to_json().expect("a creature can be written");
-    sorted(&JsonValue::parse(&creature).expect("a creature is JSON"))
-}
-
 fn recorded() -> Vec<JsonObject> {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../test/fixtures/discovery/cycle/cycles.jsonl"
-    );
-    let text = fs::read_to_string(path).expect("the recorded cycles are in the repository");
-    let about = get_library_version_internal().expect("NEAT-AI-Discovery is linked");
-    let about = JsonValue::parse(&about).expect("its answer is JSON");
-    let version = fields(&about).get("version").and_then(JsonValue::as_str);
-    let text = text.replace("<discovery>", version.expect("a version"));
-    text.lines()
-        .map(|line| fields(&JsonValue::parse(line).expect("a line is JSON")).clone())
-        .collect()
-}
-
-fn list<'a>(object: &'a JsonObject, name: &str) -> &'a [JsonValue] {
-    let list = given(object, name).and_then(JsonValue::as_array);
-    list.unwrap_or_default()
-}
-
-fn flag(case: &JsonObject, name: &str) -> bool {
-    given(case, name).is_some_and(JsonValue::is_truthy)
+    lines_of("cycle/cycles.jsonl")
 }
 
 /// The cycle of a recorded case, with its caches in `folder`.
 fn cycle(case: &JsonObject, folder: &Path) -> Cycle {
-    for (path, entry) in given(case, "files")
-        .iter()
-        .flat_map(|files| fields(files).iter())
-    {
-        let path = folder.join("successes").join(path);
-        fs::create_dir_all(path.parent().expect("it is in a folder")).expect("a new folder");
-        fs::write(path, entry.to_string()).expect("a new entry");
-    }
+    write_files(case, &folder.join("successes"));
     let creature = case.get("creature").expect("a creature").to_string();
     let count_in = |object, name, usual| {
         let object = given(case, object).map(fields);
@@ -128,104 +69,6 @@ fn cycle(case: &JsonObject, folder: &Path) -> Cycle {
     }
 }
 
-/// `text` without what differs from one run to the next.
-fn steady(text: &str, folder: &Path) -> String {
-    let text = text.replace(&*folder.to_string_lossy(), "<dir>");
-    let is_digit = |letter: char| letter.is_ascii_digit() || letter == '.';
-    let mut parts: Vec<_> = text.split(" ms").collect();
-    let last = parts.pop().expect("a split has a part");
-    let mut text: String = parts
-        .iter()
-        .map(|part| format!("{}# ms", part.trim_end_matches(is_digit)))
-        .collect();
-    text.push_str(last);
-    if let Some((before, after)) = text.split_once("Re-scoring complete: ")
-        && let Some((_, after)) = after.split_once(" total")
-    {
-        text = format!("{before}Re-scoring complete: # total{after}");
-    }
-    without_times(&text)
-}
-
-/// `text` with `<now>` for each time such as `2026-12-29T10:11:12.5Z` and
-/// `20261229-101112-`.
-fn without_times(text: &str) -> String {
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some(letter) = rest.chars().next() {
-        match after_time(rest) {
-            Some(after) => {
-                out.push_str("<now>");
-                rest = after;
-            }
-            None => {
-                out.push(letter);
-                rest = &rest[letter.len_utf8()..];
-            }
-        }
-    }
-    out
-}
-
-/// What follows the time that `text` starts with.
-fn after_time(text: &str) -> Option<&str> {
-    let has_shape = |shape: &str| {
-        let is_so = |(letter, wanted)| match wanted {
-            b'0' => u8::is_ascii_digit(&letter),
-            _ => letter == wanted,
-        };
-        text.len() >= shape.len() && text.bytes().zip(shape.bytes()).all(is_so)
-    };
-    if has_shape("0000-00-00T") {
-        let is_time = |letter: char| letter.is_ascii_digit() || ":.-".contains(letter);
-        text[11..].trim_start_matches(is_time).strip_prefix('Z')
-    } else if has_shape("00000000-000000-") {
-        Some(&text[15..])
-    } else {
-        None
-    }
-}
-
-/// The files in `folder` and what is in them.
-fn files(folder: &Path, root: &Path) -> BTreeMap<String, String> {
-    fn add(folder: &Path, paths: &mut Vec<PathBuf>) {
-        for entry in fs::read_dir(folder).into_iter().flatten() {
-            let path = entry.expect("an entry").path();
-            if path.is_dir() {
-                add(&path, paths);
-            } else {
-                paths.push(path);
-            }
-        }
-    }
-    let mut paths = Vec::new();
-    add(folder, &mut paths);
-    let read = |path: PathBuf| {
-        let text = steady(&fs::read_to_string(&path).expect("a text"), root);
-        let name = path.strip_prefix(folder).expect("a file in the folder");
-        let name = without_times(&name.to_string_lossy());
-        (
-            name,
-            JsonValue::parse(&text).map_or(text, |value| sorted(&value)),
-        )
-    };
-    paths.into_iter().map(read).collect()
-}
-
-fn recorded_files(run: &JsonObject, name: &str) -> BTreeMap<String, String> {
-    let files = fields(run.get(name).expect("the recorded files"));
-    let files = files.iter();
-    files
-        .map(|(name, content)| {
-            let content = match content {
-                JsonValue::String(text) => text.clone(),
-                value => sorted(value),
-            };
-            (name.to_string(), content)
-        })
-        .collect()
-}
-
 /// What was logged from the search's end on. Several threads score at a time, so
 /// their lines have no order.
 fn log(lines: impl Iterator<Item = (String, String)>) -> [Vec<String>; 2] {
@@ -250,14 +93,6 @@ fn log(lines: impl Iterator<Item = (String, String)>) -> [Vec<String>; 2] {
     [others, results]
 }
 
-fn recorded_lines(run: &JsonObject) -> impl Iterator<Item = (String, String)> {
-    list(run, "lines").iter().map(|line| {
-        let line = line.as_array().expect("a level and a text");
-        let part = |at: usize| line[at].as_str().expect("a text").to_string();
-        (part(0), part(1))
-    })
-}
-
 /// What the caller is told, without how long it took.
 fn answer(cycle: &Cycle, outcome: &Outcome, folder: &Path) -> String {
     let mut answer = outcome.answer(text(&cycle.discovery, "ID"));
@@ -273,7 +108,7 @@ fn discovery_cycle_end_to_end_parity() {
         let root = folder.path();
         let mut cycle = cycle(case, root);
         let first_seed = cycle.seed.expect("a seed");
-        for (at, run) in (0..).zip(list(case, "runs").iter().map(fields)) {
+        for (at, run) in (0..).zip(rows(case, "runs").iter().map(fields)) {
             let name = format!("{}, run {at}", text(case, "name"));
             cycle.seed = Some(first_seed + at);
             let control = Control::default();
@@ -337,7 +172,7 @@ impl Busy {
     }
 
     fn first_run(&self) -> &JsonObject {
-        fields(&list(&self.case, "runs")[0])
+        fields(&rows(&self.case, "runs")[0])
     }
 
     fn run(&self, evaluator: &dyn Evaluate) -> Result<Outcome, Error> {
@@ -400,7 +235,7 @@ fn as_many_creatures_are_scored_at_a_time_as_there_are_threads() {
 fn a_cycle_that_was_stopped_accepts_and_keeps_nothing() {
     // One is stopped in the first phase, one in the second, and one while its
     // very last creature is scored.
-    let tasks = list(Busy::new().first_run(), "tasks").len();
+    let tasks = rows(Busy::new().first_run(), "tasks").len();
     for stop_at in [2, tasks - 2, tasks - 1] {
         let busy = Busy::new();
         let scripted = scripted(&busy.case, busy.first_run());

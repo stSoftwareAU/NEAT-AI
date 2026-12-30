@@ -1,5 +1,5 @@
 import { assertEquals, assertThrows } from "@std/assert";
-import { lookUntilOver } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts";
+import { lookUntilOver } from "@discovery/LongCall.ts";
 
 /** Follows a search that gave up a step which still runs for `looks` looks. */
 function follow(looks: number) {

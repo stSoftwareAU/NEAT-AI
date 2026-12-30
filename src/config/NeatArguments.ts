@@ -605,14 +605,15 @@ export interface NeatArguments {
   discoveryReplayMaxSingles: number;
 
   /**
-   * Maximum number of candidates to consider for pairwise replay combinations.
+   * Has no effect. Replay tries what helped together and drops one kind of change
+   * at a time, not pairs.
    *
    * Defaults are applied in createNeatConfig().
    */
   discoveryReplayMaxPairwise: number;
 
   /**
-   * Maximum number of candidates to consider for triple replay combinations.
+   * Has no effect, see `discoveryReplayMaxPairwise`.
    *
    * Defaults are applied in createNeatConfig().
    */

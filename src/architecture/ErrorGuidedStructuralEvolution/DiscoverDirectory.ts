@@ -7,7 +7,6 @@ import { discoveryGpuRefusalReason } from "@architecture/ErrorGuidedStructuralEv
 import {
   discoveryNativeLifecycleId,
   discoveryTeardownReason,
-  enterDiscoveryNativeCall,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 import { focusNeuronUuids } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryWireIdentity.ts";
 import {
@@ -18,31 +17,19 @@ import {
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 import { exportJSON } from "@creature/CreatureSerialization.ts";
 import { cleanOrphanedDiscoveryDirs } from "@discovery/DiscoveryCleanup.ts";
+import { longCall } from "@discovery/LongCall.ts";
 import {
   defaultMemoryUsageProvider,
   resolveHeapLimit,
 } from "@neat/MemoryMonitor.ts";
 import { getLogger } from "@utils/Logger.ts";
-import {
-  callNeatAi,
-  callNeatAiAboutAsync,
-  INSTALL_NEAT_AI,
-} from "@utils/NeatAiLibrary.ts";
+import { callNeatAiAboutAsync, INSTALL_NEAT_AI } from "@utils/NeatAiLibrary.ts";
 import { seedForElsewhere } from "@utils/RandomNumberGenerator.ts";
-
-/** How often to pass on what a search logs, in milliseconds. */
-const LOOK_EVERY = 250;
 
 const MINUTE = 60_000;
 
 /** The longest that recording or analysing may take. */
 const LONGEST = 60 * MINUTE;
-
-interface Look {
-  lines: { level: "debug" | "info" | "warn" | "error"; text: string }[];
-  /** Whether a step that the search gave up still runs after its answer. */
-  running?: boolean;
-}
 
 /**
  * Searches for structural improvements of one creature: records what it does
@@ -93,86 +80,54 @@ export async function callDiscovery<Answer>(
 ): Promise<{ answer: Answer; creatures: Iterator<CreatureExport> }> {
   const folder = config.discoveryBaseDirectory ?? defaultFolder();
   cleanOrphanedDiscoveryDirs(folder);
-  const run = crypto.randomUUID();
-  const look = (end = false) => {
-    const { lines, running } = callNeatAi<Look>("discovery.look", {
-      run,
-      usage: memoryUsage(),
-      stop: discoveryTeardownReason(),
-      end,
-    });
-    for (const { level, text } of lines) getLogger()[level](text);
-    return running === true;
-  };
   const gpu = await openGpu();
-  // The end of the worker waits for steps that the search gave up, too. When
-  // that end has begun, the search is refused.
-  const leave = enterDiscoveryNativeCall() ?? (() => {});
-  const looks = setInterval(look, LOOK_EVERY);
   try {
-    return await callNeatAiAboutAsync<Answer>(call, exportJSON(creature), {
-      run,
-      id: CreatureUtil.makeUUID(creature),
-      data: dataDir,
-      folder,
-      keepFiles: config.discoveryDisableCleanup,
-      reuseRecording: config.discoverySkipRecordPhase,
-      sampleRate: config.discoverySampleRate,
-      batchSize: config.discoveryBatchSize,
-      recordsPerChunk: Math.max(1, config.discoveryRustFlushRecords),
-      bytesPerChunk: Math.max(1, config.discoveryRustFlushBytes),
-      minimumCoverage: config.discoveryMinRecordCoverage,
-      recordingTime: Math.min(
-        LONGEST,
-        config.discoveryRecordTimeOutMinutes * MINUTE,
-      ),
-      analysisTime: Math.min(
-        LONGEST,
-        config.discoveryAnalysisTimeoutMinutes * MINUTE,
-      ),
-      hardDeadline: config.discoveryHardDeadlineTS,
-      neurons: config.discoveryMaxNeurons,
-      neuronsAtATime: config.discoveryAnalysisChunkSize,
-      timePerAnalysis: config.discoveryAnalysisPerChunkMaxMs,
-      neuronsFirst: focusNeuronUuids(
-        creature,
-        config.discoveryFocusNeuronUUIDs,
-      ),
-      costOfGrowth: config.costOfGrowth,
-      costName: config.costName,
-      memory: config.memory,
-      usage: memoryUsage(),
-      gpuLifecycle: gpu.lifecycle,
-      gpuReason: gpu.reason,
-      verbose: config.verbose || config.log > 0,
-      seed: seedForElsewhere(),
-      ...fields,
-    });
+    return await longCall(
+      (run) =>
+        callNeatAiAboutAsync<Answer>(call, exportJSON(creature), {
+          run,
+          id: CreatureUtil.makeUUID(creature),
+          data: dataDir,
+          folder,
+          keepFiles: config.discoveryDisableCleanup,
+          reuseRecording: config.discoverySkipRecordPhase,
+          sampleRate: config.discoverySampleRate,
+          batchSize: config.discoveryBatchSize,
+          recordsPerChunk: Math.max(1, config.discoveryRustFlushRecords),
+          bytesPerChunk: Math.max(1, config.discoveryRustFlushBytes),
+          minimumCoverage: config.discoveryMinRecordCoverage,
+          recordingTime: Math.min(
+            LONGEST,
+            config.discoveryRecordTimeOutMinutes * MINUTE,
+          ),
+          analysisTime: Math.min(
+            LONGEST,
+            config.discoveryAnalysisTimeoutMinutes * MINUTE,
+          ),
+          hardDeadline: config.discoveryHardDeadlineTS,
+          neurons: config.discoveryMaxNeurons,
+          neuronsAtATime: config.discoveryAnalysisChunkSize,
+          timePerAnalysis: config.discoveryAnalysisPerChunkMaxMs,
+          neuronsFirst: focusNeuronUuids(
+            creature,
+            config.discoveryFocusNeuronUUIDs,
+          ),
+          costOfGrowth: config.costOfGrowth,
+          costName: config.costName,
+          memory: config.memory,
+          usage: memoryUsage(),
+          gpuLifecycle: gpu.lifecycle,
+          gpuReason: gpu.reason,
+          verbose: config.verbose || config.log > 0,
+          seed: seedForElsewhere(),
+          ...fields,
+        }),
+      { usage: memoryUsage },
+    );
   } finally {
-    clearInterval(looks);
-    try {
-      lookUntilOver(() => look(true), leave);
-    } finally {
-      await gpu.close();
-      // The next search looks for the library and the GPU again.
-      closeRustLibrary();
-    }
-  }
-}
-
-/** Looks after what still runs once a search has answered, and then `leave`s. */
-export function lookUntilOver(look: () => boolean, leave: () => void): void {
-  let running = false;
-  try {
-    running = look();
-  } finally {
-    if (running) {
-      Deno.unrefTimer(
-        setTimeout(() => lookUntilOver(look, leave), LOOK_EVERY),
-      );
-    } else {
-      leave();
-    }
+    await gpu.close();
+    // The next search looks for the library and the GPU again.
+    closeRustLibrary();
   }
 }
 

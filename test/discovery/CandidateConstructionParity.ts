@@ -1,8 +1,8 @@
 import { assert, assertEquals } from "@std/assert";
 import { dirname } from "@std/path/dirname";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
-import type { DiscoveryCandidateChange } from "@discovery/DiscoveryCandidates.ts";
 import { callNeatAi, closeNeatAiLibrary } from "@utils/NeatAiLibrary.ts";
+import type { DiscoveryCandidateChange } from "../fixtures/discovery/Candidates.ts";
 
 /**
  * How discovery makes its candidates, through the Rust library. The parity gate

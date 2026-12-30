@@ -4,9 +4,8 @@
  * Raised by `initEvolveWorkers` (GRQ #5815) once every requested slot of an
  * evolveDir run has failed its init handshake on the native path, and by
  * `startWorkerSlots` (src/workers/WorkerSlots.ts) once every slot has failed
- * twice. The discovery replay pool `setupWorkerPool` (Issue #4281),
- * `scanForSquashImprovements` and `EpisodeWorkerPool.create` (Issue #4322) raise
- * it through that helper.
+ * twice. `scanForSquashImprovements` and `EpisodeWorkerPool.create` (Issue
+ * #4322) raise it through that helper.
  * Consumers can catch `WorkerInitFailedError` and read `failedSlots` /
  * `threads` rather than matching a raw handshake timeout.
  *

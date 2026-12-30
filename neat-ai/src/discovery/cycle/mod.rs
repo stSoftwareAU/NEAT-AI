@@ -13,24 +13,26 @@ use neat_core::{Creature, JsonObject, JsonValue};
 
 use super::cache_key::{Candidate, build_cache_key};
 use super::candidate_selection::{Proposal, Rules, select};
-use super::construction::{Built, Success, Workshop, prune_successes};
+use super::construction::{Built, Success, Workshop, in_workshop, prune_successes};
 use super::log::Level;
+use super::scoring::{Evaluate, Score, Scoring};
 use super::search::Control;
 use super::search::duration::short;
 use super::subnetwork_index::{SharedIndex, Wiring};
 use super::{failure_cache, success_cache};
 use crate::Error;
-use crate::js_text::{to_fixed, to_precision};
-use crate::random::{self, SeededRandom};
+use crate::js_text::{compact, to_fixed, to_precision};
+use crate::random::Numbers;
 
 mod archive;
 mod caches;
-mod evaluate;
 mod report;
 mod wire;
 
 pub use caches::Limits;
-pub use evaluate::{Evaluate, Scorer};
+
+/// The name that its log lines start with.
+const NAME: &str = "DiscoveryRunner";
 
 /// How many changes from the success cache may help out in the second phase.
 const MOST_SUPPLEMENTS: usize = 5;
@@ -191,7 +193,7 @@ struct Run<'a> {
     base: JsonObject,
     control: &'a Control,
     evaluator: &'a dyn Evaluate,
-    random: Option<SeededRandom>,
+    numbers: Numbers,
 }
 
 impl Cycle {
@@ -211,14 +213,14 @@ impl Cycle {
             base: export(&self.creature)?,
             control,
             evaluator,
-            random: self.seed.map(SeededRandom::new),
+            numbers: Numbers::new(self.seed),
         }
         .go()
     }
 }
 
 impl Run<'_> {
-    fn go(&mut self) -> Result<Outcome, Error> {
+    fn go(&self) -> Result<Outcome, Error> {
         self.log_proposals();
         let from = Instant::now();
         let singles = self.build_singles()?;
@@ -267,8 +269,52 @@ impl Run<'_> {
         })
     }
 
+    /// Scores `tasks`, where nothing stands for the creature that was searched.
+    fn evaluate(&self, tasks: Vec<Option<Proposed>>) -> Result<Vec<Evaluated>, Error> {
+        let creatures: Vec<_> = tasks
+            .iter()
+            .map(|task| match task {
+                Some(one) => &one.built.creature,
+                None => &*self.cycle.creature,
+            })
+            .collect();
+        let scoring = Scoring {
+            name: NAME,
+            evaluator: self.evaluator,
+            control: self.control,
+            threads: self.cycle.threads,
+            cost_of_growth: self.cycle.cost_of_growth,
+        };
+        let scores = scoring.run(&creatures, |at, score| {
+            self.log_score(tasks[at].as_ref(), score);
+        })?;
+        let evaluated = tasks.into_iter().zip(scores);
+        Ok(evaluated
+            .map(|(proposed, Score { error, score })| Evaluated {
+                proposed,
+                error,
+                score,
+            })
+            .collect())
+    }
+
+    fn log_score(&self, proposed: Option<&Proposed>, Score { error, score }: Score) {
+        let kind = match proposed {
+            Some(_) => "candidate",
+            None => "original",
+        };
+        let result = object([
+            ("kind", Some(string(kind))),
+            ("change", proposed.map(|one| string(one.change_type()))),
+            ("error", Some(JsonValue::Number(error))),
+            ("score", Some(JsonValue::Number(score))),
+        ]);
+        let result = compact(&JsonValue::Object(result));
+        self.detail(format!("Evaluation result {result}"));
+    }
+
     /// Makes a creature of each single change that the search proposed.
-    fn build_singles(&mut self) -> Result<Vec<Proposed>, Error> {
+    fn build_singles(&self) -> Result<Vec<Proposed>, Error> {
         let removals = match &self.cycle.success_cache {
             Some(cache) => success_cache::successful_removals(cache)?,
             None => Vec::new(),
@@ -309,7 +355,7 @@ impl Run<'_> {
 
     /// Splits `proposed` into those to score now, in order, and those that there
     /// is no slot for.
-    fn choose(&mut self, proposed: Vec<Proposed>) -> Result<(Vec<Proposed>, Vec<Proposed>), Error> {
+    fn choose(&self, proposed: Vec<Proposed>) -> Result<(Vec<Proposed>, Vec<Proposed>), Error> {
         let Cycle {
             threads,
             minimums,
@@ -345,7 +391,7 @@ impl Run<'_> {
         };
         // All of them are drawn, so that what follows does not depend on how many
         // were needed.
-        let draws: Vec<_> = proposals.iter().map(|_| self.draw()).collect();
+        let draws: Vec<_> = proposals.iter().map(|_| self.numbers.next()).collect();
         let mut draws = draws.into_iter();
         let selection = select(&proposals, &rules, &mut || {
             draws.next().expect("one for each proposal is enough")
@@ -365,11 +411,7 @@ impl Run<'_> {
 
     /// Combines the changes that helped, at the places `better`. When they are
     /// too few, some that helped before come with them.
-    fn combine(
-        &mut self,
-        evaluated: &[Evaluated],
-        better: &[usize],
-    ) -> Result<Vec<Proposed>, Error> {
+    fn combine(&self, evaluated: &[Evaluated], better: &[usize]) -> Result<Vec<Proposed>, Error> {
         let original = evaluated[0].score;
         let better: Vec<_> = better
             .iter()
@@ -430,7 +472,7 @@ impl Run<'_> {
 
     /// Changes that helped before, other than `known`. Those for neurons that
     /// were wired as one of this creature's is come first.
-    fn supplements(&mut self, cache: &Path, known: &[&Proposed]) -> Result<Vec<Built>, Error> {
+    fn supplements(&self, cache: &Path, known: &[&Proposed]) -> Result<Vec<Built>, Error> {
         let entries = success_cache::list(cache)?;
         let known = known.iter().map(|one| build_cache_key(&one.candidate()));
         let known = known.collect::<Result<HashSet<_>, Error>>()?;
@@ -442,52 +484,23 @@ impl Run<'_> {
         }))
     }
 
-    /// Lets `make` work for the run `id`, and logs what it had to say.
     fn in_workshop<T>(
-        &mut self,
+        &self,
         id: &str,
         issues: Option<&Path>,
         make: impl FnOnce(&mut Workshop) -> T,
     ) -> T {
-        // Each step has a seed of its own, from 1 to the highest there is.
-        let seed = self
-            .random
-            .as_mut()
-            .map(|random| (random.next() * f64::from(u32::MAX)) as u32 + 1);
-        // The UUIDs go apart from the other numbers.
-        let mut uuids = seed.map(|seed| SeededRandom::new(seed ^ 0x9E37_79B9));
-        let mut numbers = seed.map(SeededRandom::new);
-        let mut shop = Workshop {
-            id,
-            issues,
-            new_uuid: &mut || uuids.as_mut().map_or_else(random::uuid, SeededRandom::uuid),
-            random: &mut || {
-                numbers
-                    .as_mut()
-                    .map_or_else(random::number, SeededRandom::next)
-            },
-            log: Default::default(),
-        };
-        let made = make(&mut shop);
-        for line in shop.log.lines {
-            self.control.journal.say(line.level, line.text);
-        }
-        made
-    }
-
-    fn draw(&mut self) -> f64 {
-        self.random
-            .as_mut()
-            .map_or_else(random::number, SeededRandom::next)
+        in_workshop(&self.numbers, self.control, id, issues, make)
     }
 
     fn say(&self, text: impl AsRef<str>) {
-        let text = format!("[DiscoveryRunner] {}", text.as_ref());
+        let text = format!("[{NAME}] {}", text.as_ref());
         self.control.journal.say(Level::Info, text);
     }
 
+    /// Says that something went wrong that the cycle can go on without.
     fn warn(&self, text: impl AsRef<str>) {
-        let text = format!("[DiscoveryRunner] {}", text.as_ref());
+        let text = format!("[{NAME}] {}", text.as_ref());
         self.control.journal.say(Level::Warn, text);
     }
 
@@ -573,7 +586,7 @@ fn proposed(built: Vec<Built>) -> Result<Vec<Proposed>, Error> {
     built.collect()
 }
 
-fn export(creature: &Creature) -> Result<JsonObject, Error> {
+pub(super) fn export(creature: &Creature) -> Result<JsonObject, Error> {
     let refused =
         |cause: String| Error::invalid(format!("the creature cannot be written: {cause}"));
     let text = creature
@@ -586,7 +599,7 @@ fn export(creature: &Creature) -> Result<JsonObject, Error> {
 }
 
 /// An object of the `fields` that are there.
-fn object<const N: usize>(fields: [(&str, Option<JsonValue>); N]) -> JsonObject {
+pub(super) fn object<const N: usize>(fields: [(&str, Option<JsonValue>); N]) -> JsonObject {
     let mut object = JsonObject::default();
     for (name, value) in fields {
         if let Some(value) = value {
@@ -596,11 +609,11 @@ fn object<const N: usize>(fields: [(&str, Option<JsonValue>); N]) -> JsonObject 
     object
 }
 
-fn string(text: &str) -> JsonValue {
+pub(super) fn string(text: &str) -> JsonValue {
     JsonValue::String(text.to_string())
 }
 
-fn text<'a>(object: &'a JsonObject, name: &str) -> Option<&'a str> {
+pub(super) fn text<'a>(object: &'a JsonObject, name: &str) -> Option<&'a str> {
     object.get(name)?.as_str()
 }
 

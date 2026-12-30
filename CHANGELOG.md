@@ -231,6 +231,21 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   - A step that was given up is not mentioned again when it fails later.
   - The text of an error no longer begins with the name of the call.
 
+- **BREAKING — Issue #4473:** Rust, in `libneat_ai`, runs the whole of
+  `Creature.discoveryReplayDir()`, which tries again what helped other creatures
+  before. The TypeScript that did is deleted. The same cache and errors give the
+  same answer, files and log lines. Update the library together with the
+  package: `./scripts/runlib.sh`.
+
+  What differs:
+
+  - Creatures are scored in threads of the library, not in Deno workers. So a
+    cost written in JavaScript cannot be used, and `WorkerInitFailedError` no
+    longer comes from `discoveryReplayDir()`.
+  - `DiscoveryReplayRunner` takes no dependencies any more.
+  - `discoveryReplayMaxPairwise` and `discoveryReplayMaxTriples` stay as options
+    and still have no effect. Their descriptions now say so.
+
 - **BREAKING — Issue #4472:** Rust, in `libneat_ai`, runs the whole of
   `Creature.discoveryDir()`: the search, the creatures to try, their scoring by
   NEAT-AI-scorer, the choice of the best, the caches, the summary and the

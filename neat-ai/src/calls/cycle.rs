@@ -1,5 +1,6 @@
 //! The call that improves one creature, from the search to the caches.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -10,7 +11,8 @@ use rust_scorer::cost::CostKind;
 use super::search::{control, search, tell, usage};
 use super::{Answer, Request, fields, index};
 use crate::Error;
-use crate::discovery::cycle::{Cycle, Limits, Minimums, Scorer};
+use crate::discovery::cycle::{Cycle, Limits, Minimums};
+use crate::discovery::scoring::Scorer;
 use crate::discovery::search::Search;
 use crate::js_text::to_fixed;
 
@@ -32,7 +34,7 @@ pub(super) fn run(request: &Request) -> Answer {
     let rules = Request(request.object("cycle")?);
     let mut cycle = cycle(&search, &rules)?;
     // Before the search, so that nobody waits hours to hear of a mistake.
-    let scorer = scorer(&search, &rules)?;
+    let scorer = scorer(&search.cost_name, &search.data, &rules)?;
 
     let say = |text: String| {
         if rules.flag("verbose") {
@@ -113,19 +115,20 @@ fn limits(rules: &Request) -> Result<Option<Limits>, Error> {
     }))
 }
 
-fn scorer(search: &Search, rules: &Request) -> Result<Scorer, Error> {
-    let cost = CostKind::from_name(&search.cost_name).ok_or_else(|| {
-        let name = &search.cost_name;
+/// What measures creatures with the cost function `name` on the training data in
+/// `data`.
+pub(super) fn scorer(name: &str, data: &Path, rules: &Request) -> Result<Scorer, Error> {
+    let cost = CostKind::from_name(name).ok_or_else(|| {
         let known: Vec<_> = CostKind::ALL.iter().map(|kind| kind.as_str()).collect();
         let known = known.join(", ");
         Error::invalid(format!(
             "discovery cannot score with the cost '{name}'. It has {known}"
         ))
     })?;
-    let files = find_bin_files(&search.data);
-    let files = files.map_err(|cause| Error::file(&search.data, "read the folder", cause))?;
+    let files = find_bin_files(data);
+    let files = files.map_err(|cause| Error::file(data, "read the folder", cause))?;
     if files.is_empty() {
-        let folder = search.data.display();
+        let folder = data.display();
         return Err(Error::Analysis(format!(
             "there are no .bin files with training data in {folder}"
         )));

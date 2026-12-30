@@ -172,8 +172,8 @@ against newer fittest creatures to re-apply structural improvements.
 | Option                           | Type      | Default                                          | Description                                        |
 | -------------------------------- | --------- | ------------------------------------------------ | -------------------------------------------------- |
 | `discoveryReplayMaxSingles`      | `integer` | `max(2 × threads, 10)`                           | Maximum cached candidates to re-score individually |
-| `discoveryReplayMaxPairwise`     | `integer` | `10`                                             | Maximum candidates for pairwise replay             |
-| `discoveryReplayMaxTriples`      | `integer` | `8`                                              | Maximum candidates for triple replay               |
+| `discoveryReplayMaxPairwise`     | `integer` | `10`                                             | Has no effect: replay does not try pairs           |
+| `discoveryReplayMaxTriples`      | `integer` | `8`                                              | Has no effect: replay does not try triples         |
 | `discoveryReplayTimeoutMinutes`  | `number`  | `5`                                              | Maximum minutes for replay operations              |
 | `discoveryReplayMinTimeMinutes`  | `number`  | `1`                                              | Minimum remaining time required to start replay    |
 | `discoveryReplayConcurrency`     | `integer` | `threads` (or `max(cores, 8)` if verify enabled) | Bounded concurrency for replay scoring             |
@@ -192,7 +192,8 @@ dataset directory and only reports confirmed improvements.
 **Default: threads (or max(cores, 8) when verify is enabled)** | Type: integer |
 Min: 1
 
-Bounded concurrency for replay scoring operations.
+How many creatures a replay scores at a time, when it verifies scores. Otherwise
+that is `threads`.
 
 ## 💾 Caching
 

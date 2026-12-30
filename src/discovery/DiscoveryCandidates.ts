@@ -1,29 +1,18 @@
 /**
- * The creatures that discovery tries: what each one changed, and the calls that
- * make them.
+ * What discovery changes in a creature, and the one change that evolution makes
+ * itself.
  *
- * They are made in Rust, in `neat-ai/src/discovery/construction/`. The
- * functions here hand creatures over and read the new ones back.
+ * Rust makes the changes, in `neat-ai/src/discovery/construction/`.
  *
  * @module DiscoveryCandidates
  */
 
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
-import type {
-  CandidateHarmfulNeuron,
-  CandidateNeuron,
-  CandidateSquash,
-  CandidateSynapse,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
-import type { RemovalCandidate } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
-import type {
-  CoordinatedStructuralCandidate,
-} from "@architecture/ErrorGuidedStructuralEvolution/CoordinatedStructuralCandidate.ts";
+import type { CandidateSynapse } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
 import { Creature } from "@creature";
 import { exportJSON } from "@creature/CreatureSerialization.ts";
-import type { SuccessCacheEntry } from "@discovery/SuccessCache.ts";
 import { getLogger } from "@utils/Logger.ts";
-import { callNeatAi, callNeatAiAbout } from "@utils/NeatAiLibrary.ts";
+import { callNeatAiAbout } from "@utils/NeatAiLibrary.ts";
 import { seedForElsewhere } from "@utils/RandomNumberGenerator.ts";
 
 export type DiscoveryChangeType =
@@ -59,59 +48,8 @@ export interface DiscoveredNeuronDetails {
   squash: string;
 }
 
-/** Details of a synapse removal for caching/logging. */
-export interface SynapseRemovalDetails {
-  /** Stable wire-format source endpoint. */
-  fromNeuronUuid: string;
-  /** Stable wire-format target endpoint. */
-  toNeuronUuid: string;
-}
-
-export interface DiscoveryCandidateChange {
-  type: DiscoveryChangeType;
-  description?: string;
-  expectedErrorReduction?: number;
-  sampleSize?: number;
-  /** Details of discovered neurons (for single neuron candidates). */
-  neuronDetails?: DiscoveredNeuronDetails;
-  /** Original Rust coordinated structural candidate response (for coordinated-structural candidates). */
-  coordinatedStructuralCandidate?: CoordinatedStructuralCandidate;
-  /** Details of synapse removal (for synapse removal candidates). */
-  synapseDetails?: SynapseRemovalDetails;
-  /** Original Rust synapse candidate response (for add-synapses candidates). */
-  synapseCandidate?: CandidateSynapse;
-  /** Original Rust neuron candidate response (for add-neurons candidates). */
-  neuronCandidate?: CandidateNeuron;
-  /** Original Rust squash candidate response (for change-squash candidates). */
-  squashCandidate?: CandidateSquash;
-  /** Original Rust removal candidate response (for remove-low-impact candidates). */
-  removalCandidate?: RemovalCandidate;
-  /** Original harmful neuron candidate response (for remove-neuron candidates). */
-  harmfulNeuronCandidate?: CandidateHarmfulNeuron;
-  /** Original harmful synapse candidate response (for remove-synapse candidates). */
-  harmfulSynapseCandidate?: CandidateSynapse;
-}
-
-interface Lines {
+interface Answer {
   lines: { level: "debug" | "info" | "warn" | "error"; text: string }[];
-}
-
-/** The creature that a call makes of `base`, if any. Logs what it had to say. */
-function change(
-  call: string,
-  base: Creature,
-  fields: Record<string, unknown>,
-): Creature | undefined {
-  const { answer: { lines }, creatures: [file] } = callNeatAiAbout<Lines>(
-    call,
-    exportJSON(base),
-    { seed: seedForElsewhere(), ...fields },
-  );
-  for (const { level, text } of lines) getLogger()[level](text);
-  if (file === undefined) return undefined;
-  const creature = Creature.fromJSON(file);
-  CreatureUtil.makeUUID(creature);
-  return creature;
 }
 
 /**
@@ -124,31 +62,19 @@ export function addDiscoveredSynapses(
   synapses: CandidateSynapse[],
   failureCacheDir?: string,
 ): Creature | undefined {
-  return change("discovery.addSynapses", baseCreature, {
-    discoveryID,
-    synapses,
-    failureCacheDir: failureCacheDir || undefined,
-  });
-}
-
-/**
- * `baseCreature` with the change of a success cache entry, or undefined when it
- * cannot be made or changes nothing.
- */
-export function applySuccessEntry(
-  baseCreature: Creature,
-  entry: SuccessCacheEntry,
-): Creature | undefined {
-  return change("discovery.applyEntry", baseCreature, { entry });
-}
-
-/** Whether `creature` already is as a success cache entry makes it. */
-export function isAlreadyApplied(
-  creature: Creature,
-  entry: SuccessCacheEntry,
-): boolean {
-  return callNeatAi<{ applied: boolean }>("discovery.isAlreadyApplied", {
-    creature: exportJSON(creature),
-    entry,
-  }).applied;
+  const { answer: { lines }, creatures: [file] } = callNeatAiAbout<Answer>(
+    "discovery.addSynapses",
+    exportJSON(baseCreature),
+    {
+      seed: seedForElsewhere(),
+      discoveryID,
+      synapses,
+      failureCacheDir: failureCacheDir || undefined,
+    },
+  );
+  for (const { level, text } of lines) getLogger()[level](text);
+  if (file === undefined) return undefined;
+  const creature = Creature.fromJSON(file);
+  CreatureUtil.makeUUID(creature);
+  return creature;
 }

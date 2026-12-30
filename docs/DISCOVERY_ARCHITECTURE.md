@@ -217,45 +217,37 @@ graph TD
     DR["DiscoveryRunner.ts\nChecks the options, then one call for a whole cycle"]:::orchestrator
 
     subgraph crate["neat-ai crate (neat-ai/src/discovery/)"]
-        CY["cycle/\nBaseline, scoring in threads, the best change,\nevaluation summary, archive"]:::orchestrator
+        CY["cycle/\nBaseline, the best change,\nevaluation summary, archive"]:::orchestrator
+        RE["replay.rs\nTries what helped before on another creature"]:::replay
         SE["search/\nRecording and analysis"]:::orchestrator
         NC["construction/\nSingles, combinations, additions from\nthe success cache, descriptions, replay"]:::candidates
         CS["candidate_selection.rs\nWhich changes to try"]:::filtering
         CA["success_cache.rs, failure_cache.rs,\neviction.rs, subnetwork_index.rs\nWhat was tried before"]:::cache
+        SCO["scoring.rs\nScores creatures in threads"]:::orchestrator
 
-        CY --> SE & NC & CS & CA
+        CY --> SE & NC & CS & CA & SCO
+        RE --> NC & CA & SCO
     end
 
-    DR --> CY
+    DRR["DiscoveryReplayRunner.ts\nOne call for a whole replay"]:::replay
 
-    subgraph left["Still used by replay and by evolution"]
+    DR --> CY
+    DRR --> RE
+
+    subgraph left["Still used by evolution"]
         DC["DiscoveryCandidates.ts\nMakes one candidate"]:::candidates
-        SC["SuccessCache.ts\nReads and archives successes"]:::cache
         DF["DiscoveryFormatting.ts\nFormatting utilities"]:::diagnostics
         DPV["DiscoveryPostValidate.ts\nPost-evaluation validation"]:::diagnostics
     end
 
     DC --> NC
-    SC --> CA
-
-    subgraph replayGroup["Replay System"]
-        RH["ReplayHelpers.ts\nCache replay utilities"]:::replay
-        DRR["DiscoveryReplayRunner.ts\nReplay orchestration"]:::replay
-        DRRT["DiscoveryReplayRunnerTypes.ts\nReplay type definitions"]:::replay
-
-        DRR --> RH & DRRT
-    end
-
-    DRR --> DC
 
     subgraph utils["Utilities"]
-        PDQ["PriorityDiscoveryQueue.ts\nTask queue management"]:::utilities
         DSM["DiskSpaceMonitor.ts\nPre-flight disk space checks"]:::utilities
         DT["DiscoveryTimeout.ts\nTimeout management"]:::utilities
         DCL["DiscoveryCleanup.ts\nPost-run cleanup"]:::utilities
     end
 
-    DRR --> SC & PDQ
     DR --> DSM
 ```
 
@@ -336,24 +328,29 @@ flowchart TD
     subgraph tsDir["src/ (TypeScript)"]
         RUN["discovery/DiscoveryRunner.ts\nCreature.discoveryDir(): the whole cycle"]:::arch
         DDR["architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts\nrecordDirectory(): the search alone, for evolveDir()"]:::arch
+        REP["discovery/DiscoveryReplayRunner.ts\nCreature.discoveryReplayDir(): what helped before"]:::arch
     end
 
     subgraph crate["neat-ai/src/discovery/ (Rust)"]
         PQ["recording/\nParquet files on disk"]:::data
         AP["analysis/\nwhat might help"]:::data
         MAKE["construction/ and candidate_selection.rs\ncreatures with one change each"]:::disc
-        SCORE["cycle/evaluate.rs\nscores them, with NEAT-AI-scorer"]:::disc
+        SCORE["scoring.rs\nscores them, with NEAT-AI-scorer"]:::disc
         COMBO["cycle/mod.rs\ncombines what helped, and picks the best"]:::disc
         CER["cycle/caches.rs\nsuccesses and failures"]:::cache
         ARC["cycle/archive.rs\nwhat was tried"]:::cache
 
+        REPLAY["replay.rs\nmakes what helped before again"]:::disc
+
         PQ --> AP --> MAKE --> SCORE --> COMBO --> CER
         COMBO --> ARC
+        CER --> REPLAY --> SCORE
         CER -. "not tried again, or tried first" .-> MAKE
     end
 
     RUN --> PQ
     DDR --> PQ
+    REP --> REPLAY
 ```
 
 ## 🔁 Candidate Lifecycle
@@ -548,10 +545,10 @@ failures never waste scoring time.
   resulting creature structure, not the combination recipe.
 
 Both caches, their keys, index and eviction are Rust, in this repository's
-`neat-ai` crate ([RUST_LIBRARY.md](RUST_LIBRARY.md)). `SuccessCache.ts` and
-`SubnetworkHashIndex.ts` only call it. An entry is written to a temporary file
-and renamed into place, so a reader never sees half of one. A cache file that
-cannot be read stops the run with a `CACHE_UNUSABLE` error that names it.
+`neat-ai` crate ([RUST_LIBRARY.md](RUST_LIBRARY.md)). An entry is written to a
+temporary file and renamed into place, so a reader never sees half of one. A
+cache file that cannot be read stops the run with a `CACHE_UNUSABLE` error that
+names it.
 
 > [!NOTE]
 > **Entry metadata** includes prediction diagnostics — comparing expected vs

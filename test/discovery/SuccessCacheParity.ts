@@ -1,10 +1,6 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { dirname } from "@std/path/dirname";
 import { join } from "@std/path/join";
-import {
-  listSuccessEntriesSync,
-  type SuccessCacheEntry,
-} from "@discovery/SuccessCache.ts";
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { callNeatAi, closeNeatAiLibrary } from "@utils/NeatAiLibrary.ts";
 
@@ -21,6 +17,18 @@ interface Input {
   base: { neurons: { uuid: string; type: string }[] } | null;
   metadata: { timestamp?: string };
   rustRequest: unknown;
+}
+
+interface Entry {
+  key: string;
+  scoreDelta: number;
+}
+
+/** Every entry in the cache. */
+function listSuccesses(cacheDir: string): Entry[] {
+  return callNeatAi<{ entries: Entry[] }>("discovery.listSuccesses", {
+    cacheDir,
+  }).entries;
 }
 
 interface Recorded {
@@ -140,7 +148,7 @@ Deno.test("success_cache_index_compatibility", () =>
     for (const [path, old] of recorded.obsolete) {
       put(join(folder, "obsolete"), path, old);
     }
-    const listed = listSuccessEntriesSync(cacheDir);
+    const listed = listSuccesses(cacheDir);
     assertEquals(listed.map(({ key }) => key).sort(), recorded.listed.sort());
     const contents = new Map(
       [
@@ -149,7 +157,7 @@ Deno.test("success_cache_index_compatibility", () =>
           ([, entry]) => entry,
         ),
       ].filter((entry) => entry.startsWith("{")).map((entry) => {
-        const fields: SuccessCacheEntry = JSON.parse(entry);
+        const fields: Entry = JSON.parse(entry);
         return [fields.key, fields];
       }),
     );
@@ -180,7 +188,7 @@ Deno.test("success_cache_index_compatibility", () =>
       assertEquals(Deno.readTextFileSync(archived), entry);
     }
     assertEquals(
-      listSuccessEntriesSync(cacheDir).length,
+      listSuccesses(cacheDir).length,
       recorded.listed.length - recorded.archived.length,
     );
   }));
@@ -201,7 +209,7 @@ Deno.test("success_cache_atomic_replacement_errors", () =>
     const kind = dirname(file);
     const better = { scoreDelta: 9, candidateScore: 9 };
     const record = () => recordSuccess(cacheDir, name, better);
-    const list = () => listSuccessEntriesSync(cacheDir);
+    const list = () => listSuccesses(cacheDir);
 
     // Nothing there yet is an ordinary miss.
     assertEquals(list(), []);
@@ -244,7 +252,7 @@ Deno.test("success_cache_atomic_replacement_errors", () =>
       "cannot read the cache entry",
     );
     assertStops(
-      () => listSuccessEntriesSync(blocked),
+      () => listSuccesses(blocked),
       blocked,
       "cannot read the discovery cache",
     );
