@@ -799,7 +799,7 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
-- **Issue #4497:** `Species.computeStatistics()`,
+- **Issue #4497 (breaking):** `Species.computeStatistics()`,
   `Species.getArchitectureInfo()` and `Genus.validate()`. Only tests called
   them, and those are tests of the `neat-ai` crate now.
   `Genus.updateSpeciesStatistics()` takes the statistics.
