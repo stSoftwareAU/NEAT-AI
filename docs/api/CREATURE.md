@@ -465,7 +465,7 @@ import { Upgrade } from "@stsoftware/neat-ai";
 // Correct a creature export (fixes missing/incorrect data)
 const corrected = Upgrade.correct(creatureJson, inputCount);
 
-// Upgrade legacy CRISPR format
+// Give legacy CRISPR DNA today's field names
 const upgradedDna = Upgrade.CRISPR(legacyDna);
 ```
 

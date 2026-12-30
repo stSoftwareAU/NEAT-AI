@@ -15,6 +15,7 @@ pub use config::*;
 pub use environment::Environment;
 pub use scorer::RustScorer;
 pub use value::Value;
+pub(crate) use value::parse_number;
 
 use config::Settled;
 use rules::{Rule, count, number, text};

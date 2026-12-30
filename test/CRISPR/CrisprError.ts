@@ -2,12 +2,13 @@
  * Tests for CrisprError — verifies that CRISPR operations use
  * CrisprError with appropriate codes instead of generic AssertionError.
  */
-import { assert, assertEquals, assertThrows } from "@std/assert";
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
 import { CRISPR } from "@reconstruct/CRISPR.ts";
 import type { CrisprInterface } from "@reconstruct/CRISPR.ts";
 import { CrisprError } from "@errors/CrisprError.ts";
+import { refusal } from "./_refusal.ts";
 
 /** Minimal creature for testing. */
 function makeCreature(): Creature {
@@ -129,22 +130,8 @@ Deno.test("CrisprError - append with missing toId UUID returns original creature
 // --- Direct insert()/append() throw CrisprError (bypassing cleaveDNA catch) ---
 // We test these via a subclass that exposes private methods for direct testing.
 
-class TestCRISPR extends CRISPR {
-  testInsert(dna: CrisprInterface): Creature {
-    // Access the private insert method via bracket notation
-    return (this as unknown as { insert(dna: CrisprInterface): Creature })
-      .insert(dna);
-  }
-
-  testAppend(dna: CrisprInterface): Creature {
-    return (this as unknown as { append(dna: CrisprInterface): Creature })
-      .append(dna);
-  }
-}
-
-Deno.test("CrisprError - insert throws INVALID_DNA for output neurons", () => {
+Deno.test("CrisprError - insert is refused with INVALID_DNA for output neurons", () => {
   const creature = makeCreature();
-  const crispr = new TestCRISPR(creature);
   const dna: CrisprInterface = {
     id: "test-insert-output",
     mode: "insert",
@@ -156,17 +143,16 @@ Deno.test("CrisprError - insert throws INVALID_DNA for output neurons", () => {
     ],
   };
 
-  const error = assertThrows(
-    () => crispr.testInsert(dna),
-    CrisprError,
-    "Cannot insert output neurons",
+  const message = refusal(creature, dna);
+  assertStringIncludes(message, "(INVALID_DNA)");
+  assertStringIncludes(
+    message,
+    "insert-mode DNA must not contain output neurons",
   );
-  assertEquals(error.code, "INVALID_DNA");
 });
 
-Deno.test("CrisprError - insert throws INVALID_DNA for relative synapses", () => {
+Deno.test("CrisprError - insert is refused with INVALID_DNA for relative synapses", () => {
   const creature = makeCreature();
-  const crispr = new TestCRISPR(creature);
   const dna: CrisprInterface = {
     id: "test-insert-relative",
     mode: "insert",
@@ -175,17 +161,16 @@ Deno.test("CrisprError - insert throws INVALID_DNA for relative synapses", () =>
     ],
   };
 
-  const error = assertThrows(
-    () => crispr.testInsert(dna),
-    CrisprError,
-    "Cannot insert relative synapses",
+  const message = refusal(creature, dna);
+  assertStringIncludes(message, "(INVALID_DNA)");
+  assertStringIncludes(
+    message,
+    "insert-mode DNA must not use 'fromRelative'",
   );
-  assertEquals(error.code, "INVALID_DNA");
 });
 
-Deno.test("CrisprError - insert throws INVALID_DNA for static from index", () => {
+Deno.test("CrisprError - insert is refused with INVALID_DNA for static from index", () => {
   const creature = makeCreature();
-  const crispr = new TestCRISPR(creature);
   const dna: CrisprInterface = {
     id: "test-insert-static-from",
     mode: "insert",
@@ -194,17 +179,16 @@ Deno.test("CrisprError - insert throws INVALID_DNA for static from index", () =>
     ],
   };
 
-  const error = assertThrows(
-    () => crispr.testInsert(dna),
-    CrisprError,
-    "Cannot insert static index (from) synapses",
+  const message = refusal(creature, dna);
+  assertStringIncludes(message, "(INVALID_DNA)");
+  assertStringIncludes(
+    message,
+    "insert-mode DNA must not use 'from' (static index)",
   );
-  assertEquals(error.code, "INVALID_DNA");
 });
 
-Deno.test("CrisprError - insert throws INVALID_DNA for missing synapse UUID", () => {
+Deno.test("CrisprError - insert is refused with INVALID_DNA for missing synapse UUID", () => {
   const creature = makeCreature();
-  const crispr = new TestCRISPR(creature);
   const dna: CrisprInterface = {
     id: "test-insert-missing-synapse-uuid",
     mode: "insert",
@@ -213,17 +197,16 @@ Deno.test("CrisprError - insert throws INVALID_DNA for missing synapse UUID", ()
     ],
   };
 
-  const error = assertThrows(
-    () => crispr.testInsert(dna),
-    CrisprError,
-    "Missing UUID for synapse",
+  const message = refusal(creature, dna);
+  assertStringIncludes(message, "(INVALID_DNA)");
+  assertStringIncludes(
+    message,
+    "insert-mode synapse must have a source",
   );
-  assertEquals(error.code, "INVALID_DNA");
 });
 
-Deno.test("CrisprError - insert throws MISSING_UUID when fromUUID not found", () => {
+Deno.test("CrisprError - insert is refused with MISSING_UUID when fromUUID not found", () => {
   const creature = makeCreature();
-  const crispr = new TestCRISPR(creature);
   const dna: CrisprInterface = {
     id: "test-insert-missing-from",
     mode: "insert",
@@ -232,17 +215,16 @@ Deno.test("CrisprError - insert throws MISSING_UUID when fromUUID not found", ()
     ],
   };
 
-  const error = assertThrows(
-    () => crispr.testInsert(dna),
-    CrisprError,
-    "Invalid connection (from)",
+  const message = refusal(creature, dna);
+  assertStringIncludes(message, "(MISSING_UUID)");
+  assertStringIncludes(
+    message,
+    "Unresolvable UUID references: 487454369",
   );
-  assertEquals(error.code, "MISSING_UUID");
 });
 
-Deno.test("CrisprError - insert throws MISSING_UUID when toUUID not found", () => {
+Deno.test("CrisprError - insert is refused with MISSING_UUID when toUUID not found", () => {
   const creature = makeCreature();
-  const crispr = new TestCRISPR(creature);
   const dna: CrisprInterface = {
     id: "test-insert-missing-to",
     mode: "insert",
@@ -251,17 +233,16 @@ Deno.test("CrisprError - insert throws MISSING_UUID when toUUID not found", () =
     ],
   };
 
-  const error = assertThrows(
-    () => crispr.testInsert(dna),
-    CrisprError,
-    "Invalid connection (to)",
+  const message = refusal(creature, dna);
+  assertStringIncludes(message, "(MISSING_UUID)");
+  assertStringIncludes(
+    message,
+    "Unresolvable UUID references: 487454369",
   );
-  assertEquals(error.code, "MISSING_UUID");
 });
 
-Deno.test("CrisprError - append throws MISSING_UUID when fromId not found", () => {
+Deno.test("CrisprError - append is refused with MISSING_UUID when fromId not found", () => {
   const creature = makeCreature();
-  const crispr = new TestCRISPR(creature);
   const dna: CrisprInterface = {
     id: "test-append-missing-from-uuid",
     mode: "append",
@@ -269,23 +250,20 @@ Deno.test("CrisprError - append throws MISSING_UUID when fromId not found", () =
       { type: "output", squash: "IDENTITY", bias: 0 },
     ],
     synapses: [
-      { fromId: 1928511767, weight: 0.5 },
+      { fromId: 1928511767, to: 0, weight: 0.5 },
     ],
   };
 
-  const error = assertThrows(
-    () => crispr.testAppend(dna),
-    CrisprError,
-    "Invalid connection (from)",
+  const message = refusal(creature, dna);
+  assertStringIncludes(message, "(MISSING_UUID)");
+  assertStringIncludes(
+    message,
+    "Unresolvable UUID references: 1928511767",
   );
-  assertEquals(error.code, "MISSING_UUID");
-  // Error message should include synapse JSON for debugging
-  assert(error.message.includes(JSON.stringify(dna.synapses[0])));
 });
 
-Deno.test("CrisprError - append throws MISSING_UUID when toId not found", () => {
+Deno.test("CrisprError - append is refused with MISSING_UUID when toId not found", () => {
   const creature = makeCreature();
-  const crispr = new TestCRISPR(creature);
   const dna: CrisprInterface = {
     id: "test-append-missing-to-uuid",
     mode: "append",
@@ -297,19 +275,16 @@ Deno.test("CrisprError - append throws MISSING_UUID when toId not found", () => 
     ],
   };
 
-  const error = assertThrows(
-    () => crispr.testAppend(dna),
-    CrisprError,
-    "Invalid connection (to)",
+  const message = refusal(creature, dna);
+  assertStringIncludes(message, "(MISSING_UUID)");
+  assertStringIncludes(
+    message,
+    "Unresolvable UUID references: 1928511767",
   );
-  assertEquals(error.code, "MISSING_UUID");
-  // Error message should include synapse JSON for debugging
-  assert(error.message.includes(JSON.stringify(dna.synapses[0])));
 });
 
-Deno.test("CrisprError - append throws INVALID_CONNECTION for negative from index", () => {
+Deno.test("CrisprError - append is refused with INVALID_CONNECTION for negative from index", () => {
   const creature = makeCreature();
-  const crispr = new TestCRISPR(creature);
   const dna: CrisprInterface = {
     id: "test-append-negative-from",
     mode: "append",
@@ -321,17 +296,16 @@ Deno.test("CrisprError - append throws INVALID_CONNECTION for negative from inde
     ],
   };
 
-  const error = assertThrows(
-    () => crispr.testAppend(dna),
-    CrisprError,
+  const message = refusal(creature, dna);
+  assertStringIncludes(message, "(INVALID_CONNECTION)");
+  assertStringIncludes(
+    message,
     "Invalid connection (from)",
   );
-  assertEquals(error.code, "INVALID_CONNECTION");
 });
 
-Deno.test("CrisprError - append throws INVALID_CONNECTION for non-finite to index", () => {
+Deno.test("CrisprError - append is refused with INVALID_DNA for non-finite to index", () => {
   const creature = makeCreature();
-  const crispr = new TestCRISPR(creature);
   const dna: CrisprInterface = {
     id: "test-append-nonfinite-to",
     mode: "append",
@@ -343,12 +317,12 @@ Deno.test("CrisprError - append throws INVALID_CONNECTION for non-finite to inde
     ],
   };
 
-  const error = assertThrows(
-    () => crispr.testAppend(dna),
-    CrisprError,
-    "Invalid connection (to)",
+  const message = refusal(creature, dna);
+  assertStringIncludes(message, "(INVALID_DNA)");
+  assertStringIncludes(
+    message,
+    "append-mode synapse must have at least one target",
   );
-  assertEquals(error.code, "INVALID_CONNECTION");
 });
 
 // --- cleaveDNA operational error handling ---

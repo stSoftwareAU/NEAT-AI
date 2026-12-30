@@ -32,14 +32,22 @@ catch out new authors. For the project-wide vocabulary that places
 
 ```mermaid
 flowchart LR
-    DNA[📜 Hand-crafted DNA<br/>neurons + synapses] --> Validate[validateDNA<br/>structural checks]
-    Validate --> Upgrade[Upgrade.CRISPR<br/>UUID → id resolution]
-    Upgrade --> Inject[CRISPR.cleaveDNA<br/>insert or append + demote]
+    DNA[📜 Hand-crafted DNA<br/>neurons + synapses] --> Read[Read and check<br/>legacy field names too]
+    Read --> Inject[CRISPR.cleaveDNA<br/>insert or append + demote]
     Inject --> Pop[🧬 Target creature<br/>UUIDs preserved]
     Pop --> Score[📐 Score against probe dataset]
     Score -->|fitness lift| Keep[✅ Keep edit]
     Score -->|no lift| Drop[🗑️ Reject edit]
 ```
+
+Rust does all of this, in `libneat_ai`
+([`neat-ai/src/crispr/`](../neat-ai/src/crispr/mod.rs)). The TypeScript class
+hands over the creature and the DNA, and puts the answer back.
+
+A new hidden neuron takes the `uuid` that the DNA gives it, so later DNA can
+name it, also after the creature has been saved and loaded. A neuron without
+one, or with one that the creature already has, gets a new UUID. DNA that cannot
+be used changes nothing, and one warning says why.
 
 ## Modes
 
@@ -56,9 +64,9 @@ relative indexing live.
 
 When append-mode DNA defines new output neurons, every previously-existing
 output is **demoted to hidden** and a new output is added in its place. The
-demoted neurons keep their UUIDs and their topological position, so any
-downstream synapse that referenced them by integer `id` continues to resolve.
-The new output, however, is a fresh neuron with its own UUID.
+demoted neurons keep their place, bias and squash, and every synapse they had.
+They get new UUIDs, because `output-0` and so on are the names of the new
+outputs.
 
 The intended use case is **wrapping** the previous output: the new output reads
 from the demoted previous output via a synapse and applies an extra
@@ -68,15 +76,15 @@ creature.
 
 ### Index arithmetic
 
-Inside `CRISPR.append()` (`src/reconstruct/CRISPR.ts`):
+In append mode, places move by:
 
 ```ts
-adjustIndx = firstNetworkOutputIndex - firstDnaOutputIndex + dna.neurons.length;
+shift = firstNetworkOutputIndex - firstDnaOutputIndex + dna.neurons.length;
 ```
 
 Every `fromRelative` / `toRelative` value `R` resolves to network index
-`R + adjustIndx`. So picking a large, conventional anchor for
-`firstDnaOutputIndex` keeps `R` values readable.
+`R + shift`. So picking a large, conventional anchor for `firstDnaOutputIndex`
+keeps `R` values readable.
 
 NEAT-AI exposes two constants for the recommended anchor:
 
@@ -108,18 +116,12 @@ side.
 sequenceDiagram
     participant Caller
     participant cleaveDNA as CRISPR.cleaveDNA
-    participant validate as validateDNA
-    participant upgrade as Upgrade.CRISPR
-    participant append as CRISPR.append
+    participant rust as libneat_ai
 
     Caller->>cleaveDNA: dna (mode=append)
-    cleaveDNA->>validate: structural validation
-    validate-->>cleaveDNA: OK
-    cleaveDNA->>upgrade: legacy field rename + UUID→id resolution
-    upgrade-->>cleaveDNA: dnaClean
-    cleaveDNA->>append: dnaClean
-    note over append: Demote existing outputs to hidden\ncompute adjustIndx\ninstantiate new neurons at\nadjustIndx + dnaNeuron.index\nresolve fromRelative/toRelative
-    append-->>cleaveDNA: modified creature
+    cleaveDNA->>rust: creature + dna
+    note over rust: Read and check the DNA\ndemote existing outputs to hidden\nadd new neurons at\nshift + dnaNeuron.index\nresolve every end of a synapse\ntidy and validate the creature
+    rust-->>cleaveDNA: modified creature, or why not
     cleaveDNA-->>Caller: modified creature
 ```
 
@@ -159,54 +161,50 @@ const modified = new CRISPR(creature).cleaveDNA(dna);
 
 After `cleaveDNA`:
 
-- The original `output-0` is now a hidden neuron with the same UUID and internal
-  `id` as before.
+- The original `output-0` is now a hidden neuron with a new UUID.
 - A new `TANH` neuron is the sole output (`output-0`).
 - A single synapse with weight `1` carries the demoted neuron's activation into
   the new output.
 
 ### Caveats
 
-1. **`firstDnaOutputIndex` is implicit, not declared.** `append()` derives it as
-   `min(neuron.index)` over all `type: "output"` neurons in the DNA. Pick a
-   large anchor (`100_000` is the recommended value via
+1. **`firstDnaOutputIndex` is implicit, not declared.** It is the `index` of the
+   first `type: "output"` neuron in the DNA that has one. Pick a large anchor
+   (`100_000` is the recommended value via
    `CRISPR_DEFAULT_FIRST_DNA_OUTPUT_INDEX`) so `fromRelative` / `toRelative`
    values cannot collide with real network indices.
 2. **`output-0` literal labels are shadowed.** Once the new outputs land, the
    canonical `output-N` labels point at the **new** outputs. There is no
    canonical label for "the previous `output-0`" — use
-   `fromRelative: FROM_RELATIVE_DEMOTED_OUTPUT` (or the demoted neuron's real
-   UUID, if you happen to know it).
+   `fromRelative: FROM_RELATIVE_DEMOTED_OUTPUT`.
 3. **Multiple new neurons shift the anchor.** If `dna.neurons.length > 1`, the
    new outputs occupy `firstDnaOutputIndex .. firstDnaOutputIndex +
    N - 1`.
    The demoted previous outputs sit immediately _before_ them in the post-append
    topology. `FROM_RELATIVE_DEMOTED_OUTPUT` still resolves to the last demoted
-   output regardless of how many DNA neurons you add, because `adjustIndx` rolls
+   output regardless of how many DNA neurons you add, because the shift rolls
    them into the same relative offset.
-4. **Synapses are deduplicated.** `append()` skips a synapse if one already
+4. **Synapses are deduplicated.** Append mode skips a synapse if one already
    exists between the resolved `from` and `to` indices. You will not get a
    duplicate, but you will not get an exception either.
 
 ## Validation: `validateDNA`
 
-`cleaveDNA` runs `validateDNA` before `Upgrade.CRISPR`, so the synapse fields it
-sees are the raw DNA fields. As of Issue #2509, append-mode synapses are
+`cleaveDNA` checks DNA by the same rules as `validateDNA`, which throws a
+`CrisprError` where `cleaveDNA` logs a warning. Append-mode synapses are
 accepted with **any** of the following endpoint references:
 
 - `from` / `to` — absolute network index
 - `fromId` / `toId` — runtime integer neuron `id`
-- `fromRelative` / `toRelative` — relative to `firstDnaOutputIndex` after
-  `adjustIndx` is applied
+- `fromRelative` / `toRelative` — relative to `firstDnaOutputIndex`, moved by
+  the shift above
 - `fromUUID` / `toUUID` — stable UUID string (or canonical `input-N` /
-  `output-N` label). `Upgrade.CRISPR` resolves these to `fromId` / `toId` before
-  `append()` consumes the DNA.
+  `output-N` label)
 
-Insert-mode synapses are stricter: they must use `fromId` / `toId` only (or
-`fromUUID` / `toUUID`, since those are resolved to ids by `Upgrade.CRISPR`).
-Static `from` / `to` indices and `fromRelative` / `toRelative` are rejected —
-those references are meaningless when neurons are being inserted into an
-existing topology.
+Insert-mode synapses are stricter: they must use `fromId` / `toId` or `fromUUID`
+/ `toUUID`. Static `from` / `to` indices and `fromRelative` / `toRelative` are
+rejected — those references are meaningless when neurons are being inserted into
+an existing topology.
 
 > [!NOTE]
 > Prior to Issue #2509, `validateDNA` did not recognise `fromUUID` / `toUUID` as
@@ -232,9 +230,9 @@ const resolved = CRISPR.editAliases(dna, {
 
 ## Related
 
-- [`src/reconstruct/CRISPR.ts`](../src/reconstruct/CRISPR.ts) — implementation
-- `src/reconstruct/validateDNA.ts` — DNA structural validation
-- `src/reconstruct/Upgrade.ts` — legacy field rename + UUID→id resolution
+- [`neat-ai/src/crispr/`](../neat-ai/src/crispr/mod.rs) — implementation:
+  reading, checking and renaming DNA, and putting it into a creature
+- [`src/reconstruct/CRISPR.ts`](../src/reconstruct/CRISPR.ts) — the public class
 - [`test/CRISPR/AppendDemoteOutput.ts`](../test/CRISPR/AppendDemoteOutput.ts) —
   append+demote regression tests
 - `test/data/CRISPR/DNA-SANE.json`, `DNA-VOLUME.json` — multi-output demote

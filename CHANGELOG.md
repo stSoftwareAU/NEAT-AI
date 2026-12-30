@@ -95,6 +95,19 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4506:** Rust, in `libneat_ai`, reads CRISPR DNA and puts it into a
+  creature. What `CRISPR`, `validateDNA`, `Upgrade.CRISPR` and `editAliases`
+  take and give is the same, apart from this:
+  - A new hidden neuron takes the `uuid` in the DNA, so later DNA can name it,
+    also after the creature has been saved. The same DNA on the same creature
+    now makes the same creature.
+  - An output that append mode turns into a hidden neuron gets a new UUID.
+  - Synapses that insert mode leaves alone keep their tags and stay frozen.
+  - `Upgrade.CRISPR` renames old fields, and no longer adds numeric ids for
+    UUIDs. DNA can name neurons by UUID as it is.
+  - DNA that is refused is logged as one warning with the reason, without a copy
+    of the whole creature.
+
 - **Issue #4506:** Rust, in `libneat_ai`, chooses which creatures of a
   generation mutate and how, decides by chance whether a change stays, and
   counts what each operator did. The TypeScript that did is deleted. The rules

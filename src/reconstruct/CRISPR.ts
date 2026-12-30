@@ -1,19 +1,22 @@
-import { addTag, getTag, type TagsInterface } from "@stsoftware/tags/mod";
-import { CreatureUtil, Upgrade } from "../../mod.ts";
-import { Neuron } from "@architecture/Neuron.ts";
-import { nextNeuronId, outputNeuronId } from "@architecture/NeuronId.ts";
-import { assertNoWireSelfLoopOnForwardOnly } from "@architecture/ForwardOnlyAssertion.ts";
+/**
+ * @module
+ *
+ * Designed changes to a creature. The library does the work, in
+ * `neat-ai/src/crispr/` (Issue #4506); what is here hands it the live creature and
+ * puts the answer back on the same neurons.
+ */
+import type { TagsInterface } from "@stsoftware/tags/mod";
+import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import type { Creature } from "@creature";
-import { CrisprError } from "@errors/CrisprError.ts";
-import { TopologyError } from "@errors/TopologyError.ts";
+import { toMutationWire } from "@mutate/MutationTurn.ts";
 import { getLogger } from "@utils/Logger.ts";
-import { randomUUID } from "@utils/RandomNumberGenerator.ts";
-import { validateDNA } from "@reconstruct/validateDNA.ts";
+import { callNeatAi, callNeatAiAbout } from "@utils/NeatAiLibrary.ts";
+import { plain } from "@utils/PlainJson.ts";
+import { seedForElsewhere } from "@utils/RandomNumberGenerator.ts";
 import {
   passesProducerCompileGate,
   withProducerStep,
 } from "@wasm/ProducerCompileGuard.ts";
-import { finaliseExactZero } from "@wasm/WasmCompactCreature.ts";
 
 /**
  * Recommended `index` for the first output neuron in append-mode CRISPR DNA
@@ -49,24 +52,6 @@ export const CRISPR_DEFAULT_FIRST_DNA_OUTPUT_INDEX = 100_000;
  */
 export const FROM_RELATIVE_DEMOTED_OUTPUT =
   CRISPR_DEFAULT_FIRST_DNA_OUTPUT_INDEX - 1;
-
-function formatCrisprDnaIdForLog(dna: unknown): string {
-  if (dna !== null && typeof dna === "object" && "id" in dna) {
-    const id = (dna as Record<string, unknown>).id;
-    if (typeof id === "string" && id.trim().length > 0) return id;
-  }
-  return "<missing-or-invalid id>";
-}
-
-function warnSkippedCrisprDNA(
-  dna: unknown,
-  code: string,
-  message: string,
-): void {
-  getLogger().warn(
-    `CRISPR '${formatCrisprDnaIdForLog(dna)}' skipped (${code}): ${message}`,
-  );
-}
 
 /**
  * Interface representing the structure of the CRISPR modification data.
@@ -184,6 +169,12 @@ export interface CrisprInterface extends TagsInterface {
   }[];
 }
 
+/** Why the library leaves a piece of DNA out. */
+export interface RefusedDNA {
+  code: string;
+  message: string;
+}
+
 /**
  * CRISPR Class
  *
@@ -218,594 +209,66 @@ export class CRISPR {
     dna: CrisprInterface,
     aliases: Record<number, number> | Record<string, string>,
   ): CrisprInterface {
-    const crispr: CrisprInterface = JSON.parse(JSON.stringify(dna));
-
-    const firstKey = Object.keys(aliases)[0];
-    if (firstKey === undefined) {
-      return crispr;
-    }
-
-    const isNumeric = !isNaN(Number(firstKey)) &&
-      typeof aliases[firstKey as keyof typeof aliases] === "number";
-
-    if (isNumeric) {
-      const numericAliases = aliases as Record<number, number>;
-      for (const key in numericAliases) {
-        const numericKey = Number(key);
-        const value = numericAliases[numericKey];
-
-        if (crispr.neurons) {
-          crispr.neurons.forEach((neuron) => {
-            if (neuron.id === numericKey) {
-              neuron.id = value;
-            }
-          });
-        }
-
-        if (crispr.synapses) {
-          crispr.synapses.forEach((synapse) => {
-            if (synapse.fromId === numericKey) {
-              synapse.fromId = value;
-            }
-            if (synapse.toId === numericKey) {
-              synapse.toId = value;
-            }
-          });
-        }
-      }
-    } else {
-      const uuidAliases = aliases as Record<string, string>;
-      for (const label in uuidAliases) {
-        const resolvedUuid = uuidAliases[label];
-
-        if (crispr.neurons) {
-          crispr.neurons.forEach((neuron) => {
-            if (neuron.uuid === label) {
-              neuron.uuid = resolvedUuid;
-            }
-          });
-        }
-
-        if (crispr.synapses) {
-          crispr.synapses.forEach((synapse) => {
-            if (synapse.fromUUID === label) {
-              synapse.fromUUID = resolvedUuid;
-            }
-            if (synapse.toUUID === label) {
-              synapse.toUUID = resolvedUuid;
-            }
-          });
-        }
-      }
-    }
-
-    return crispr;
+    return callNeatAi<{ dna: CrisprInterface }>("crispr.rename", {
+      dna,
+      aliases,
+    }).dna;
   }
 
   /**
-   * Pre-flight check that verifies all UUID references in the DNA can be
-   * resolved against the target creature (plus any neurons the DNA itself
-   * defines). Throws a single CrisprError listing every unresolvable UUID
-   * so the caller gets a complete diagnostic rather than failing on the
-   * first miss partway through creature modification.
+   * Applies the CRISPR DNA modifications to the creature.
    *
-   * @param dna - The validated and upgraded CRISPR DNA to check.
-   * @throws {CrisprError} with code MISSING_UUID if any fromId/toId
-   *   references cannot be resolved.
-   */
-  private checkDNACompatibility(dna: CrisprInterface): void {
-    const knownIds = new Set<number>();
-
-    // Collect IDs from the creature's neurons.
-    for (const neuron of this.creature.neurons) {
-      if (neuron.id !== undefined) {
-        knownIds.add(neuron.id);
-      }
-    }
-
-    // Include neuron IDs defined in the DNA itself — the DNA may reference
-    // neurons it creates.
-    if (dna.neurons) {
-      for (const neuron of dna.neurons) {
-        if (neuron.id !== undefined) {
-          knownIds.add(neuron.id);
-        }
-      }
-    }
-
-    // Scan all synapse fromId/toId references for missing UUIDs.
-    const missingIds = new Set<number>();
-    for (const synapse of dna.synapses) {
-      if (synapse.fromId !== undefined && !knownIds.has(synapse.fromId)) {
-        missingIds.add(synapse.fromId);
-      }
-      if (synapse.toId !== undefined && !knownIds.has(synapse.toId)) {
-        missingIds.add(synapse.toId);
-      }
-    }
-
-    if (missingIds.size > 0) {
-      const sorted = [...missingIds].sort((a, b) => a - b);
-      throw new CrisprError(
-        `Unresolvable UUID references: ${sorted.join(", ")}`,
-        "MISSING_UUID",
-      );
-    }
-  }
-
-  /**
-   * Append new neurons and synapses to the creature based on the provided DNA.
-   * @param dna - The CRISPR DNA specifying the neurons and synapses to append.
+   * The creature that comes back is the one given to the constructor when the DNA
+   * is in it already, or cannot be used. The log says why it cannot.
+   *
+   * @param dna - The CRISPR DNA to apply.
    * @returns The modified creature.
-   */
-  private append(dna: CrisprInterface): Creature {
-    const tmpCreature = this.creature.shallowClone();
-    const UUIDs = new Map<number, number>();
-
-    tmpCreature.neurons.forEach((node) => {
-      UUIDs.set(node.id, node.index);
-    });
-
-    let adjustIndx = 0;
-    if (dna.neurons) {
-      let firstDnaOutputIndex = -1;
-      dna.neurons.forEach((neuron) => {
-        if (neuron.type === "output") {
-          if (firstDnaOutputIndex === -1 && neuron.index !== undefined) {
-            firstDnaOutputIndex = neuron.index;
-          }
-        }
-      });
-
-      let firstNetworkOutputIndex = -1;
-      tmpCreature.neurons.forEach((neuron, indx) => {
-        if (neuron.type === "output") {
-          if (firstNetworkOutputIndex === -1) {
-            firstNetworkOutputIndex = indx;
-          }
-          neuron.type = "hidden";
-          // Issue #2618: ALWAYS mint a fresh stable uuid on demotion. The
-          // previous uuid is the wire-format label (`output-N`) that
-          // `exportJSON()` produced for the original output role; once the
-          // neuron is demoted to hidden, that label collides with the wire
-          // uuid the freshly appended output will produce for the same
-          // index N. Without this rewrite, the cleaved creature emits
-          // `output-N -> output-N` self-loops on export — one per appended
-          // output (multi-output regression of GRQ #2237).
-          //
-          // Only `output-N`-shaped strings are unsafe — any other previously
-          // assigned uuid is genuinely stable and must be preserved to
-          // honour the neuron-uuid-stability invariant (AGENTS.md).
-          if (
-            neuron.uuid === undefined ||
-            /^output-\d+$/.test(neuron.uuid)
-          ) {
-            neuron.uuid = randomUUID((candidate) =>
-              tmpCreature.neurons.some((n) => n.uuid === candidate) ||
-              dna.neurons?.some((n) => n.uuid === candidate) === true
-            );
-          }
-          if (neuron.id !== undefined && neuron.id < 0) {
-            const uuid = nextNeuronId();
-            dna.synapses.forEach((synapse) => {
-              if (synapse.fromId === neuron.id) {
-                synapse.fromId = uuid;
-              }
-            });
-
-            neuron.id = uuid;
-            UUIDs.set(uuid, indx);
-          }
-        }
-      });
-
-      adjustIndx = firstDnaOutputIndex === -1
-        ? tmpCreature.neurons.length
-        : firstNetworkOutputIndex - firstDnaOutputIndex + dna.neurons.length;
-
-      let outputIndx = 0;
-      dna.neurons.forEach((dnaNeuron) => {
-        let uuid: number;
-        if (dnaNeuron.type === "output") {
-          uuid = outputNeuronId(outputIndx);
-          outputIndx++;
-        } else {
-          uuid = dnaNeuron.id !== undefined
-            ? UUIDs.has(dnaNeuron.id) ? nextNeuronId() : dnaNeuron.id
-            : nextNeuronId();
-        }
-        const indx = dnaNeuron.index !== undefined
-          ? dnaNeuron.index + adjustIndx
-          : tmpCreature.neurons.length;
-
-        const neuron = new Neuron(
-          uuid,
-          dnaNeuron.type,
-          dnaNeuron.bias,
-          tmpCreature,
-          dnaNeuron.squash,
-        );
-        neuron.index = indx;
-        UUIDs.set(uuid, indx);
-        addTag(neuron, "CRISPR", dna.id);
-        if (dnaNeuron.comment) {
-          addTag(neuron, "comment", dnaNeuron.comment);
-        }
-        tmpCreature.neurons.push(neuron);
-      });
-    }
-    tmpCreature.clearCache();
-    dna.synapses.forEach((s) => {
-      const from = s.fromId !== undefined
-        ? UUIDs.get(s.fromId)
-        : s.from !== undefined
-        ? s.from
-        : s.fromRelative !== undefined
-        ? s.fromRelative + adjustIndx
-        : undefined;
-      const to = s.toId !== undefined
-        ? UUIDs.get(s.toId)
-        : s.to !== undefined
-        ? s.to
-        : s.toRelative !== undefined
-        ? s.toRelative + adjustIndx
-        : undefined;
-
-      if (s.fromId !== undefined && from === undefined) {
-        throw new CrisprError(
-          `Invalid connection (from): ${JSON.stringify(s)}`,
-          "MISSING_UUID",
-        );
-      }
-      if (s.toId !== undefined && to === undefined) {
-        throw new CrisprError(
-          `Invalid connection (to): ${JSON.stringify(s)}`,
-          "MISSING_UUID",
-        );
-      }
-      if (
-        from === undefined || !Number.isInteger(from) || from < 0 ||
-        from >= tmpCreature.neurons.length
-      ) {
-        throw new CrisprError(
-          `Invalid connection (from): ${from}`,
-          "INVALID_CONNECTION",
-        );
-      }
-      if (
-        to === undefined || !Number.isInteger(to) || to < 0 ||
-        to >= tmpCreature.neurons.length
-      ) {
-        throw new CrisprError(
-          `Invalid connection (to): ${to}`,
-          "INVALID_CONNECTION",
-        );
-      }
-
-      // Issue #3873: the role completes the key, so a graft may add a second
-      // role into an `IF` neuron without an IDENTITY relay to source it.
-      const currentSynapse = tmpCreature.occupyingSynapse(from, to, s.type);
-      if (!currentSynapse) {
-        const synapse = tmpCreature.connect(from, to, s.weight, s.type);
-        addTag(synapse, "CRISPR", dna.id);
-        if (s.comment) {
-          addTag(synapse, "comment", s.comment);
-        }
-      }
-    });
-
-    return tmpCreature;
-  }
-
-  /**
-   * Insert new neurons and synapses into the creature based on the provided DNA.
-   * @param dna - The CRISPR DNA specifying the neurons and synapses to insert.
-   * @returns The modified creature.
-   */
-  private insert(dna: CrisprInterface): Creature {
-    const tmpCreature = this.creature.shallowClone();
-    tmpCreature.synapses = [];
-
-    const idMap = new Map<number, number>();
-
-    if (dna.neurons) {
-      dna.neurons.forEach((neuron) => {
-        if (neuron.type === "output") {
-          throw new CrisprError("Cannot insert output neurons", "INVALID_DNA");
-        }
-      });
-
-      const neurons: Neuron[] = [];
-      tmpCreature.neurons.forEach((neuron, indx) => {
-        if (neuron.id === undefined) {
-          throw new CrisprError("Missing id", "MISSING_UUID");
-        }
-        if (neuron.type !== "output") {
-          idMap.set(neuron.id, indx);
-          neurons.push(neuron);
-        }
-      });
-
-      dna.neurons.forEach((dnaNeuron) => {
-        if (dnaNeuron.id === undefined || !idMap.has(dnaNeuron.id)) {
-          const uuid = dnaNeuron.id !== undefined
-            ? dnaNeuron.id
-            : nextNeuronId();
-          const indx = idMap.size;
-
-          const neuron = new Neuron(
-            uuid,
-            dnaNeuron.type,
-            dnaNeuron.bias,
-            tmpCreature,
-            dnaNeuron.squash,
-          );
-          neuron.index = indx;
-
-          addTag(neuron, "CRISPR", dna.id);
-          if (dnaNeuron.comment) {
-            addTag(neuron, "comment", dnaNeuron.comment);
-          }
-          neurons.push(neuron);
-
-          idMap.set(uuid, indx);
-        }
-      });
-      for (
-        let indx = tmpCreature.neurons.length - tmpCreature.output;
-        indx < tmpCreature.neurons.length;
-        indx++
-      ) {
-        const neuron = tmpCreature.neurons[indx];
-        const updatedIndx = idMap.size;
-        neuron.index = updatedIndx;
-        neurons.push(neuron);
-        idMap.set(neuron.id, updatedIndx);
-      }
-
-      tmpCreature.neurons = neurons;
-    } else {
-      tmpCreature.neurons.forEach((neuron, indx) => {
-        idMap.set(neuron.id, indx);
-      });
-    }
-
-    tmpCreature.clearCache();
-    dna.synapses.forEach((c) => {
-      if (c.fromRelative !== undefined || c.toRelative !== undefined) {
-        throw new CrisprError("Cannot insert relative synapses", "INVALID_DNA");
-      }
-
-      if (c.from !== undefined) {
-        throw new CrisprError(
-          "Cannot insert static index (from) synapses",
-          "INVALID_DNA",
-        );
-      }
-      if (c.to !== undefined) {
-        throw new CrisprError(
-          "Cannot insert static index (to) synapses",
-          "INVALID_DNA",
-        );
-      }
-
-      if (c.fromId === undefined || c.toId === undefined) {
-        throw new CrisprError("Missing UUID for synapse", "INVALID_DNA");
-      }
-    });
-
-    dna.synapses.forEach((s) => {
-      if (s.fromId === undefined) {
-        throw new CrisprError("Missing fromId", "MISSING_UUID");
-      }
-      const fromIndx = idMap.get(s.fromId);
-      if (fromIndx === undefined) {
-        throw new CrisprError(
-          "Invalid connection (from): " + JSON.stringify(s),
-          "MISSING_UUID",
-        );
-      }
-
-      if (s.toId === undefined) {
-        throw new CrisprError("Missing toId", "MISSING_UUID");
-      }
-      const toIndx = idMap.get(s.toId);
-
-      if (toIndx === undefined) {
-        throw new CrisprError(
-          "Invalid connection (to): " + JSON.stringify(s),
-          "MISSING_UUID",
-        );
-      }
-
-      const currentSynapse = tmpCreature.occupyingSynapse(
-        fromIndx,
-        toIndx,
-        s.type,
-      );
-      if (!currentSynapse) {
-        const synapse = tmpCreature.connect(fromIndx, toIndx, s.weight, s.type);
-        addTag(synapse, "CRISPR", dna.id);
-        if (s.comment) {
-          addTag(synapse, "comment", s.comment);
-        }
-      }
-    });
-
-    this.creature.synapses.forEach((synapse) => {
-      const fromId = this.creature.neurons[synapse.from].id;
-      const toId = this.creature.neurons[synapse.to].id;
-      const fromIndx = idMap.get(fromId);
-      const toIndx = idMap.get(toId);
-
-      if (fromIndx !== undefined && toIndx !== undefined) {
-        if (
-          tmpCreature.occupyingSynapse(fromIndx, toIndx, synapse.type) === null
-        ) {
-          tmpCreature.connect(fromIndx, toIndx, synapse.weight, synapse.type);
-        }
-      }
-    });
-
-    return tmpCreature;
-  }
-
-  /**
-   * Apply the CRISPR modifications to the creature based on the specified DNA.
-   * @param dna - The CRISPR DNA specifying the modifications.
-   * @returns The modified creature or undefined if no modifications were applied.
    */
   cleaveDNA(dna: CrisprInterface): Creature {
-    try {
-      validateDNA(dna);
-    } catch (e) {
-      if (e instanceof CrisprError) {
-        warnSkippedCrisprDNA(dna, e.code, e.message);
-        return this.creature;
-      }
-      throw e;
-    }
-
-    let alreadyProcessed = false;
-
-    const uuid = CreatureUtil.makeUUID(this.creature);
-    const enforceForwardOnly = this.creature.forwardOnly === true;
-    this.creature.neurons.forEach((neuron) => {
-      if (neuron.id === undefined) {
-        throw new CrisprError("missing id", "MISSING_UUID");
-      }
-
-      const id = getTag(neuron, "CRISPR");
-
-      if (id === dna.id) {
-        alreadyProcessed = true;
-      }
+    CreatureUtil.makeUUID(this.creature);
+    const modified = this.creature.shallowClone();
+    const { wire, putBack } = toMutationWire(modified, false);
+    const { answer, creatures } = callNeatAiAbout<{
+      skipped?: RefusedDNA;
+      ids?: Record<string, number>;
+    }>("crispr.apply", wire, {
+      dna: plain(dna),
+      ids: modified.neurons.slice(modified.input).map(({ id }) => id),
+      seed: seedForElsewhere(),
     });
-
-    if (!alreadyProcessed) {
-      this.creature.synapses.forEach((synapse) => {
-        const id = getTag(synapse, "CRISPR");
-
-        if (id === dna.id) {
-          alreadyProcessed = true;
-        }
-      });
-    }
-
-    if (alreadyProcessed) return this.creature;
-
-    const dnaClean = Upgrade.CRISPR(dna);
-    let modifiedCreature: Creature;
-    try {
-      // Pre-flight: reject DNA with unresolvable UUID references before any
-      // creature cloning or modification takes place (Issue #2155).
-      this.checkDNACompatibility(dnaClean);
-
-      if (dnaClean.mode === "insert") {
-        modifiedCreature = this.insert(dnaClean);
-      } else {
-        modifiedCreature = this.append(dnaClean);
-      }
-    } catch (e) {
-      if (e instanceof CrisprError) {
-        warnSkippedCrisprDNA(dna, e.code, e.message);
-        return this.creature;
-      }
-      if (e instanceof TopologyError && e.reason === "INVALID_CONNECTION") {
-        warnSkippedCrisprDNA(dna, "INVALID_CONNECTION", e.message);
-        return this.creature;
-      }
-      throw e;
-    }
-
-    delete modifiedCreature.uuid;
-    delete modifiedCreature.memetic;
-
-    // Issue #4267: finalise exact-zero edges at the producer boundary, after
-    // the DNA has been applied and before validation and the compile gate, so
-    // both gates see the finalised topology. NEAT-AI-core's narrow `exactZero`
-    // mode owns the rewrite (no weight, prune, role or orphan logic here). A
-    // refusal means this DNA produces a creature core cannot finalise; DNA
-    // that yields an invalid creature is already skipped rather than killing
-    // the run, so the refusal is reported and the original is returned.
-    try {
-      finaliseExactZero(modifiedCreature);
-    } catch (e) {
-      if (e instanceof TopologyError) {
-        warnSkippedCrisprDNA(dna, e.reason, e.message);
-        return this.creature;
-      }
-      throw e;
-    }
-
-    try {
-      if (enforceForwardOnly) {
-        // Forward-only is a hard invariant for semanticVersion 4.x (and for any
-        // creature explicitly marked as forward-only). CRISPR must never be able
-        // to introduce recurrent connections into such creatures. Do not call
-        // fix() here — reject the DNA and return the original (Issue #2086).
-        modifiedCreature.validate({ forwardOnly: true });
-        modifiedCreature.forwardOnly = true;
-        // Issue #2618: defence-in-depth wire-format check. Positional
-        // validation cannot detect synapses where two distinct neurons
-        // share the same wire uuid (e.g. a demoted `output-N` previous
-        // output and a freshly appended `output-N`). Catch any such
-        // collision before the cleaved creature leaves CRISPR.
-        assertNoWireSelfLoopOnForwardOnly(modifiedCreature, "CRISPR.cleaveDNA");
-      } else {
-        modifiedCreature.validate();
-      }
-    } catch (e) {
-      if (e instanceof CrisprError) {
-        warnSkippedCrisprDNA(dna, e.code, e.message);
-        return this.creature;
-      }
-
-      // Unexpected errors — log the invalid creature for debugging, then
-      // return the original creature. The JSON is logged rather than written
-      // to the working directory so core logic has no file-system side effects.
-      const creatureJSON = JSON.stringify(
-        modifiedCreature.exportJSON(),
-        null,
-        1,
-      );
-      getLogger().warn(
-        `CRISPR '${dna.id}' skipped: unexpected error during validation.\n` +
-          `Creature JSON:\n${creatureJSON}`,
-        e,
-      );
-      return this.creature;
-    }
+    if (answer.skipped) return this.skip(dna, answer.skipped);
+    const [changed] = creatures;
+    if (!changed) return this.creature;
+    putBack(changed, answer.ids);
+    modified.tags = changed.tags;
 
     // Issue #2671: WASM compile sanity gate. Hand-crafted CRISPR injections
-    // can construct creatures that pass `validate()` yet trap inside the
-    // WASM constructor. On gate failure log a single line and return the
-    // unmodified original creature so the bad topology never leaves the
-    // producer.
+    // can construct creatures that are valid yet trap inside the WASM
+    // constructor.
     // Issue #2685: Attribute the rejection to the CRISPR sub-step the
-    // injection used (`append`, `replace`, etc.) so the histogram tracks
-    // the specific operator.
-    const crisprStep = `CRISPR.${dna.mode ?? "default"}:${dna.id ?? "no-id"}`;
-    if (
-      !withProducerStep(
-        crisprStep,
-        () => passesProducerCompileGate(modifiedCreature, "CRISPR"),
-      )
-    ) {
-      warnSkippedCrisprDNA(
-        dna,
-        "WASM_COMPILE_FAILED",
-        "modified creature fails WASM compile probe; reverting to original.",
-      );
-      return this.creature;
+    // injection used (`append`, `insert`) so the histogram tracks the specific
+    // operator.
+    const compiles = withProducerStep(
+      `CRISPR.${dna.mode ?? "default"}:${dna.id}`,
+      () => passesProducerCompileGate(modified, "CRISPR"),
+    );
+    if (!compiles) {
+      return this.skip(dna, {
+        code: "WASM_COMPILE_FAILED",
+        message:
+          "modified creature fails WASM compile probe; reverting to original.",
+      });
     }
+    CreatureUtil.makeUUID(modified);
+    return modified;
+  }
 
-    const modifiedUUID = CreatureUtil.makeUUID(modifiedCreature);
-    if (uuid !== modifiedUUID) {
-      addTag(modifiedCreature, "CRISPR-SOURCE", uuid);
-      addTag(modifiedCreature, "CRISPR-DNA", dna.id); // DNA that was used to modify
-    }
-
-    return modifiedCreature;
+  /** The creature as it was, after a line in the log about `dna`. */
+  private skip(dna: CrisprInterface, { code, message }: RefusedDNA): Creature {
+    const id = typeof dna?.id === "string" && dna.id.trim()
+      ? dna.id
+      : "<missing-or-invalid id>";
+    getLogger().warn(`CRISPR '${id}' skipped (${code}): ${message}`);
+    return this.creature;
   }
 }
