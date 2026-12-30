@@ -60,6 +60,7 @@ impl Steps for Script {
 
     fn choose(
         &mut self,
+        _tried: &HashSet<String>,
         count: usize,
         retry: Option<usize>,
         patience: f64,
