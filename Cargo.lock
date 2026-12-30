@@ -318,7 +318,7 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
 name = "neat-ai"
-version = "9.1.158"
+version = "9.1.157"
 dependencies = [
  "getrandom",
  "icu_collator",
@@ -330,13 +330,13 @@ dependencies = [
 
 [[package]]
 name = "neat-compact-f32"
-version = "0.50.13"
-source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.50.13#f6ac8e954e66f5efd280c44905bca17dd665a518"
+version = "0.50.21"
+source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.50.21#9bc248371b85c8cc89014d1d6385545cbc2757a7"
 
 [[package]]
 name = "neat-core"
-version = "0.50.13"
-source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.50.13#f6ac8e954e66f5efd280c44905bca17dd665a518"
+version = "0.50.21"
+source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.50.21#9bc248371b85c8cc89014d1d6385545cbc2757a7"
 dependencies = [
  "neat-compact-f32",
  "serde",
