@@ -1,81 +1,64 @@
 /**
  * @module
  *
- * Elitism helpers for the evolutionary loop. {@link makeElitists} selects the
- * fittest creatures of a population to carry forward unchanged into the next
- * generation, guarding the best-known solutions from being lost to mutation or
- * breeding, and reports the population's average score alongside the elites.
+ * Who of a generation lives on, for the evolutionary loop. Rust ranks it, in
+ * `neat-ai/src/breeding/survivors.rs`; {@link logVerbose} says how its trained
+ * creatures did.
  */
 import { assert } from "@std/assert";
 import { blue, bold, green, red, white, yellow } from "@std/fmt/colors";
 import { addTag, getTag } from "@stsoftware/tags/mod";
 import type { Creature } from "@creature";
 import type { Approach } from "@neat/LogApproach.ts";
+import { scoresOf } from "@neat/Species.ts";
 import { getLogger } from "@utils/Logger.ts";
+import { callNeatAi } from "@utils/NeatAiLibrary.ts";
 
-interface ElitistsResults {
-  elitists: Creature[];
-  averageScore: number;
-}
-export function makeElitists(
-  creatures: Creature[],
-  size = 1,
-  verbose = false,
-): ElitistsResults {
-  assert(creatures.length > 0, "Population must have creatures");
-
-  assert(size > 0);
-  assert(Number.isInteger(size));
-
-  const result: ElitistsResults = {
-    elitists: [],
-    averageScore: computeAverageScore(creatures),
-  };
-  if (verbose) {
-    logVerbose(creatures);
-  }
-
-  const elitism = Math.min(size, creatures.length);
-
-  const elitists = creatures.slice(0, elitism);
-  result.elitists = elitists;
-  return result;
-}
-
-export function sortCreaturesByScore(creatures: Creature[]): Creature[] {
-  creatures.sort((a, b) => {
-    return b.score! - a.score!;
-  });
-
-  return creatures;
+/** A generation, ranked by score. */
+export interface Ranked {
+  /** Those who go into the next generation as they are, best first. */
+  readonly elitists: Creature[];
+  /** Those worth training, best first. */
+  readonly toTrain: Creature[];
+  /** The average score: `-Infinity` when a creature has none. */
+  readonly averageScore: number;
 }
 
 /**
- * Computes the mean of `creature.score` across the population. This is always
- * available to telemetry (e.g. the `generation_complete` event's
- * `averageFitness`) regardless of the `verbose` flag, which now only controls
- * the per-creature training log emitted by {@link logVerbose}.
+ * Puts `creatures` in the order of their scores, best first. `first` is for the
+ * first generation of a run, which keeps at least two.
  */
-export function computeAverageScore(creatures: Creature[]): number {
+export function rankGeneration(
+  creatures: Creature[],
+  { elitism = 1, first = false, trainPerGen = 0 } = {},
+): Ranked {
   assert(creatures.length > 0, "Population must have creatures");
-
-  let totalScore = 0;
-  for (const creature of creatures) {
-    const score = creature.score;
-    assert(score !== undefined, "Creature must have a score");
-    totalScore += score;
-  }
-
-  return totalScore / creatures.length;
+  const { order, average, elitists, toTrain } = callNeatAi<{
+    order: number[];
+    average: number | null;
+    elitists: number;
+    toTrain: number;
+  }>("breeding.survivors", {
+    scores: scoresOf(creatures),
+    elitism,
+    first,
+    // It may be infinite, which JSON has no word for.
+    trainPerGen: Math.min(trainPerGen, creatures.length),
+  });
+  const ranked = order.map((place) => creatures[place]);
+  creatures.splice(0, creatures.length, ...ranked);
+  return {
+    elitists: ranked.slice(0, elitists),
+    toTrain: ranked.slice(0, toTrain),
+    averageScore: average ?? -Infinity,
+  };
 }
 
-export function logVerbose(creatures: Creature[]): number {
-  let totalScore = 0;
-
+/** Logs how each creature did that was trained or changed by a CRISPR. */
+export function logVerbose(creatures: readonly Creature[]): void {
   for (const creature of creatures) {
     const score = creature.score;
     assert(score !== undefined, "Creature must have a score");
-    totalScore += score;
 
     const error = getTag(creature, "error");
     assert(error, "Creature must have an error");
@@ -140,6 +123,4 @@ export function logVerbose(creatures: Creature[]): number {
       }
     }
   }
-
-  return totalScore / creatures.length;
 }

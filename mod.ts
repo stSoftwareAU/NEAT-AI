@@ -197,12 +197,6 @@ export type {
   RequiredRacingConfig,
 } from "@config/RacingConfig.ts";
 
-/**
- * The per-generation training rule's candidates, each with the rank it was
- * chosen at among the finite-score creatures of the score-sorted population.
- */
-export type { RankedTrainingCandidate } from "@neat/TrainingCandidates.ts";
-export { selectRankedTrainingCandidates } from "@neat/TrainingCandidates.ts";
 export {
   assertExactScore,
   EXACT_SCORE_FIDELITY,
@@ -350,8 +344,6 @@ export {
 } from "@reconstruct/CRISPR.ts";
 export { CrisprError } from "@errors/CrisprError.ts";
 export type { CrisprErrorCode } from "@errors/CrisprError.ts";
-export { BreedExhaustionError } from "@errors/BreedExhaustionError.ts";
-export type { BreedExhaustionReason } from "@errors/BreedExhaustionError.ts";
 export { DatasetError } from "@errors/DatasetError.ts";
 export type { DatasetErrorReason } from "@errors/DatasetError.ts";
 

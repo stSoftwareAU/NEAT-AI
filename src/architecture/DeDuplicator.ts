@@ -275,7 +275,7 @@ export class DeDuplicator {
         // breed attempt as a no-op and fall through to the mutation fallback.
         let child: Creature | undefined;
         try {
-          child = this.breed.breed(undefined, work);
+          child = this.breed.breed(work);
         } catch (error) {
           if (
             error instanceof TopologyError || error instanceof ValidationError

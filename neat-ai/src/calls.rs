@@ -33,6 +33,7 @@ use crate::options::{self, Environment, Host, RustScorer, Value};
 use crate::random::{self, SeededRandom};
 
 mod analysis;
+mod breeding;
 mod budget;
 mod construction;
 mod cycle;
@@ -89,6 +90,10 @@ pub fn answer(request: &str) -> Result<String, Error> {
         "tuning.result" => tuning::result(&request)?,
         "tuning.take" => tuning::take(&request)?,
         "tuning.end" => tuning::end(&request)?,
+        "breeding.survivors" => breeding::survivors(&request)?,
+        "breeding.start" => breeding::start(&request)?,
+        "breeding.next" => breeding::next(&request)?,
+        "breeding.end" => breeding::end(&request)?,
         "budget.deadlines" => budget::deadlines(&request)?,
         "budget.left" => budget::left(&request)?,
         "budget.cap" => budget::cap(&request)?,
@@ -98,14 +103,14 @@ pub fn answer(request: &str) -> Result<String, Error> {
         "species.likeness" => species::likeness(&request)?,
         "species.add" => species::add(&request)?,
         "species.measure" => species::measure(&request)?,
-        "species.closest" => species::closest(&request)?,
         "species.places" => species::places(&request)?,
         "species.follow" => species::follow(&request)?,
         "species.share" => species::share(&request)?,
         "species.end" => species::end(&request)?,
-        // The TypeScript package stopped making the calls below with Issue #4473 or
+        // The TypeScript package stopped making the calls below with Issue #4500 or
         // before. Older packages still do, and `tests.rs` keeps them working. They go
         // with version 1 of the contract.
+        "species.closest" => species::closest(&request)?,
         "discovery.cacheKey" => {
             let key = build_cache_key(&request.candidate()?)?;
             vec![("key", JsonValue::String(key))]

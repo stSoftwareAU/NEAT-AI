@@ -68,14 +68,22 @@ export function scoresOf(creatures: readonly Creature[]) {
   return creatures.map(({ score }) => score ?? null);
 }
 
-/** Drops from Rust what is kept there for an object that is gone here. */
-const finaliser = new FinalizationRegistry<Record<string, string>>(
-  (kept) => callNeatAi("species.end", kept),
+/** The calls that drop from Rust what it keeps for an object here. */
+const DROPS = {
+  genus: "species.end",
+  history: "species.end",
+  breeding: "breeding.end",
+};
+
+const finaliser = new FinalizationRegistry<
+  { kind: keyof typeof DROPS; name: string }
+>(
+  ({ kind, name }) => callNeatAi(DROPS[kind], { [kind]: name }),
 );
 
 /** Names what Rust is to keep under `kind` for as long as `owner` lives. */
-export function keepInRust(owner: object, kind: "genus" | "history"): string {
+export function keepInRust(owner: object, kind: keyof typeof DROPS): string {
   const name = crypto.randomUUID();
-  finaliser.register(owner, { [kind]: name });
+  finaliser.register(owner, { kind, name });
   return name;
 }

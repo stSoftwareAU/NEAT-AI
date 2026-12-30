@@ -6,6 +6,7 @@
 //! package calls the same code through [`ffi`] until it is retired
 //! (NEAT-AI#4449).
 
+pub mod breeding;
 pub mod budget;
 pub mod design;
 pub mod discovery;

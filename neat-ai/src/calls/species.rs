@@ -86,17 +86,27 @@ pub(super) fn share(request: &Request) -> Answer {
         halt_window: stagnation.count("haltWindow")? as u64,
         extinction_window: stagnation.count("extinctionWindow")? as u64,
     };
-    let places = request.object("places")?;
-    let places = places.iter().map(|(key, _)| {
-        let count = Request(places).count(key)?;
-        Ok((key.to_string(), count as u64))
-    });
-    let mut places = places.collect::<Result<Vec<_>, Error>>()?;
+    let mut places = shares(request)?;
     HISTORIES.with(request, "history", |history| {
         history.share(&mut places, &stagnation);
         Ok(())
     })?;
     Ok(shared(places))
+}
+
+/// The `genus` as it is now.
+pub(super) fn genus(request: &Request) -> Result<Genus, Error> {
+    GENERA.with(request, "genus", |genus| Ok(genus.clone()))
+}
+
+/// The `places` that each species has, by its key.
+pub(super) fn shares(request: &Request) -> Result<Vec<(String, u64)>, Error> {
+    let places = request.object("places")?;
+    let places = places.iter().map(|(key, _)| {
+        let count = Request(places).count(key)?;
+        Ok((key.to_string(), count as u64))
+    });
+    places.collect()
 }
 
 /// Drops a `genus` or a `history`.
@@ -132,7 +142,7 @@ fn build(request: &Request) -> Result<Build, Error> {
 }
 
 /// The `scores`. One that is not finite may be null.
-fn scores(request: &Request) -> Result<Vec<f64>, Error> {
+pub(super) fn scores(request: &Request) -> Result<Vec<f64>, Error> {
     let scores = request.array("scores")?.iter();
     Ok(scores
         .map(|score| score.as_number().unwrap_or(f64::NAN))

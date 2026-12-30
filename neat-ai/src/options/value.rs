@@ -54,7 +54,7 @@ impl Value {
     }
 
     /// The setting `name` of a group. Anything else has no settings.
-    pub(super) fn get(&self, name: &str) -> &Self {
+    pub(crate) fn get(&self, name: &str) -> &Self {
         const ABSENT: &Value = &Value::Undefined;
         match self {
             Self::Group(settings) => settings

@@ -12,7 +12,6 @@
 
 import { getLogger } from "@utils/Logger.ts";
 import type { WasmCompiledNetworkConstructor } from "@wasm/WasmCompiledNetwork.ts";
-import type { ParentChoiceFns } from "@wasm/WasmParentChoice.ts";
 import { loadWasmBundleBytesWithDiagnostics } from "@wasm/WasmBundleCache.ts";
 import {
   recordWasmActivationInitDiagnostics,
@@ -271,9 +270,6 @@ let compactCreatureFn: ((request: string) => string) | null = null;
 // out), with its random numbers from the callback.
 type MutateCreatureFn = (request: string, random: () => number) => string;
 let mutateCreatureFn: MutateCreatureFn | null = null;
-/** Each parent is a JSON array of hidden neurons' UUIDs. */
-export type GeneticCompatibilityFn = (mother: string, father: string) => number;
-let geneticCompatibilityFn: GeneticCompatibilityFn | null = null;
 /**
  * Each parent's names as JSON and its synapses as numbers in; a JSON array of
  * `[his, hers]` name pairs out.
@@ -296,7 +292,6 @@ export type BreedFn = (
   // `synapses` frees the answer, so read `json` first.
 ) => { readonly json: string; synapses(): Float64Array };
 let breedFn: BreedFn | null = null;
-let parentChoiceFns: ParentChoiceFns | null = null;
 /** Issue #4488 - what core sets a training run up with. */
 export type TrainingSupport = Pick<
   WasmModule,
@@ -433,14 +428,10 @@ function assignFunctionPointers(module: WasmModule): void {
   // Issue #3976 - typed synapse pruning
   // Issue #4453 - one mutation of a whole creature
   mutateCreatureFn = module.mutate_creature_turn;
-  // Issue #4477 - how alike two parents are
-  geneticCompatibilityFn = module.genetic_compatibility;
   // Issue #4478 - the names a father takes from his mother
   fatherRenamesFn = module.father_renames;
   // Issue #4479 - the child of two parents
   breedFn = module.breed;
-  // Issue #4480 - who becomes a parent
-  parentChoiceFns = module;
   // Issue #4490 - what a creature remembers of its past changes
   // Issue #4488 - what core sets a training run up with
   trainingSupport = module;
@@ -862,11 +853,6 @@ export function getMutateCreatureFn(): MutateCreatureFn | null {
   return mutateCreatureFn;
 }
 
-/** Issue #4477 - core's `genetic_compatibility`. `null` until the bundle loads. */
-export function getGeneticCompatibilityFn(): GeneticCompatibilityFn | null {
-  return geneticCompatibilityFn;
-}
-
 /** Issue #4478 - core's `father_renames`. `null` until the bundle loads. */
 export function getFatherRenamesFn(): FatherRenamesFn | null {
   return fatherRenamesFn;
@@ -875,11 +861,6 @@ export function getFatherRenamesFn(): FatherRenamesFn | null {
 /** Issue #4479 - core's `breed`. `null` until the bundle loads. */
 export function getBreedFn(): BreedFn | null {
   return breedFn;
-}
-
-/** Issue #4480 - core's choice of parents. `null` until the bundle loads. */
-export function getParentChoiceFns(): ParentChoiceFns | null {
-  return parentChoiceFns;
 }
 
 /** Issue #4488 - what core sets a training run up with. `null` until the bundle loads. */

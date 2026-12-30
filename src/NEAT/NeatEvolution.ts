@@ -8,20 +8,15 @@
 import { assert } from "@std/assert";
 import { addTag, getTag } from "@stsoftware/tags/mod";
 import type { Creature } from "@creature";
-import { trimPopulationToSize } from "@neat/PopulationCap.ts";
 import { DeDuplicator } from "@architecture/DeDuplicator.ts";
-import {
-  computeAverageScore,
-  makeElitists,
-  sortCreaturesByScore,
-} from "@architecture/ElitismUtils.ts";
+import { logVerbose, rankGeneration } from "@architecture/ElitismUtils.ts";
 import {
   FindTunePopulation,
   fineTuneWork,
 } from "@blackbox/FineTunePopulation.ts";
 import { Breed } from "@breed/Breed.ts";
 import { ParallelBreeding } from "@breed/ParallelBreeding.ts";
-import { buildCohortStdContext } from "@breed/ParentSelection.ts";
+import { buildCohortStdContext } from "@neat/CohortStd.ts";
 import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { Genus } from "@neat/Genus.ts";
 import { checkMemoryAndEvict, logMemoryUsage } from "@neat/MemoryMonitor.ts";
@@ -75,7 +70,6 @@ import {
   type MergedExternalResults,
   processCompletedResults,
 } from "@neat/ProcessCompletedResults.ts";
-import { selectTrainingCandidates } from "@neat/TrainingCandidates.ts";
 import {
   applySeedWarmupTagsAtSave,
   isSeedWarmupStructuralLockActive,
@@ -158,7 +152,7 @@ function preFitnessAbandonSnapshot(
   fittest.score = champion.score;
   return {
     fittest,
-    averageScore: scored.length === 0 ? 0 : computeAverageScore(scored),
+    averageScore: scored.length === 0 ? 0 : rankGeneration(scored).averageScore,
     topologyAverages: computeTopologyAverages(neat.population),
   };
 }
@@ -189,9 +183,11 @@ function abandonedGenerationResult(
   >,
 ): EvolveResult {
   let fittest = snapshot?.fittest;
-  if (!fittest) {
-    const ranked = sortCreaturesByScore([...neat.population]);
-    let champion = ranked[0];
+  let averageScore = snapshot?.averageScore;
+  if (!fittest || averageScore === undefined) {
+    const ranked = rankGeneration([...neat.population]);
+    averageScore = ranked.averageScore;
+    let champion = ranked.elitists[0];
     assert(champion?.uuid, "Fittest creature has no UUID");
     assert(champion.score, "No fittest creature score found");
     // Same rule as the normal path: a tie keeps the previous champion.
@@ -212,8 +208,7 @@ function abandonedGenerationResult(
   );
   return {
     fittest,
-    averageScore: snapshot?.averageScore ??
-      computeAverageScore(neat.population),
+    averageScore,
     plateau: {
       onPlateau: neat.plateauDetector.isOnPlateau(),
       generationsOnPlateau: neat.plateauDetector.getGenerationsOnPlateau(),
@@ -467,7 +462,11 @@ export async function evolve(
   // Issue #4096: name the phase for the off-main-thread watchdog breach line.
   neat.markPhase("sort");
   const sortStartMs = monotonicMs();
-  sortCreaturesByScore(neat.population);
+  const ranked = rankGeneration(neat.population, {
+    elitism: neat.config.elitism,
+    first: !previousFittest,
+    trainPerGen: neat.config.trainPerGen,
+  });
   const sortMs = monotonicMs() - sortStartMs;
   // Issue #2312: Snapshot after sort — main thread only, all workers idle
   const sortUtilisation = captureUtilisationSnapshot(fastPool, heavyPool);
@@ -551,19 +550,8 @@ export async function evolve(
     speciesSummary: genus.speciesSummary(),
   });
 
-  const numberOfElitists = neat.config.elitism > 1
-    ? neat.config.elitism
-    : previousFittest
-    ? neat.config.elitism
-    : 2;
-
-  /* Elitism: we need at least 2 on the first run */
-  const results = makeElitists(
-    neat.population,
-    numberOfElitists,
-    neat.config.verbose,
-  );
-  const elitists = results.elitists;
+  if (neat.config.verbose) logVerbose(neat.population);
+  const elitists = ranked.elitists;
 
   let tmpFittest = elitists[0];
 
@@ -596,7 +584,7 @@ export async function evolve(
   const fittest = tmpFittest.shallowClone();
   const cancellationSnapshot = {
     fittest,
-    averageScore: results.averageScore,
+    averageScore: ranked.averageScore,
     topologyAverages: computeTopologyAverages(neat.population),
   };
 
@@ -687,10 +675,6 @@ export async function evolve(
     // elitist slice. With the default `elitism` of 1 the previous loop could
     // only ever train a single creature per generation regardless of
     // `trainPerGen`, starving supervised gradient descent.
-    const trainingCandidates = selectTrainingCandidates(
-      neat.population,
-      neat.config.trainPerGen,
-    );
     // Issue #3053: cap each task's wall-clock budget so a single stuck task
     // cannot consume the entire remaining run. Discovery scheduling above
     // still uses the full remaining budget; only per-task training is capped.
@@ -698,7 +682,7 @@ export async function evolve(
       trainingTimeOutMinutes,
       neat.config.trainingTaskTimeoutMinutes,
     );
-    for (const candidate of trainingCandidates) {
+    for (const candidate of ranked.toTrain) {
       if (
         neat.doNotStartMore === false &&
         neat.trainingInProgress.size < neat.config.trainPerGen
@@ -1151,9 +1135,8 @@ export async function evolve(
   // commit, and again before disposal (Issue #4061), because the dedup await
   // below can span a hard-deadline abandon.
   const wasAbandoned = abandoned();
-  // PR #4051 review: both are only ever read after being reassigned in the
+  // PR #4051 review: this is only ever read after being reassigned in the
   // `!abandoned` branch below, so no placeholder initial value is needed.
-  let trim: ReturnType<typeof trimPopulationToSize>;
   let preWarmResult: ReturnType<typeof preWarmWasmCache>;
   let preWarmMs = 0;
   let preWarmUtilisation: WorkerUtilisationSnapshot | undefined;
@@ -1174,26 +1157,6 @@ export async function evolve(
           `fineTuned=${fineTunedPopulation.length}, bred=${newPopulation.length} ` +
           `(offspring=${offspringCount} of ` +
           `breedingTarget=${newPopSize}), dna=${dnaPopulation.length})`,
-      );
-    }
-
-    // Issue #3508: Only the bred slice above was budgeted against
-    // `effectivePopSize`; the elite, trained/discovered, fine-tuned and CRISPR
-    // slices were concatenated uncapped. Several heavy-pool tasks completing in
-    // the same generation therefore grew the population — and with it the next
-    // generation's fitness queue — well past the configured size (a queue depth
-    // of 48 for `populationSize: 15` on a contended CI runner). Trim back to the
-    // budget, dropping the weakest non-elite creatures.
-    trim = trimPopulationToSize(
-      nextPopulation,
-      elitists.length,
-      effectivePopSize,
-    );
-    if (trim.removed > 0 && neat.config.verbose) {
-      getLogger().info(
-        `[PopulationCap] Trimmed ${trim.removed} creature(s) to the effective ` +
-          `population size of ${effectivePopSize} ` +
-          `(preserving ${elitists.length} elite(s))`,
       );
     }
 
@@ -1256,7 +1219,6 @@ export async function evolve(
       neat.commitMergedTraining();
       // Issue #1568: Dispose old population creatures not carried forward
       // Issue #3508: also dispose creatures dropped by the population budget.
-      // Issue #4050: also dispose creatures dropped by the population cap (trimPopulationToSize).
       // A Set de-duplicates the sources so nothing is disposed twice.
       const carriedForward = new Set(nextPopulation);
       const toDispose = new Set<Creature>();
@@ -1266,11 +1228,6 @@ export async function evolve(
         }
       }
       for (const creature of budgeted.dropped) {
-        if (!carriedForward.has(creature)) {
-          toDispose.add(creature);
-        }
-      }
-      for (const creature of trim.removedCreatures) {
         if (!carriedForward.has(creature)) {
           toDispose.add(creature);
         }
@@ -1526,7 +1483,7 @@ export async function evolve(
 
   return {
     fittest: fittest,
-    averageScore: results.averageScore,
+    averageScore: ranked.averageScore,
     plateau: {
       onPlateau: neat.plateauDetector.isOnPlateau(),
       generationsOnPlateau: neat.plateauDetector.getGenerationsOnPlateau(),
