@@ -1,7 +1,8 @@
-import { assert } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import { addTag, getTag } from "@stsoftware/tags/mod";
 import { Creature } from "@creature";
-import { fineTuneImprovementCooperatively } from "@blackbox/FineTune.ts";
+import { danglingMemeticReferences } from "../_memeticReferences.ts";
+import { tune } from "./tune.ts";
 import type { Approach } from "@neat/LogApproach.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
@@ -47,13 +48,7 @@ Deno.test("tune", async () => {
   fittest.neurons[2].bias = 0.001;
   fittest.synapses[0].weight = 0.011;
 
-  const fineTuned = await fineTuneImprovementCooperatively(
-    undefined,
-    fittest,
-    previousFittest,
-    false,
-    10,
-  );
+  const fineTuned = await tune(fittest, previousFittest);
 
   assert(
     fineTuned.length === 10,
@@ -62,26 +57,14 @@ Deno.test("tune", async () => {
   addTag(fittest, "approach", "trained");
   const approach = getTag(fittest, "approach") as Approach;
   assert(approach === "trained", "Approach was: " + approach);
-  const fineTuned2 = await fineTuneImprovementCooperatively(
-    undefined,
-    fittest,
-    previousFittest,
-    false,
-    3,
-  );
+  const fineTuned2 = await tune(fittest, previousFittest, 3);
 
   assert(
     fineTuned2.length === 3,
     "We should have detected THREE changes was: " + fineTuned2.length,
   );
   addTag(fittest, "approach", "compact" as Approach);
-  const fineTuned3 = await fineTuneImprovementCooperatively(
-    undefined,
-    fittest,
-    previousFittest,
-    false,
-    4,
-  );
+  const fineTuned3 = await tune(fittest, previousFittest, 4);
 
   assert(
     fineTuned3.length === 4,
@@ -129,13 +112,7 @@ Deno.test("many", async () => {
   fittest.neurons[2].bias = 0.001;
   fittest.synapses[0].weight = 0.011;
 
-  const fineTuned = await fineTuneImprovementCooperatively(
-    undefined,
-    fittest,
-    previousFittest,
-    false,
-    7,
-  );
+  const fineTuned = await tune(fittest, previousFittest, 7);
 
   assert(
     fineTuned.length === 7,
@@ -174,17 +151,17 @@ Deno.test("fine tune prunes restored memetic after fix removes zero synapse", as
     },
   };
 
-  const fineTuned = await fineTuneImprovementCooperatively(
-    undefined,
-    fittest,
-    previousFittest,
-    false,
-    4,
-  );
+  const fineTuned = await tune(fittest, previousFittest, 4);
 
   assert(fineTuned.length > 0, "Expected at least one fine-tuned candidate");
 
   for (const candidate of fineTuned) {
-    candidate.exportJSON();
+    const exported = candidate.exportJSON();
+    assertEquals(danglingMemeticReferences(exported), []);
+    assertEquals(
+      exported.memetic === undefined,
+      getTag(candidate, "approach") === "compact",
+      "only a candidate that is just smaller remembers nothing",
+    );
   }
 });

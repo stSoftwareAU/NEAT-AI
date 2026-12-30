@@ -45,7 +45,7 @@ impl SeededRandom {
             let word = (self.next() * 2.0_f64.powi(32)) as u32;
             *part = word.to_be_bytes();
         }
-        write_uuid(bytes)
+        write_uuid(bytes, 4)
     }
 
     /// `count` different numbers below `below`, smallest first.

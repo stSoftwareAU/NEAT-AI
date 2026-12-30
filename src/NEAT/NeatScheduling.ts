@@ -28,13 +28,8 @@ import {
   isTrainingBudgetTooSmall,
   MIN_TRAINING_BUDGET_MS,
 } from "@neat/PerTaskTrainingTimeout.ts";
-import {
-  createCompactOnce,
-  fineTuneImprovementCooperatively,
-} from "@blackbox/FineTune.ts";
+import { fineTuneBeside } from "@blackbox/FineTune.ts";
 import { fineTuneWork } from "@blackbox/FineTunePopulation.ts";
-import { compactOnWorkerPool } from "@compact/OffThreadCompaction.ts";
-import type { EvolutionWork } from "@neat/EvolutionWork.ts";
 import type { NeatConfig } from "@config/NeatConfig.ts";
 import type { TrainOptions } from "@config/TrainOptions.ts";
 import {
@@ -448,16 +443,12 @@ function earliestRunDeadlineTS(
 }
 
 /**
- * Fine-tunes one training result, backtracked then forward, yielding to the
- * event loop before each sub-step (Issue #4316). The two pairings share one
- * compaction, whose core call runs in a pool worker when one can take it.
- * `source` must be the task's own copy, because the run may dispose a population
- * creature while this is in progress. Sub-steps are reported as
- * `training-fine-tune-…` under whatever phase the run is in, and the run's own
- * operation is published again afterwards.
- * An abandoned run or the run's end time stops them, by the rule of the
- * generation's fine-tune ({@link fineTuneWork}); `cutShort` reports that one
- * of the two stopped a pairing, which keeps the variants it had made.
+ * Fine-tunes one training result, backtracked then forward (Issue #4316). It is
+ * reported as `training-fine-tune` under whatever phase the run is in, and the
+ * run's own operation is published again afterwards.
+ * An abandoned run or the run's end time stops it, by the rule of the
+ * generation's fine-tune ({@link fineTuneWork}); `cutShort` reports that one of
+ * the two did, which keeps the variants it had made.
  */
 async function fineTuneTrainingResult(
   neat: Neat,
@@ -468,36 +459,18 @@ async function fineTuneTrainingResult(
   { backtracked: Creature[]; forward: Creature[]; cutShort: boolean }
 > {
   const base = fineTuneWork(neat, scheduledEpoch, neat.runNow, "background");
-  let cutShort = false;
-  const work: EvolutionWork = {
-    ...base,
-    abandoned: () => {
-      const stop = base.abandoned();
-      if (stop) cutShort = true;
-      return stop;
-    },
-    report: (operation, subject, progress) =>
-      base.report(`training-${operation}`, subject, progress),
-  };
-  const compactOnce = createCompactOnce(
-    source,
-    neat.config.feedbackLoop,
-    compactOnWorkerPool(neat),
-  );
-  const tune = (backtrack: boolean) =>
-    fineTuneImprovementCooperatively(
-      work,
+  try {
+    const { found: [backtracked, forward], cutShort } = await fineTuneBeside(
       source,
       trainedCreature,
-      neat.config.feedbackLoop,
-      1,
-      backtrack,
-      neat.config.quantumStep,
-      compactOnce,
+      [{ count: 1, backtrack: true }, { count: 1 }],
+      neat.config,
+      {
+        ...base,
+        report: (operation, subject, progress) =>
+          base.report(`training-${operation}`, subject, progress),
+      },
     );
-  try {
-    const backtracked = await tune(true);
-    const forward = await tune(false);
     return { backtracked, forward, cutShort };
   } finally {
     // Name the run's own operation again, so a later stall is billed to it.

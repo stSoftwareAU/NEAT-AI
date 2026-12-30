@@ -297,12 +297,6 @@ export type BreedFn = (
 ) => { readonly json: string; synapses(): Float64Array };
 let breedFn: BreedFn | null = null;
 let parentChoiceFns: ParentChoiceFns | null = null;
-/** Issue #4490 - what a creature remembers: JSON in, and JSON out. */
-export type MemeticFns = Pick<
-  WasmModule,
-  "memetic_history" | "restore_memetic"
->;
-let memeticFns: MemeticFns | null = null;
 /** Issue #4488 - what core sets a training run up with. */
 export type TrainingSupport = Pick<
   WasmModule,
@@ -448,7 +442,6 @@ function assignFunctionPointers(module: WasmModule): void {
   // Issue #4480 - who becomes a parent
   parentChoiceFns = module;
   // Issue #4490 - what a creature remembers of its past changes
-  memeticFns = module;
   // Issue #4488 - what core sets a training run up with
   trainingSupport = module;
   // Issue #4338 - the frozen structure rule and refit lever
@@ -887,11 +880,6 @@ export function getBreedFn(): BreedFn | null {
 /** Issue #4480 - core's choice of parents. `null` until the bundle loads. */
 export function getParentChoiceFns(): ParentChoiceFns | null {
   return parentChoiceFns;
-}
-
-/** Issue #4490 - core's memetic exports. `null` until the bundle loads. */
-export function getMemeticFns(): MemeticFns | null {
-  return memeticFns;
 }
 
 /** Issue #4488 - what core sets a training run up with. `null` until the bundle loads. */

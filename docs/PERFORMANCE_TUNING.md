@@ -647,14 +647,14 @@ NEAT-AI adaptively sizes the population dedicated to memetic fine-tuning.
 | `fineTunePopulation.basePopulationFraction` | `0.2`   | Starting fraction before adaptation       |
 
 **How it works**: The fine-tuning fraction automatically increases when
-backpropagation succeeds (improves creature fitness) and decreases when it
-fails. This is tracked over a rolling window of recent generations.
+fine-tuning succeeds (improves creature fitness) and decreases when it fails.
+This is tracked over a rolling window of recent generations.
 
 **Recommendations**:
 
 - The defaults work well for most scenarios.
-- **Increase `maxPopulationFraction` to 0.6** for problems where backpropagation
-  is highly effective (smooth fitness landscapes, continuous outputs).
+- **Increase `maxPopulationFraction` to 0.6** for problems where fine-tuning is
+  highly effective (smooth fitness landscapes, continuous outputs).
 - **Decrease `maxPopulationFraction` to 0.2** for problems where evolution is
   the primary driver (discrete outputs, deceptive landscapes).
 

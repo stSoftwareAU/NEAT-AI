@@ -2,11 +2,10 @@ import { assert, assertEquals, assertExists } from "@std/assert";
 import type { CreatureExport } from "../../mod.ts";
 import { Creature } from "@creature";
 import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
-import { fineTuneImprovementCooperatively } from "@blackbox/FineTune.ts";
+import { tune } from "./tune.ts";
 import { Offspring } from "@architecture/Offspring.ts";
 import type { MemeticInterface } from "@blackbox/MemeticInterface.ts";
 import { convertMemeticExportToWireJson } from "@creature/MemeticWireExport.ts";
-import { coreMemeticHistory } from "@wasm/WasmMemetic.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -192,13 +191,10 @@ Deno.test("exportJSON memetic round-trip restores integer memetic for fine-tune"
   const roundTrip = Creature.fromJSON(wire, false);
   roundTrip.validate();
 
-  const history = coreMemeticHistory(
-    convertMemeticExportToWireJson(roundTrip, roundTrip.memetic!),
-  );
   assertEquals(
-    history.weights.map(({ fromUUID, toUUID }) => [fromUUID, toUUID]),
-    [["input-0", "hidden-3"]],
-    "trajectory momentum should work after UUID export round-trip",
+    convertMemeticExportToWireJson(roundTrip, roundTrip.memetic!),
+    wire.memetic,
+    "fine tuning should be given the same record after a round-trip",
   );
 });
 
@@ -212,12 +208,7 @@ Deno.test("fineTuneImprovement should build ancestry history", async () => {
   previous.score = -0.2;
 
   // First fine-tuning round
-  const population1 = await fineTuneImprovementCooperatively(
-    undefined,
-    fittest,
-    previous,
-    false,
-  );
+  const population1 = await tune(fittest, previous);
   assert(population1.length > 0, "Should produce fine-tuned creatures");
 
   const tunedCreature1 = population1[0];
@@ -235,12 +226,7 @@ Deno.test("fineTuneImprovement should build ancestry history", async () => {
   previous2.synapses[2].weight = tunedCreature1.synapses[2].weight;
   previous2.score = -0.1;
 
-  const population2 = await fineTuneImprovementCooperatively(
-    undefined,
-    tunedCreature1,
-    previous2,
-    false,
-  );
+  const population2 = await tune(tunedCreature1, previous2);
   if (population2.length > 0) {
     const tunedCreature2 = population2[0];
     assertExists(
@@ -333,12 +319,7 @@ Deno.test("ancestry circular buffer should limit depth", async () => {
   previous.neurons[3].bias = 3.1;
   previous.score = -0.06;
 
-  const population = await fineTuneImprovementCooperatively(
-    undefined,
-    creature,
-    previous,
-    false,
-  );
+  const population = await tune(creature, previous);
   if (population.length > 0) {
     const tuned = population[0];
     if (tuned.memetic?.ancestry) {

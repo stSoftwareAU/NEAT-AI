@@ -10,9 +10,10 @@ needed to read them.
 | `completed-results/` | how finished training, discovery and replay work joins a generation | `test/evolution/CompletedResultsReplay.ts`                              |
 | `options/`           | what every option was taken to mean, and what was refused           | `neat-ai/tests/evolve_options.rs` and `test/evolution/EvolveOptions.ts` |
 
-They were recorded at NEAT-AI `2aacbb85`. The longer runs that show whether
-evolution still learns as well are in
-[`bench/evolution/`](../../../bench/evolution/README.md).
+They were recorded at NEAT-AI `2aacbb85`. The first generation was recorded
+again when fine tuning moved to Rust (Issue #4491): it now takes one draw, for
+its seed. The longer runs that show whether evolution still learns as well are
+in [`bench/evolution/`](../../../bench/evolution/README.md).
 
 ## 🥇 The first generation
 

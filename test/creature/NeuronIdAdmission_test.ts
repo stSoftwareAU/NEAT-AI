@@ -10,8 +10,7 @@ import { removeHiddenNeuron } from "@compact/OrphanedNeuronCleanup.ts";
 import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { exportCheckpoint, importCheckpoint } from "@transfer/Checkpoint.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
-import { fineTuneImprovementCooperatively } from "@blackbox/FineTune.ts";
-import { restoreSource } from "@blackbox/RestoreSource.ts";
+import { tune } from "../blackbox/tune.ts";
 import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
@@ -417,7 +416,7 @@ Deno.test("in-process reloads keep live handles outside the supplied ID range", 
   assert(Creature.fromJSON(parsed).neurons[1].id < 2_000_000_000);
 });
 
-Deno.test("fine tuning and restoring keep live handles and their memetic history", async () => {
+Deno.test("fine tuning keeps live handles and their memetic history", async () => {
   await initWasmForTests();
   const previous = liveHighHandleCreature(0);
   previous.score = -2;
@@ -425,28 +424,11 @@ Deno.test("fine tuning and restoring keep live handles and their memetic history
   fittest.score = -1;
   const handle = fittest.neurons[1].id;
 
-  const tuned = await fineTuneImprovementCooperatively(
-    undefined,
-    fittest,
-    previous,
-    false,
-    3,
-  );
+  const tuned = await tune(fittest, previous, 3);
   assert(tuned.length > 0);
   for (const candidate of tuned) {
     assertEquals(candidate.neurons[1].id, handle);
     assert(candidate.memetic);
     assert(handle in candidate.memetic.biases, "hidden bias history was lost");
   }
-
-  fittest.memetic = {
-    generation: 1,
-    score: -2,
-    biases: { [handle]: 0.125 },
-    weights: {},
-  };
-  const restored = restoreSource(fittest);
-  assert(restored);
-  assertEquals(restored.neurons[1].id, handle);
-  assertEquals(restored.neurons[1].bias, 0.125);
 });

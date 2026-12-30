@@ -42,6 +42,7 @@ mod replay;
 mod search;
 #[cfg(test)]
 mod tests;
+mod tuning;
 
 type Answer = Result<Vec<(&'static str, JsonValue)>, Error>;
 
@@ -73,6 +74,11 @@ pub fn answer(request: &str) -> Result<String, Error> {
             let count = index::of(&request)?.count();
             vec![("count", JsonValue::Number(count as f64))]
         }
+        "tuning.start" => tuning::start(&request)?,
+        "tuning.tune" => tuning::tune(&request)?,
+        "tuning.result" => tuning::result(&request)?,
+        "tuning.take" => tuning::take(&request)?,
+        "tuning.end" => tuning::end(&request)?,
         // The TypeScript package stopped making the calls below with Issue #4473 or
         // before. Older packages still do, and `tests.rs` keeps them working. They go
         // with version 1 of the contract.
@@ -467,7 +473,11 @@ impl<'a> Request<'a> {
     }
 
     fn creature(&self) -> Result<Creature, Error> {
-        let file = JsonValue::Object(self.object("creature")?.clone());
+        self.creature_at("creature")
+    }
+
+    fn creature_at(&self, name: &str) -> Result<Creature, Error> {
+        let file = JsonValue::Object(self.object(name)?.clone());
         Creature::from_json(&file.to_string())
             .map_err(|cause| Error::invalid(format!("the creature cannot be read: {cause}")))
     }

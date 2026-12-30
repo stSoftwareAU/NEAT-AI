@@ -77,7 +77,7 @@ impl Control {
         *self.usage.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(in crate::discovery) fn is_stopped(&self) -> bool {
+    pub(crate) fn is_stopped(&self) -> bool {
         self.stopped.get().is_some()
     }
 

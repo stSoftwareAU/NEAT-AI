@@ -105,9 +105,10 @@ recording, the choice of neurons to look at and the analysis of them
 around them ([#4472](https://github.com/stSoftwareAU/NEAT-AI/issues/4472)), and
 the replay of what helped before
 ([#4473](https://github.com/stSoftwareAU/NEAT-AI/issues/4473)), parts of #4455.
-The options of evolution
-([#4494](https://github.com/stSoftwareAU/NEAT-AI/issues/4494)) came next from
-#4457. [EVOLVE_OPTIONS.md](EVOLVE_OPTIONS.md) lists each of them.
+From #4456 it has fine tuning
+([#4491](https://github.com/stSoftwareAU/NEAT-AI/issues/4491)). The options of
+evolution ([#4494](https://github.com/stSoftwareAU/NEAT-AI/issues/4494)) came
+next from #4457. [EVOLVE_OPTIONS.md](EVOLVE_OPTIONS.md) lists each of them.
 
 ## 🔌 The smallest public interface
 

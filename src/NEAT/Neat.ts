@@ -14,7 +14,6 @@ import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { DeDuplicator } from "@architecture/DeDuplicator.ts";
 import { Fitness } from "@architecture/Fitness.ts";
-import { AdaptiveFineTuneTracker } from "@blackbox/AdaptiveFineTuneTracker.ts";
 import { Breed } from "@breed/Breed.ts";
 import { createNeatConfig, type NeatConfig } from "@config/NeatConfig.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
@@ -198,8 +197,11 @@ export class Neat {
   readonly mutationOperatorTelemetry: MutationOperatorTelemetry;
 
   /**
-  /** Adaptive fine-tune population tracker (Issue #1323) */
-  readonly fineTuneTracker: AdaptiveFineTuneTracker;
+  /**
+   * Whether fine tuning made each of the latest fittest creatures. It decides how
+   * many candidates the next generation tunes (Issue #1323).
+   */
+  readonly fineTuneOutcomes: boolean[] = [];
 
   /**
    * Discovery replay queue for non-blocking background replay of cached
@@ -489,10 +491,6 @@ export class Neat {
     // offspring's evaluation cost is attributed to the operators that made it.
     this.mutationOperatorTelemetry = new MutationOperatorTelemetry();
     this.fitness.setMutationTelemetry(this.mutationOperatorTelemetry);
-
-    this.fineTuneTracker = new AdaptiveFineTuneTracker(
-      this.config.fineTunePopulation,
-    );
 
     this.discoveryReplayQueue = new DiscoveryReplayQueue();
 

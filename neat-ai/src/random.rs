@@ -48,12 +48,12 @@ pub fn number() -> f64 {
 
 /// A new UUID, of version 4.
 pub fn uuid() -> String {
-    write_uuid(bytes())
+    write_uuid(bytes(), 4)
 }
 
-/// The UUID of version 4 that holds `bytes`, but for the parts that say so.
-fn write_uuid(mut bytes: [u8; 16]) -> String {
-    bytes[6] = bytes[6] & 0x0F | 0x40;
+/// The UUID of `version` that holds `bytes`, but for the parts that say so.
+pub(crate) fn write_uuid(mut bytes: [u8; 16], version: u8) -> String {
+    bytes[6] = bytes[6] & 0x0F | version << 4;
     bytes[8] = bytes[8] & 0x3F | 0x80;
     let digits = format!("{:032x}", u128::from_be_bytes(bytes));
     let [a, b, c, d, e] = [0..8, 8..12, 12..16, 16..20, 20..32].map(|part| &digits[part]);
