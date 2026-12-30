@@ -52,6 +52,7 @@ fn cycle(case: &JsonObject, folder: &Path) -> Cycle {
         },
         success_cache: folder_if("successes", "successCache"),
         failure_cache: folder_if("failures", "failureCache"),
+        retry_failures: true,
         cache_limits: Some(Limits {
             successes: count_in("cache", "successMaxEntries", 10_000),
             failures: count_in("cache", "failureMaxEntries", 50_000),
@@ -339,6 +340,28 @@ fn an_error_that_is_no_number_never_wins() {
         .iter()
         .filter(|line| line.text.contains("The mean error of a creature is NaN"));
     assert_eq!(warnings.count(), outcome.evaluated.len() - 1);
+}
+
+#[test]
+fn the_best_failures_are_tried_again_only_when_all_failed() {
+    let tried = |retry_failures| {
+        let mut busy = Busy::new();
+        busy.cycle.retry_failures = retry_failures;
+        busy.cycle.threads = 2;
+        let searched = as_text(&busy.cycle.creature);
+        let worse = Scored(|creature: &Creature, _: GoOn| {
+            let is_searched = as_text(creature) == searched;
+            Ok(Some(if is_searched { 0.5 } else { 1.0 }))
+        });
+        [(); 3].map(|()| {
+            let outcome = busy.run(&worse).expect("an outcome");
+            assert!(outcome.improvements.is_empty());
+            outcome.evaluated.len() - 1
+        })
+    };
+    // The second run has the two that the first had no slot for, and no more.
+    assert_eq!(tried(false), [6, 2, 0]);
+    assert_eq!(tried(true), [6, 2, 2]);
 }
 
 #[test]

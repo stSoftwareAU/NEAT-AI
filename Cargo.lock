@@ -1288,7 +1288,7 @@ dependencies = [
 
 [[package]]
 name = "neat-ai"
-version = "9.1.177"
+version = "9.1.178"
 dependencies = [
  "getrandom",
  "icu_collator",
