@@ -56,7 +56,8 @@ function isDisposedCreature(creature: Creature): boolean {
  *
  * A generation that was abandoned past the hard deadline may still be running. So
  * the members and their order are those at entry (Issue #4052), and a member that
- * it disposes in the meantime is named and left out (Issue #4050).
+ * it disposes in the meantime is named and left out (Issue #4050). So is one that
+ * could not be read again, because a weight is not a number for example.
  *
  * @throws RangeError when `batchSize` is not a positive integer.
  */
@@ -101,9 +102,10 @@ export async function writeCreatures(
       if (batch.length === 0) continue;
       // One batch after the other keeps the number of creatures held as JSON low.
       // deno-lint-ignore no-await-in-loop
-      const { lines } = await callNeatAiOnEachAsync<
-        { lines: { level: "warn"; text: string }[] }
+      const { leftOut: unsavable, lines } = await callNeatAiOnEachAsync<
+        { leftOut: number; lines: { level: "warn"; text: string }[] }
       >("checkpoint.add", creatures, { save, candidates: batch });
+      leftOut += unsavable;
       for (const { level, text } of lines) getLogger()[level](text);
     }
     await callNeatAiAsync("checkpoint.commit", { save, leftOut });
@@ -113,7 +115,7 @@ export async function writeCreatures(
   if (leftOut > 0) {
     getLogger().warn(
       `[CheckpointWriter] Skipped ${leftOut} of ${population.length} ` +
-        `disposed creature(s); wrote ${population.length - leftOut}`,
+        `creature(s); wrote ${population.length - leftOut}`,
     );
   }
 }
