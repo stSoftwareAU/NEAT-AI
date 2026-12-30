@@ -18,6 +18,7 @@ mod recorded;
 pub mod regressions;
 mod report;
 mod results;
+mod run;
 mod score;
 pub mod scorer_program;
 mod state;
@@ -25,8 +26,10 @@ pub mod statistics;
 mod stock;
 mod tune;
 mod unique;
+mod watchdog;
 
 pub use mutate::Operators;
+pub use run::{Cut, Outcome};
 
 /// Enough of an `id` to tell it from others: its last eight characters.
 fn last_eight(id: &str) -> &str {

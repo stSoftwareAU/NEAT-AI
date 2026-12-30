@@ -91,6 +91,7 @@ impl State {
         let name = number(self.warmup.current);
         self.lift_lock()?;
 
+        self.here.at("fitness");
         let mut phases = Phases::default();
         let mut watch = Watch::start();
         let Some(scoring) = self.score(go_on)? else {
@@ -102,11 +103,14 @@ impl State {
         };
         phases.fitness_ms = watch.lap();
 
+        self.here.at("sort");
         let mut parts = Parts::default();
         let (average, to_train) = self.rank(&mut parts)?;
         phases.sort_ms = watch.lap();
+        self.here.at("write-scores");
         self.write_scores()?;
         phases.write_scores_ms = watch.lap();
+        self.here.at("species");
         let mut stock = self.divide()?;
         phases.speciation_ms = watch.lap();
         self.tell_species(&stock);
@@ -120,6 +124,7 @@ impl State {
         parts.bred.push(self.connect_more(&parts.elitists[0])?);
 
         watch.lap();
+        self.here.at("fine-tune");
         self.heavy.look();
         parts.tuned = self.tune(&mut fittest, &mut stock, go_on)?;
         let tuning_ms = watch.lap();
@@ -137,10 +142,12 @@ impl State {
             ));
         }
 
+        self.here.at("breeding");
         let room = self.room_for_children(&parts);
         let brood = self.breed(&stock, room, go_on)?;
         phases.breeding_ms = watch.lap();
         phases.breeding_worker_ms = phases.breeding_ms;
+        self.here.at("result-processing");
         let mut merged = self.heavy.take_settled().merge(&fittest, &self.notes)?;
         parts.trained = std::mem::take(&mut merged.creatures);
         phases.result_processing_ms = watch.lap();
@@ -481,6 +488,7 @@ impl State {
             by_chance: true,
             parents: brood.parents,
         };
+        self.here.at("mutation");
         let changed = self.mutator.mutate(&mut parts.bred, &self.notes, go_on)?;
         if changed.is_none() {
             return Ok(None);
@@ -491,6 +499,7 @@ impl State {
         self.notes.add(log);
         phases.mutation_ms = watch.lap();
 
+        self.here.at("deduplication");
         let members = self.assemble(parts, children, room);
         let members = self.keep_one_of_each(members, stock, go_on)?;
         phases.deduplication_ms = watch.lap();

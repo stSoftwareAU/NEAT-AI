@@ -65,6 +65,14 @@ impl Results {
         self.trained.len() + self.found.len() + self.replayed.len()
     }
 
+    /// Whether there is a creature among them that would join the population.
+    pub(super) fn has_creatures(&self) -> bool {
+        let is_better = |one: &replay::Outcome| one.best().is_some() && one.original.is_some();
+        self.trained.iter().any(|one| one.error.is_finite())
+            || self.found.iter().any(|one| one.creature.is_some())
+            || self.replayed.iter().any(is_better)
+    }
+
     /// Makes creatures of the run out of them. `champion` is the creature that the
     /// discoveries started from.
     ///

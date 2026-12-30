@@ -109,6 +109,14 @@ impl ScorerTotals {
     pub const fn scored(&self) -> usize {
         self.creatures_batch_scored + self.creatures_per_creature_scored
     }
+
+    /// Adds those of more generations.
+    pub const fn add(&mut self, more: &Self) {
+        self.generations += more.generations;
+        self.batch_scorer_invocations += more.batch_scorer_invocations;
+        self.creatures_batch_scored += more.creatures_batch_scored;
+        self.creatures_per_creature_scored += more.creatures_per_creature_scored;
+    }
 }
 
 /// How busy one kind of thread was in a generation.

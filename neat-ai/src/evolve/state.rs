@@ -12,6 +12,7 @@ use super::mutate::{Mutator, Operators, broken};
 use super::plateau::Plateau;
 use super::stock::Stock;
 use super::unique::Replacing;
+use super::watchdog::Whereabouts;
 use crate::checkpoint::Warmup;
 use crate::crispr::{Dna, Refused};
 use crate::error::Error;
@@ -47,6 +48,8 @@ pub(super) struct Given {
 pub(super) struct State {
     pub(super) means: Means,
     pub(super) notes: Arc<Notes>,
+    /// What it is doing.
+    pub(super) here: Arc<Whereabouts>,
     pub(super) ends: Ends,
     pub(super) numbers: Numbers,
     /// Names the parts that the run itself adds to creatures.
@@ -102,6 +105,7 @@ impl State {
             fittest: None,
             means,
             notes,
+            here: Arc::default(),
             ends,
             numbers,
             dna,
