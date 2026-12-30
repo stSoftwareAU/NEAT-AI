@@ -113,10 +113,13 @@ fn a_training_settles_once_for_each_creature() {
         assert_eq!(bench.heavy.trainings(), 1);
     }
     bench.wait();
-    assert_eq!((bench.heavy.trainings(), bench.heavy.settled()), (0, 1));
+    assert_eq!(
+        (bench.heavy.trainings(), bench.heavy.settled().len()),
+        (0, 1)
+    );
     assert_eq!(bench.heavy.regressions().totals().improvements, 1);
     assert_eq!(bench.heavy.take_settled().trained[0].id, id);
-    assert_eq!(bench.heavy.settled(), 0);
+    assert_eq!(bench.heavy.settled().len(), 0);
 
     // It had its turn.
     bench.heavy.train(&source, Allowance::Unlimited, || Some(7));
@@ -189,7 +192,7 @@ fn a_job_that_fails_says_so_and_leaves_the_rest_alone() {
         bench.said(),
         ["held", "Training failed for creature aaaaaaaa: let go"]
     );
-    assert_eq!(bench.heavy.settled(), 0);
+    assert_eq!(bench.heavy.settled().len(), 0);
 
     let kind = Kind::Search(bench.heavy.controls.open());
     drop(bench.hold("11111111-bbbbbbbb", kind, Length::Long));
@@ -310,7 +313,7 @@ fn what_is_dropped_comes_to_nothing() {
         .heavy
         .replay(&source, Allowance::Unlimited, || Some(1));
     assert!(bench.heavy.tasks.is_empty());
-    assert_eq!(bench.heavy.settled(), 0);
+    assert_eq!(bench.heavy.settled().len(), 0);
     assert!(bench.said().is_empty());
     assert_eq!(bench.heavy.stop(Duration::from_secs(60)), 0);
 }

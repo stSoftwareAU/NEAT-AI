@@ -6,6 +6,7 @@ mod breed;
 pub mod corpus;
 pub mod events;
 pub mod fitness;
+mod generation;
 mod heavy;
 mod lanes;
 pub mod member;
@@ -15,11 +16,14 @@ pub mod racing;
 #[cfg(test)]
 mod recorded;
 pub mod regressions;
+mod report;
 mod results;
+mod score;
 pub mod scorer_program;
 mod state;
 pub mod statistics;
 mod stock;
+mod tune;
 mod unique;
 
 pub use mutate::Operators;

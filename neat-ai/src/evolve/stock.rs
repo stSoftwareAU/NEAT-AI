@@ -7,7 +7,7 @@ use neat_core::Creature;
 use super::member::Member;
 use crate::Error;
 use crate::breeding::{Candidates, Hidden};
-use crate::species::{Build, Genus};
+use crate::species::{Build, Genus, Species};
 
 /// What a neuron without a squash computes.
 const NO_SQUASH: &str = "IDENTITY";
@@ -32,6 +32,18 @@ impl Stock {
     /// The creatures, in the order that they were added.
     pub(super) fn members(&self) -> &[Member] {
         &self.members
+    }
+
+    /// The species that a creature like this is of, if there is one.
+    pub(super) fn species_like(&self, creature: &Creature) -> Option<&Species> {
+        self.genus
+            .species_with(&build_of(creature).likeness().key())
+    }
+
+    /// The UUIDs of the creatures of a species.
+    pub(super) fn uuids_of(&self, species: &Species) -> Vec<String> {
+        let members = species.members.iter().map(|&place| &self.members[place]);
+        members.map(|member| member.uuid().to_owned()).collect()
     }
 
     /// Takes the statistics of every species.

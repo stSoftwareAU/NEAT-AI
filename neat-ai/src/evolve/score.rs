@@ -1,0 +1,137 @@
+//! The scores of a population.
+
+use std::collections::HashMap;
+use std::path::Path;
+
+use super::fitness::{Entrant, Fitness, Scored};
+use super::member::Member;
+use super::state::State;
+use super::statistics::{ScorerTotals, Work};
+use crate::discovery::log::Log;
+use crate::error::Error;
+use crate::js_text::number;
+use crate::mutation::Id;
+
+/// What part of the data a score stands for. A score for all of it has none, or 1.
+const FIDELITY: &str = "scoreFidelity";
+const LEAST_FIDELITY: f64 = 1e-6;
+const MOST_FIDELITY: f64 = 1.0 - 1e-9;
+
+/// The fewest creatures that are scored on all of the data.
+const FEWEST: u64 = 2;
+
+/// What scoring a population took.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(super) struct Scoring {
+    pub(super) work: Work,
+    /// How long it took, in milliseconds.
+    pub(super) ms: f64,
+    pub(super) totals: ScorerTotals,
+}
+
+impl State {
+    /// Scores the creatures that have no score, and tells the mutations how all of them
+    /// do. Two creatures that are the same are scored once. The answer is `None` once
+    /// `go_on` answered `false`, and then no creature has a new score.
+    pub(super) fn score(&mut self, go_on: &dyn Fn() -> bool) -> Result<Option<Scoring>, Error> {
+        let config = &*self.means.config;
+        let threads = config.threads as usize;
+        let same = without_score(&self.members);
+        let name = |places: &Vec<usize>| &self.members[places[0]];
+        let entrants: Vec<_> = same.iter().map(name).collect();
+        let entrants = entrants.into_iter().map(|member| Entrant {
+            name: member.uuid(),
+            creature: member.creature(),
+        });
+        let others = self.members.iter();
+        let others = others.filter_map(|member| Some((member.uuid(), member.score()?)));
+
+        let weights = config.output_weights.as_ref();
+        let weights: Option<Vec<_>> =
+            weights.map(|all| all.iter().map(|&weight| weight as f32).collect());
+        let folder = self.means.environment.text("NEAT_AI_RUST_SCORER_TMP_DIR");
+        let fitness = Fitness {
+            data: &self.means.corpus.folder,
+            cost: self.means.cost,
+            output_weights: weights.as_deref(),
+            feedback_loop: config.feedback_loop,
+            cost_of_growth: config.cost_of_growth,
+            program: &config.rust_scorer,
+            temporary: folder.map_or(&self.means.corpus.folder, Path::new),
+            racing: &config.racing,
+            fewest: config.elitism.max(FEWEST) as usize,
+            threads,
+        };
+        let mut log = Log::default();
+        let scores = fitness.score(
+            &entrants.collect::<Vec<_>>(),
+            &others.collect::<Vec<_>>(),
+            &mut log,
+            go_on,
+        );
+        self.notes.add(log);
+        let Some(scores) = scores? else {
+            return Ok(None);
+        };
+
+        let mut times: HashMap<Id, f64> = HashMap::new();
+        for (places, scored) in same.iter().zip(&scores.creatures) {
+            for &place in places {
+                self.members[place].set_score(scored.error, scored.score);
+            }
+            let first = &mut self.members[places[0]];
+            if tag_fidelity(first, scored, scores.records) {
+                times.insert(first.id(), scored.ms);
+            }
+        }
+        for member in &self.members {
+            let id = member.id();
+            let mutations = &mut self.mutator.mutations;
+            mutations.scored(id, member.rank(), times.get(&id).copied());
+        }
+        Ok(Some(Scoring {
+            work: Work {
+                threads,
+                busy_ms: scores.library_ms,
+                depth: same.len(),
+            },
+            ms: scores.scoring_ms,
+            totals: ScorerTotals {
+                generations: 1,
+                batch_scorer_invocations: scores.calls,
+                creatures_batch_scored: scores.by_program,
+                creatures_per_creature_scored: scores.by_library,
+            },
+        }))
+    }
+}
+
+/// The places of the creatures without a score. Those that are the same are together.
+fn without_score(members: &[Member]) -> Vec<Vec<usize>> {
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    let mut known = HashMap::new();
+    let unscored = members.iter().enumerate();
+    for (place, member) in unscored.filter(|(_, member)| member.score().is_none()) {
+        let group = *known.entry(member.uuid()).or_insert(groups.len());
+        if group == groups.len() {
+            groups.push(Vec::new());
+        }
+        groups[group].push(place);
+    }
+    groups
+}
+
+/// Says in its tags what part of the data the score of a creature is for, and answers
+/// whether that is all of it.
+fn tag_fidelity(member: &mut Member, scored: &Scored, records: u64) -> bool {
+    let Some(after) = scored.given_up_after else {
+        if member.tag(FIDELITY).is_some() {
+            member.set_tag(FIDELITY, "1");
+        }
+        return true;
+    };
+    let part = after as f64 / records as f64;
+    member.set_tag("racing", &format!("abandoned {after}/{records}"));
+    member.set_tag(FIDELITY, &number(part.clamp(LEAST_FIDELITY, MOST_FIDELITY)));
+    false
+}

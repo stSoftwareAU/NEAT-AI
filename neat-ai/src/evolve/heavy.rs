@@ -549,9 +549,9 @@ impl Heavy {
         std::mem::take(&mut self.settled)
     }
 
-    /// How many results wait for [`Self::take_settled`].
-    pub(super) const fn settled(&self) -> usize {
-        self.settled.len()
+    /// The results that wait for [`Self::take_settled`].
+    pub(super) const fn settled(&self) -> &Results {
+        &self.settled
     }
 
     /// How busy its threads were from `start` until now.

@@ -60,6 +60,8 @@ pub(super) struct State {
     /// How many generations were started.
     pub(super) generation: u32,
     pub(super) warmup: Warmup,
+    /// Whether the structure of creatures was locked in the last generation.
+    pub(super) was_locked: bool,
     /// The creatures that keep their connections without weight until the warm-up ends.
     waiting: Vec<Id>,
     /// The fittest creature so far.
@@ -95,6 +97,7 @@ impl State {
             members: Vec::new(),
             generation: 0,
             warmup: Warmup::default(),
+            was_locked: false,
             waiting: Vec::new(),
             fittest: None,
             means,
@@ -165,11 +168,8 @@ impl State {
         } else {
             "population"
         };
-        let lock = if self.warmup.is_locked() {
-            "active"
-        } else {
-            "lifted"
-        };
+        self.was_locked = self.warmup.is_locked();
+        let lock = if self.was_locked { "active" } else { "lifted" };
         self.notes.info(format!(
             "warm-up: resumed currentGeneration={} / warmupGenerations={} (lock {lock}, source={source})",
             number(current),

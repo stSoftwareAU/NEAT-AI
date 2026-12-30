@@ -34,7 +34,7 @@ const OPERATORS: [&str; 8] = [
 
 /// A recorded run of one generation.
 pub(super) struct Recorded {
-    expected: JsonValue,
+    pub(super) expected: JsonValue,
 }
 
 fn folder() -> PathBuf {
@@ -153,4 +153,64 @@ pub(super) fn number(from: &JsonValue, name: &str) -> f64 {
 /// Whether two numbers are the same but for how each language rounds.
 pub(super) fn is_near(a: f64, b: f64) -> bool {
     a == b || (a - b).abs() <= 1e-9 * a.abs().max(b.abs())
+}
+
+/// Where two values differ. A measured number may be a little off, also where it is
+/// the text of a tag. All else is exact.
+pub(super) fn differences(actual: &JsonValue, expected: &JsonValue) -> Vec<String> {
+    let mut found = Vec::new();
+    differ(actual, expected, "", false, &mut found);
+    found
+}
+
+fn is_measured(name: &str) -> bool {
+    name == "score" || name == "error" || name.ends_with("Fitness")
+}
+
+fn differ(
+    actual: &JsonValue,
+    expected: &JsonValue,
+    path: &str,
+    measured: bool,
+    found: &mut Vec<String>,
+) {
+    if let (Some(own), Some(others)) = (actual.as_array(), expected.as_array()) {
+        if own.len() != others.len() {
+            found.push(format!("{path}: {} not {}", own.len(), others.len()));
+        }
+        for (place, (own, other)) in own.iter().zip(others).enumerate() {
+            differ(own, other, &format!("{path}[{place}]"), false, found);
+        }
+        return;
+    }
+    if let (Some(own), Some(others)) = (actual.as_object(), expected.as_object()) {
+        let names = own.iter().chain(others.iter()).map(|(name, _)| name);
+        let names: std::collections::BTreeSet<_> = names.collect();
+        for name in names {
+            let path = format!("{path}.{name}");
+            let (Some(own), Some(other)) = (own.get(name), others.get(name)) else {
+                found.push(format!("{path}: only one has it"));
+                continue;
+            };
+            let tag = others.get("name").and_then(JsonValue::as_str);
+            let measured = is_measured(if name == "value" {
+                tag.unwrap_or_default()
+            } else {
+                name
+            });
+            differ(own, other, &path, measured, found);
+        }
+        return;
+    }
+    let number = |value: &JsonValue| {
+        let text = || value.as_str()?.parse().ok();
+        value.as_number().or_else(text)
+    };
+    let is_close = measured
+        && number(actual)
+            .zip(number(expected))
+            .is_some_and(|(a, b)| is_near(a, b));
+    if actual != expected && !is_close {
+        found.push(format!("{path}: {actual} is not {expected}"));
+    }
 }
