@@ -6,8 +6,6 @@ import { MAXIMUM } from "@methods/activations/aggregate/MAXIMUM.ts";
 import { MINIMUM } from "@methods/activations/aggregate/MINIMUM.ts";
 import { ReLU } from "@methods/activations/types/ReLU.ts";
 import { unSquash } from "@wasm/mod.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
 
 /**
  * Issue #3389: aggregate-squash neurons (MAXIMUM/MINIMUM/IF) — including an
@@ -39,12 +37,7 @@ function buildAggregateOutput(squash: string): CreatureExport {
 
 function recordOutput(squash: string) {
   const creature = Creature.fromJSON(buildAggregateOutput(squash));
-  const config = createBackPropagationConfig({
-    sparseRatio: 1,
-    disableRandomSamples: true,
-  });
-  const sparseConfig = new SparseConfig(creature.exportJSON(), config);
-  creature.activateAndTrace(new Float32Array([0.7, 0.4]), false, sparseConfig);
+  creature.activateAndTrace(new Float32Array([0.7, 0.4]), false);
 
   const output = creature.neurons[creature.neurons.length - 1];
   const currentActivation = creature.state.activations[output.index];
@@ -95,12 +88,7 @@ for (const squash of [MAXIMUM.NAME, MINIMUM.NAME, IF.NAME]) {
 
 Deno.test("record(aggregate): matching target records a zero own error", () => {
   const creature = Creature.fromJSON(buildAggregateOutput(MINIMUM.NAME));
-  const config = createBackPropagationConfig({
-    sparseRatio: 1,
-    disableRandomSamples: true,
-  });
-  const sparseConfig = new SparseConfig(creature.exportJSON(), config);
-  creature.activateAndTrace(new Float32Array([0.7, 0.4]), false, sparseConfig);
+  creature.activateAndTrace(new Float32Array([0.7, 0.4]), false);
 
   const output = creature.neurons[creature.neurons.length - 1];
   const currentActivation = creature.state.activations[output.index];
@@ -133,12 +121,7 @@ Deno.test("record(aggregate): own error recorded once per neuron (single visit)"
     ],
   };
   const creature = Creature.fromJSON(creatureJSON);
-  const config = createBackPropagationConfig({
-    sparseRatio: 1,
-    disableRandomSamples: true,
-  });
-  const sparseConfig = new SparseConfig(creature.exportJSON(), config);
-  creature.activateAndTrace(new Float32Array([0.5, 0.3]), false, sparseConfig);
+  creature.activateAndTrace(new Float32Array([0.5, 0.3]), false);
 
   const hidden = creature.neurons.find((n) => n.uuid === "hidden-max");
   assertExists(hidden);

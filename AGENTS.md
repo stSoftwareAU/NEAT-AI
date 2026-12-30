@@ -745,9 +745,8 @@ actionable error pointing at `./build.sh`.
   `src/architecture/training/RustTrainDirBridge.ts`), which refuses any request
   it cannot honour with a `RustTrainDirError`. The TypeScript backprop
   (`Creature.propagate`, `propagateUpdate`, `applyLearnings`) was removed in
-  Issue #4240. Elastic weight redistribution for discovery recording
-  (`src/propagate/ElasticDistribution.ts`) runs inside core; its TypeScript
-  fallback was removed in Issue #2416.
+  Issue #4240. Elastic error distribution for discovery recording happens inside
+  core's error recorder (`src/wasm/WasmErrorRecorder.ts`).
 - **Topology export** (DOT / JSON): when available from core (Issue #2417), the
   thin TS wrapper delegates formatting to core; there is no TS re-implementation
   of the DOT or JSON formatter.

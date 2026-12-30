@@ -4,8 +4,6 @@ import { Creature } from "@creature";
 import { ArcTan } from "@methods/activations/types/ArcTan.ts";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { ReLU } from "@methods/activations/types/ReLU.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
 Deno.test("record: prefers plastic paths over saturated ArcTan parents", () => {
   // Two parallel parents feed the output:
@@ -36,16 +34,7 @@ Deno.test("record: prefers plastic paths over saturated ArcTan parents", () => {
   };
 
   const creature = Creature.fromJSON(creatureJSON);
-  const config = createBackPropagationConfig({
-    sparseRatio: 1,
-    disableRandomSamples: true,
-  });
-  const sparseConfig = new SparseConfig(creature.exportJSON(), config);
-  const _output = creature.activateAndTrace(
-    new Float32Array([1]),
-    false,
-    sparseConfig,
-  );
+  const _output = creature.activateAndTrace(new Float32Array([1]), false);
 
   // Current output is atan(1e12) + relu(1) ≈ 1.5708 + 1.
   // Request a much lower value so naive record() will attempt to push the ArcTan

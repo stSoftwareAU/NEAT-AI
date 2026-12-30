@@ -2,8 +2,6 @@ import { assert, assertAlmostEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { DiscoverStructure } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
 // Integer IDs for hidden neurons (deterministicIdFromUuid).
 const HIDDEN_DIRECT_ID = 1041673428; // "hidden-direct"
@@ -49,16 +47,7 @@ Deno.test("Focus selection accounts for squashing function bounds on downstream 
   CreatureUtil.makeUUID(creature);
 
   // Activate with extreme value on chain path
-  const config = createBackPropagationConfig({
-    sparseRatio: 1,
-    disableRandomSamples: true,
-  });
-  const sparseConfig = new SparseConfig(creature.exportJSON(), config);
-  creature.activateAndTrace(
-    new Float32Array([0.1, 1000000]),
-    false,
-    sparseConfig,
-  );
+  creature.activateAndTrace(new Float32Array([0.1, 1000000]), false);
 
   // Create DiscoverStructure to access impact calculation
   const discover = new DiscoverStructure(creature, 60);
@@ -145,12 +134,7 @@ Deno.test("Focus selection correctly weights neurons by squash-bounded impact", 
   CreatureUtil.makeUUID(creature);
 
   // Activate with large value to push TANH into saturation
-  const config = createBackPropagationConfig({
-    sparseRatio: 1,
-    disableRandomSamples: true,
-  });
-  const sparseConfig = new SparseConfig(creature.exportJSON(), config);
-  creature.activateAndTrace(new Float32Array([5.0, 5.0]), false, sparseConfig);
+  creature.activateAndTrace(new Float32Array([5.0, 5.0]), false);
 
   // Create DiscoverStructure to access impact calculation
   const discover = new DiscoverStructure(creature, 60);

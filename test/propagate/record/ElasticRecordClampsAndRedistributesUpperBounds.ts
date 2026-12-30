@@ -3,8 +3,6 @@ import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { Creature } from "@creature";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { ReLU6 } from "@methods/activations/types/ReLU6.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
 Deno.test(
   "Creature.record: clamps to ReLU6 upper bound and redistributes residue",
@@ -34,15 +32,7 @@ Deno.test(
     };
 
     const creature = Creature.fromJSON(creatureJSON);
-    const config = createBackPropagationConfig({
-      sparseRatio: 1,
-      disableRandomSamples: true,
-    });
-    const sparseConfig = new SparseConfig(
-      creature.exportJSON(),
-      config,
-    );
-    creature.activateAndTrace(new Float32Array([1]), false, sparseConfig);
+    creature.activateAndTrace(new Float32Array([1]), false);
 
     // Current output ≈ relu6(1) + 0.2 = 1.2. Request far above ReLU6's max.
     const map = creature.record(new Float32Array([20]));
