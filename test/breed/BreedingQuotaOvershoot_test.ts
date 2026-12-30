@@ -1,6 +1,6 @@
-// Issue #4202: a species with a negative mean must not shrink the quota
-// denominator, and no quota map may make a batch breed more than requested.
-import { assert, assertEquals } from "@std/assert";
+// Issue #4202: no quota map may make a batch breed more than requested. The
+// quotas themselves are tested in `neat-ai/src/species/tests.rs`.
+import { assert } from "@std/assert";
 import { addTag } from "@stsoftware/tags/mod";
 import { Creature, type CreatureExport, CreatureUtil } from "../../mod.ts";
 import { createNeatConfig } from "../../src/config/NeatConfig.ts";
@@ -77,23 +77,6 @@ function sortedSpecies(genus: Genus) {
     a.speciesKey.localeCompare(b.speciesKey)
   );
 }
-
-Deno.test("breeding quotas: one negative-mean species cannot inflate the total", () => {
-  const genus = buildGenus([0.44, 0.44, -0.87]);
-  const species = sortedSpecies(genus);
-  assertEquals(species.length, 3);
-  assertEquals(species.filter((s) => s.meanRawFitness > 0).length, 2);
-  assertEquals(species.filter((s) => s.meanRawFitness < 0).length, 1);
-
-  const quotas = genus.sharePlaces(6, 1);
-  let sum = 0;
-  for (const quota of quotas.values()) {
-    assert(quota <= 6, `a single quota of ${quota} exceeds the 6 slots`);
-    assert(quota >= 1, "the floor must still be honoured");
-    sum += quota;
-  }
-  assertEquals(sum, 6);
-});
 
 Deno.test("breedBatch: an inflated quota map never breeds more than the count", async () => {
   const genus = buildGenus([0.44, 0.44, -0.87]);

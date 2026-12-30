@@ -2,12 +2,12 @@
  * Issue #2453 — fitness sharing in parent selection and per-species
  * breeding quotas.
  *
- * Quota allocation matches fixed adjusted-fitness shares within ±1, and the
- * config switches sharing off. The shared fitness itself is NEAT-AI-core's to
- * test (`neat-core/tests/parent_choice.rs`).
+ * The rules are tested in `neat-ai/src/species/tests.rs`, and the shared fitness
+ * in NEAT-AI-core (`neat-core/tests/parent_choice.rs`). Here the genus of
+ * TypeScript gets its quotas, and the config switches sharing off.
  */
 
-import { assert, assertEquals } from "@std/assert";
+import { assertEquals } from "@std/assert";
 import { addTag } from "@stsoftware/tags/mod";
 import { Creature, type CreatureExport, CreatureUtil } from "../../mod.ts";
 import { Genus } from "@neat/Genus.ts";
@@ -96,104 +96,26 @@ function buildTwoSpeciesGenus(
   return { genus, smallUUIDs, bigUUIDs };
 }
 
-Deno.test(
-  "Issue #2453 — quota allocation matches adjusted-fitness shares within ±1",
-  () => {
-    // Build a genus with three species in a 5:3:2 mean-raw-fitness ratio.
-    // Species sizes are equal so summedAdjusted = meanRawFitness.
-    const genus = new Genus();
-    const sizes = [4, 4, 4];
-    const meanScores = [5, 3, 2];
-    for (let speciesIdx = 0; speciesIdx < sizes.length; speciesIdx++) {
-      // Distinct hidden-count buckets: 1, 11, 21 → buckets 0, 1, 2.
-      const hiddenCount = 1 + speciesIdx * 10;
-      for (let i = 0; i < sizes[speciesIdx]; i++) {
-        const c = makeCreature(meanScores[speciesIdx], hiddenCount);
-        genus.addCreature(c);
-      }
-    }
-    genus.updateSpeciesStatistics();
-    assertEquals(genus.speciesMap.size, 3);
+Deno.test("Issue #2453 — each species gets its places under its own key", () => {
+  const genus = new Genus();
+  const uuids = [[1, 5], [11, 3], [21, 2]].map(([hidden, score]) => {
+    const [creature] = [0, 1].map(() => {
+      const member = makeCreature(score, hidden);
+      genus.addCreature(member);
+      return member;
+    });
+    return creature.uuid!;
+  });
+  genus.updateSpeciesStatistics();
 
-    const totalSlots = 50;
-    const minSpeciesSlots = 1;
-    const quotas = genus.sharePlaces(totalSlots, minSpeciesSlots);
-
-    // Total slots assigned must equal request.
-    let total = 0;
-    quotas.forEach((q) => total += q);
-    assertEquals(total, totalSlots);
-
-    // Every species must have at least the minimum.
-    quotas.forEach((q) => assert(q >= minSpeciesSlots));
-
-    // Expected proportional shares: meanScores normalised over sum=10.
-    // After reserving floor*3 = 3 slots, residual = 47.
-    // Species 0: 47 * 0.5 = 23.5 → 23 + remainder candidate
-    // Species 1: 47 * 0.3 = 14.1 → 14
-    // Species 2: 47 * 0.2 = 9.4  → 9
-    // Sum = 46, leftover = 1 → goes to species 0 (largest fractional 0.5).
-    // Final: 1+23+1 = 24 (s0), 1+14+0 = 15 (s1), 1+9+0 = 10 (s2)... wait
-    // s0 fractional 0.5, s2 fractional 0.4, s1 fractional 0.1; leftover
-    // goes to s0. Add the floor: 24, 15, 10. Total = 49 + floors? Let me
-    // recompute carefully — the assertion below uses an absolute ±1
-    // tolerance on the proportional share, so exact value is not vital.
-    const speciesKeys = Array.from(genus.speciesMap.keys());
-    const speciesByMean: Array<{ key: string; mean: number }> = speciesKeys
-      .map((key) => ({
-        key,
-        mean: genus.speciesMap.get(key)!.meanRawFitness,
-      }))
-      .sort((a, b) => b.mean - a.mean);
-
-    // After excluding the per-species floors, the residual should be
-    // distributed in proportion to summed adjusted fitness.
-    const totalMean = speciesByMean.reduce((s, e) => s + e.mean, 0);
-    const residual = totalSlots - minSpeciesSlots * speciesByMean.length;
-    for (const e of speciesByMean) {
-      const expectedShareOfResidual = (e.mean / totalMean) * residual;
-      const expected = minSpeciesSlots + expectedShareOfResidual;
-      const actual = quotas.get(e.key)!;
-      assert(
-        Math.abs(actual - expected) <= 1,
-        `species ${e.key} got ${actual} slots, expected ~${
-          expected.toFixed(2)
-        } (±1)`,
-      );
-    }
-  },
-);
-
-Deno.test(
-  "Issue #2453 — minSpeciesSlots is enforced even for tiny adjusted fitness",
-  () => {
-    const genus = new Genus();
-    // One dominant species (high score) and one tiny one (near-zero score).
-    for (let i = 0; i < 20; i++) {
-      genus.addCreature(makeCreature(10, 1));
-    }
-    genus.addCreature(makeCreature(0.0001, 11));
-    genus.updateSpeciesStatistics();
-
-    const quotas = genus.sharePlaces(30, 1);
-    assertEquals(quotas.size, 2);
-    quotas.forEach((q) => assert(q >= 1, `quota ${q} should respect floor`));
-    let total = 0;
-    quotas.forEach((q) => total += q);
-    assertEquals(total, 30);
-  },
-);
-
-Deno.test(
-  "Issue #2453 — allocateBreedingQuotas returns empty map for zero slots",
-  () => {
-    const genus = new Genus();
-    for (let i = 0; i < 5; i++) genus.addCreature(makeCreature(1, 1));
-    genus.updateSpeciesStatistics();
-    const quotas = genus.sharePlaces(0, 1);
-    assertEquals(quotas.size, 0);
-  },
-);
+  const quotas = genus.sharePlaces(53, 1);
+  assertEquals(quotas.size, 3);
+  assertEquals(
+    uuids.map((uuid) => quotas.get(genus.creatureToSpeciesMap.get(uuid)!)),
+    [26, 16, 11],
+  );
+  assertEquals(genus.sharePlaces(0, 1), new Map());
+});
 
 Deno.test(
   "Issue #2453 — fitnessSharing config flag defaults to enabled",
