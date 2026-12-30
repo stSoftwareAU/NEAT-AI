@@ -1,6 +1,6 @@
 //! The call that chooses the neurons an analysis looks at.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use jiff::Timestamp;
 use neat_ai_discovery::RemovalCandidateJson;
@@ -31,6 +31,7 @@ pub(super) fn select_focus_neurons(request: &Request) -> Answer {
         creature: &request.creature()?,
         recording: request.path("recording")?,
         recorded_errors: &errors,
+        tried: &HashSet::new(),
         count: request.count("count")?,
         cost_of_growth,
         random: &mut request.draws(),
