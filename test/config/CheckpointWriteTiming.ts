@@ -78,23 +78,14 @@ Deno.test("checkpointWriteMs stays non-negative when the wall clock steps back d
   const dir = ".creatures-checkpoint-clock-step-test";
   emptyDirSync(dir);
 
-  // Step the wall clock back 705 ms (the size seen in #4357) each time the
-  // checkpoint writer swaps its directory into place, as an NTP correction
-  // landing mid-write would.
+  // Every look at the wall clock is 705 ms earlier than the one before it (the
+  // size seen in #4357), so a duration measured on it is negative.
   const realNow = Date.now.bind(Date);
-  const realRename = Deno.rename.bind(Deno);
   let offsetMs = 0;
-  let steps = 0;
-  const nowStub = stub(Date, "now", () => realNow() + offsetMs);
-  const renameStub = stub(
-    Deno,
-    "rename",
-    (from: string | URL, to: string | URL) => {
-      offsetMs -= 705;
-      steps++;
-      return realRename(from, to);
-    },
-  );
+  const nowStub = stub(Date, "now", () => {
+    offsetMs -= 705;
+    return realNow() + offsetMs;
+  });
 
   try {
     await creature.evolveDataSet(trainingSet, {
@@ -111,12 +102,10 @@ Deno.test("checkpointWriteMs stays non-negative when the wall clock steps back d
       },
     });
   } finally {
-    renameStub.restore();
     nowStub.restore();
     await Deno.remove(dir, { recursive: true }).catch(() => {});
   }
 
-  assert(steps > 0, "The checkpoint write should have swapped its directory");
   assert(
     events.length > 0,
     "Should emit at least one generation_complete event",

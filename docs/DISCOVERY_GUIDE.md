@@ -189,9 +189,10 @@ generation per minute), so a long warm-up window (e.g.
 1440`) can never elapse inside a single run. The count
 therefore persists through the export / reload boundary:
 
-- **Save** (`writeCreatures` → `applySeedWarmupTagsAtSave`): while warming, the
-  exported creature is stamped with the Neat-level counter, kept **monotonic**
-  (never lowered below an already-higher saved value, Issue #2831).
+- **Save** (`writeCreatures`, which hands over to `neat-ai/src/checkpoint.rs`):
+  while warming, the saved creature is stamped with the Neat-level counter, kept
+  **monotonic** (never lowered below an already-higher saved value, Issue
+  #2831).
 - **Reload / resume** (`populatePopulation`): the lineage counter resumes from
   the **highest saved `currentGeneration` tag** across both the loaded seed and
   the whole starting population (prior champions from other machines), via

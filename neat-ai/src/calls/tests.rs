@@ -9,7 +9,7 @@ use neat_core::{JsonObject, JsonValue};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use super::{answer, compact, parse, take_creatures};
+use super::{answer, compact, give_creatures, parse, take_creatures};
 use crate::Error;
 
 const FOLDER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../test/fixtures/discovery");
@@ -483,6 +483,18 @@ fn the_creatures_of_all_improvements_are_apart() {
     assert_eq!(
         compact(&rest),
         r#"{"outcome":{"improvement":{"score":1},"additionalImprovements":[{"score":2},{"score":3}]}}"#
+    );
+}
+
+#[test]
+fn a_request_without_a_creature_of_its_own_gets_none_of_the_lines() {
+    let request = r#"{"creature":null,"candidates":[{"place":1},{"place":2}]}"#;
+    let mut request = parse(request).expect("JSON");
+    let creatures = ["1", "2"].map(|creature| parse(creature).expect("JSON"));
+    give_creatures(&mut request, creatures.to_vec()).expect("one each");
+    assert_eq!(
+        compact(&request),
+        r#"{"creature":null,"candidates":[{"place":1,"creature":1},{"place":2,"creature":2}]}"#
     );
 }
 

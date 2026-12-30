@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { Creature } from "@creature";
 import type { CheckpointSource } from "@creature/CheckpointWriter.ts";
+import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
 import {
   persistEvolveOutcome,
@@ -128,7 +129,8 @@ Deno.test("persistEvolveOutcome still restores the champion when the checkpoint 
           debug: false,
           label: "test:write-fails",
         }),
-      Deno.errors.NotADirectory,
+      DiscoveryError,
+      "saving the population: Not a directory",
     );
 
     assertEquals(genome(caller), championGenome);
@@ -166,7 +168,7 @@ Deno.test("persistEvolveOutcome throws an AggregateError when both the checkpoin
     );
 
     assertEquals(error.errors.length, 2);
-    assert(error.errors[0] instanceof Deno.errors.NotADirectory);
+    assert(error.errors[0] instanceof DiscoveryError);
     assert(error.errors[1] instanceof ValidationError);
   } finally {
     await Deno.remove(root, { recursive: true });

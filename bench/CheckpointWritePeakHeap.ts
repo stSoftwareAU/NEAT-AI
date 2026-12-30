@@ -13,7 +13,7 @@
  *   - `promise-all` replicates the pre-#3436 code verbatim; `batched` calls
  *     the shipped `writeCreatures`.
  *   - Both modes sample `Deno.memoryUsage()` at the same point — immediately
- *     before each file write — plus once at the end.
+ *     after each creature is exported — plus once at the end.
  *   - Median of 3 runs per (mode, scenario) damps GC timing noise.
  *
  * Run:
@@ -80,7 +80,7 @@ function peakSampler() {
   };
 
   return {
-    /** Called immediately before each file write. */
+    /** Called immediately after each export. */
     observe() {
       if (writeIndex % SAMPLE_EVERY === 0) sample();
       writeIndex++;
@@ -108,7 +108,6 @@ async function writeCreaturesPromiseAll(
       source.currentGeneration,
     );
     const txt = JSON.stringify(json);
-    sampler.observe();
     writes.push(Deno.writeTextFile(`${dir}/${counter}.json`, txt));
     counter++;
   }
@@ -123,6 +122,14 @@ async function runChild(
   const dir = await Deno.makeTempDir({ prefix: "neat_ckpt_heap_" });
   const sampler = peakSampler();
   const population = buildPopulation(populationSize);
+  for (const creature of population) {
+    const exportJSON = creature.exportJSON.bind(creature);
+    creature.exportJSON = () => {
+      const json = exportJSON();
+      sampler.observe();
+      return json;
+    };
+  }
   const source: CheckpointSource = {
     population,
     warmupGenerations: 0,
@@ -133,12 +140,7 @@ async function runChild(
     if (mode === "promise-all") {
       await writeCreaturesPromiseAll(source, dir, sampler);
     } else {
-      await writeCreatures(source, dir, {
-        writeTextFile: (path, text) => {
-          sampler.observe();
-          return Deno.writeTextFile(path, text);
-        },
-      });
+      await writeCreatures(source, dir);
       sampler.sample();
     }
 

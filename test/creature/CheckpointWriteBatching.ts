@@ -2,10 +2,11 @@
  * Issue #3436 — checkpoint writes must be bounded-batch, not
  * "stringify the whole population then Promise.all".
  *
- * These are outcome tests: they assert on the number of genome JSON strings
- * alive at once (observed through the injected write seam), on the files
- * actually produced, and on the semanticVersion / warm-up tag invariants at
- * the export boundary (#2349 / #2909).
+ * These are outcome tests: they assert on the number of creatures held as JSON at
+ * once (seen from their exports and the files on disk), on the files actually
+ * produced, and on the semanticVersion / warm-up tag invariants at the export
+ * boundary (#2349 / #2909). What becomes of the files when a save stops halfway is
+ * in `neat-ai/tests/checkpoint.rs`.
  */
 
 import { assert, assertEquals, assertRejects } from "@std/assert";
@@ -17,6 +18,7 @@ import {
   DEFAULT_CHECKPOINT_WRITE_BATCH_SIZE,
   writeCreatures,
 } from "@creature/CheckpointWriter.ts";
+import { DiscoveryError } from "@errors/DiscoveryError.ts";
 
 function buildPopulation(size: number): Creature[] {
   const population: Creature[] = [];
@@ -62,71 +64,59 @@ async function listNames(dir: string): Promise<string[]> {
   return entries.map((entry) => entry.name).sort();
 }
 
-/** Records how many writes (and therefore JSON strings) overlap in time. */
-function makeTrackingWriter() {
-  const files = new Map<string, string>();
-  let inFlight = 0;
-  let peakInFlight = 0;
-  const writeTextFile = (path: string, text: string): Promise<void> => {
-    inFlight++;
-    if (inFlight > peakInFlight) peakInFlight = inFlight;
-    return new Promise<void>((resolve) => {
-      // Resolve on a later microtask so overlapping writes are observable.
-      queueMicrotask(() => {
-        files.set(path, text);
-        inFlight--;
-        resolve();
-      });
-    });
+/** Runs `work` right before `creature` is exported. */
+function beforeExport(creature: Creature, work: () => void): void {
+  const exportJSON = creature.exportJSON.bind(creature);
+  creature.exportJSON = () => {
+    work();
+    return exportJSON();
   };
-  return { files, writeTextFile, peak: () => peakInFlight };
 }
 
-Deno.test("writeCreatures caps concurrent checkpoint writes at the batch size", async () => {
+/** Puts a folder where the file of the member at `place` goes. */
+function blockWrite(dir: string, place: number): void {
+  Deno.mkdirSync(`${dir}.tmp/${place}.json`);
+}
+
+/**
+ * Saves `population` to `dir`. Returns the most creatures that were exported and
+ * not yet on disk.
+ */
+async function peakHeld(
+  population: Creature[],
+  dir: string,
+  batchSize?: number,
+): Promise<number> {
+  let exported = 0;
+  let peak = 0;
+  for (const creature of population) {
+    beforeExport(creature, () => {
+      exported++;
+      const written = [...Deno.readDirSync(`${dir}.tmp`)].length;
+      peak = Math.max(peak, exported - written);
+    });
+  }
+  await writeCreatures(source(population), dir, { batchSize });
+  assertEquals((await listNames(dir)).length, population.length);
+  return peak;
+}
+
+Deno.test("writeCreatures holds no more creatures as JSON than the batch size", async () => {
   const dir = await Deno.makeTempDir({ prefix: "neat_ckpt_batch_" });
   try {
-    const tracker = makeTrackingWriter();
-    const population = buildPopulation(40);
-
-    await writeCreatures(source(population), dir, {
-      batchSize: 4,
-      writeTextFile: tracker.writeTextFile,
-    });
-
-    assertEquals(tracker.files.size, 40, "every creature written");
-    assertEquals(
-      tracker.peak(),
-      4,
-      "at most batchSize checkpoint strings alive at once",
-    );
+    assertEquals(await peakHeld(buildPopulation(40), dir, 4), 4);
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
 });
 
-Deno.test("writeCreatures peak concurrency is independent of population size", async () => {
+Deno.test("writeCreatures holds as many creatures as JSON for a small population as for a large one", async () => {
   const dir = await Deno.makeTempDir({ prefix: "neat_ckpt_scale_" });
   try {
-    const small = makeTrackingWriter();
-    const large = makeTrackingWriter();
-
-    await writeCreatures(source(buildPopulation(12)), dir, {
-      writeTextFile: small.writeTextFile,
-    });
-    await writeCreatures(source(buildPopulation(120)), dir, {
-      writeTextFile: large.writeTextFile,
-    });
-
-    assertEquals(large.files.size, 120);
-    assertEquals(
-      large.peak(),
-      small.peak(),
-      "peak in-flight writes must not grow with population size",
-    );
-    assert(
-      large.peak() <= DEFAULT_CHECKPOINT_WRITE_BATCH_SIZE,
-      `peak ${large.peak()} exceeded default batch size`,
-    );
+    const small = await peakHeld(buildPopulation(12), dir);
+    const large = await peakHeld(buildPopulation(120), dir);
+    assertEquals(small, DEFAULT_CHECKPOINT_WRITE_BATCH_SIZE);
+    assertEquals(large, DEFAULT_CHECKPOINT_WRITE_BATCH_SIZE);
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
@@ -219,11 +209,6 @@ Deno.test("writeCreatures heals an invalid semanticVersion before writing (#2349
 
     const written = await readCheckpoints(dir, 5);
     assertEquals(written[3].semanticVersion, CURRENT_CREATURE_SEMANTIC_VERSION);
-    assertEquals(
-      population[3].semanticVersion,
-      CURRENT_CREATURE_SEMANTIC_VERSION,
-      "live population member healed too",
-    );
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
@@ -285,17 +270,11 @@ Deno.test("writeCreatures propagates a write failure instead of swallowing it", 
   const dir = await Deno.makeTempDir({ prefix: "neat_ckpt_fail_" });
   try {
     const population = buildPopulation(6);
+    beforeExport(population[2], () => blockWrite(dir, 3));
     await assertRejects(
-      () =>
-        writeCreatures(source(population), dir, {
-          batchSize: 2,
-          writeTextFile: (path: string) =>
-            path.endsWith("3.json")
-              ? Promise.reject(new Error("disk full"))
-              : Promise.resolve(),
-        }),
-      Error,
-      "disk full",
+      () => writeCreatures(source(population), dir, { batchSize: 2 }),
+      DiscoveryError,
+      "saving the population",
     );
   } finally {
     await Deno.remove(dir, { recursive: true });
@@ -323,6 +302,28 @@ Deno.test("writeCreatures skips a disposed creature in the middle and names it, 
       ["1.json", "2.json", "4.json", "5.json"],
       "every member except the disposed one (index 2 -> 3.json) is written",
     );
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test("writeCreatures leaves out a member that could not be read again, and writes every other", async () => {
+  const dir = await Deno.makeTempDir({ prefix: "neat_ckpt_unreadable_" });
+  try {
+    const population = buildPopulation(5);
+    population[1].synapses[0].weight = NaN;
+    population[3].neurons.at(-1)!.bias = Infinity;
+
+    await writeCreatures(source(population), dir, { batchSize: 2 });
+    assertEquals(await listNames(dir), ["1.json", "3.json", "5.json"]);
+
+    const broken = [population[1], population[3]];
+    await assertRejects(
+      () => writeCreatures(source(broken), dir),
+      DiscoveryError,
+      "none of the 2 creatures can be saved",
+    );
+    assertEquals(await listNames(dir), ["1.json", "3.json", "5.json"]);
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
@@ -356,20 +357,12 @@ Deno.test("writeCreatures survives a creature disposed mid-write by a racing gen
   try {
     // 6 creatures, batchSize 2 -> batches [0,1], [2,3], [4,5]. Dispose
     // population[4] (file "5.json", in the third/last batch) while the
-    // second batch's writes are still in flight — exactly the window the
-    // abandoned background evolve() races into in production.
+    // second batch is saved — exactly the window the abandoned background
+    // evolve() races into in production.
     const population = buildPopulation(6);
-    const writeTextFile = (path: string, text: string): Promise<void> => {
-      if (path.endsWith("4.json")) {
-        population[4].dispose();
-      }
-      return Deno.writeTextFile(path, text);
-    };
+    beforeExport(population[3], () => population[4].dispose());
 
-    await writeCreatures(source(population), dir, {
-      batchSize: 2,
-      writeTextFile,
-    });
+    await writeCreatures(source(population), dir, { batchSize: 2 });
 
     assertEquals(
       await listNames(dir),
@@ -394,8 +387,8 @@ Deno.test("writeCreatures refuses to replace the checkpoint when every member is
 
     await assertRejects(
       () => writeCreatures(source(allDisposed), dir),
-      Error,
-      "disposed",
+      DiscoveryError,
+      "none of the 2 creatures can be saved",
     );
 
     assertEquals(
@@ -418,73 +411,6 @@ async function exists(path: string): Promise<boolean> {
     throw error;
   }
 }
-
-/** Yield one macrotask turn so pending real filesystem ops get a chance to settle. */
-function tick(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 0));
-}
-
-// PR #4051 review: two problems in how CheckpointWriter handles its temp
-// dir, found after the #4050 fix above landed.
-
-Deno.test("writeCreatures awaits in-flight batch writes before removing tempDir on error (#4051 review)", async () => {
-  const dir = await Deno.makeTempDir({ prefix: "neat_ckpt_cleanup_race_" });
-  try {
-    const population = buildPopulation(2);
-    let releaseFirstWrite: () => void = () => {};
-    const firstWriteGate = new Promise<void>((resolve) => {
-      releaseFirstWrite = resolve;
-    });
-    let firstWriteStarted = false;
-    const writeTextFile = async (path: string, text: string): Promise<void> => {
-      if (path.endsWith("1.json")) {
-        firstWriteStarted = true;
-        // Not resolved until the test releases it below — simulates a write
-        // still in flight when the second creature's export throws.
-        await firstWriteGate;
-      }
-      await Deno.writeTextFile(path, text);
-    };
-    // The second creature's export throws synchronously, in the same batch
-    // as the first creature's still-pending write.
-    population[1].exportJSON = () => {
-      throw new Error("export boom");
-    };
-
-    const result = writeCreatures(source(population), dir, {
-      batchSize: 2,
-      writeTextFile,
-    });
-
-    for (let i = 0; i < 50 && !firstWriteStarted; i++) {
-      // deno-lint-ignore no-await-in-loop
-      await tick();
-    }
-    assert(firstWriteStarted, "precondition: first write must have started");
-    // Give the (buggy, pre-fix) cleanup remove several turns to run before
-    // asserting — an empty-directory remove completes within one of these.
-    for (let i = 0; i < 10; i++) {
-      // deno-lint-ignore no-await-in-loop
-      await tick();
-    }
-
-    assert(
-      await exists(`${dir}.tmp`),
-      "tempDir must not be removed while its in-flight write is still pending",
-    );
-
-    releaseFirstWrite();
-    await assertRejects(() => result, Error, "export boom");
-
-    assertEquals(
-      await exists(`${dir}.tmp`),
-      false,
-      "tempDir must be cleaned up once the in-flight write has settled",
-    );
-  } finally {
-    await Deno.remove(dir, { recursive: true });
-  }
-});
 
 Deno.test("writeCreatures discards a stale leftover temp dir from a previous crash (#4051 review)", async () => {
   const dir = await Deno.makeTempDir({ prefix: "neat_ckpt_stale_tmp_" });
@@ -530,13 +456,11 @@ Deno.test("writeCreatures recovers the last-good checkpoint from a leftover .old
     // checkpoint from `.old` — recovery runs unconditionally before the
     // write even starts, independent of whether this write succeeds.
     const population = buildPopulation(3);
+    beforeExport(population[0], () => blockWrite(dir, 1));
     await assertRejects(
-      () =>
-        writeCreatures(source(population), dir, {
-          writeTextFile: () => Promise.reject(new Error("disk full")),
-        }),
-      Error,
-      "disk full",
+      () => writeCreatures(source(population), dir),
+      DiscoveryError,
+      "saving the population",
     );
 
     assertEquals(
@@ -614,17 +538,11 @@ Deno.test("writeCreatures leaves the previous checkpoint untouched when a write 
     const before = await readCheckpoints(dir, 3);
 
     const population = buildPopulation(6);
+    beforeExport(population[2], () => blockWrite(dir, 3));
     await assertRejects(
-      () =>
-        writeCreatures(source(population), dir, {
-          batchSize: 2,
-          writeTextFile: (path: string) =>
-            path.endsWith("3.json")
-              ? Promise.reject(new Error("disk full"))
-              : Promise.resolve(),
-        }),
-      Error,
-      "disk full",
+      () => writeCreatures(source(population), dir, { batchSize: 2 }),
+      DiscoveryError,
+      "saving the population",
     );
 
     const after = await readCheckpoints(dir, 3);

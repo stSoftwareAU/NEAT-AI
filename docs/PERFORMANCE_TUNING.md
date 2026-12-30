@@ -327,22 +327,22 @@ out of memory.
 
 Per-generation checkpoints (`creatureStore` plus `checkpointEveryGeneration`)
 land on an already-hot generation, so the checkpoint itself must not become the
-peak. Creatures are exported, serialised, and written in **bounded batches** of
-8 (Issue #3436), so the transient checkpoint footprint is capped by the batch
-size rather than by the population size.
+peak. Creatures are exported, handed to `neat-ai/src/checkpoint.rs`, and written
+in **bounded batches** of 8 (Issue #3436), so the transient checkpoint footprint
+is capped by the batch size rather than by the population size.
 
 ```mermaid
 flowchart LR
     P[Population] --> B1[Batch 1..8]
-    B1 --> S1[exportJSON + stringify] --> W1[write + await] --> R1[released]
+    B1 --> S1[exportJSON + stringify] --> W1[Rust checks + writes] --> R1[released]
     R1 --> B2[Batch 9..16]
-    B2 --> S2[exportJSON + stringify] --> W2[write + await] --> R2[released]
+    B2 --> S2[exportJSON + stringify] --> W2[Rust checks + writes] --> R2[released]
     R2 --> Bn[…remaining batches]
 ```
 
-Each batch's serialised genomes and in-flight write buffers are released before
-the next batch allocates its own, so peak checkpoint memory no longer scales
-with `populationSize × genome JSON`. No configuration is required — this is the
+Each batch's serialised genomes, on both sides, are released before the next
+batch allocates its own, so peak checkpoint memory no longer scales with
+`populationSize × genome JSON`. No configuration is required — this is the
 default and only behaviour.
 
 Writes land atomically (Issue #4050/#4051): every member is staged in a sibling
