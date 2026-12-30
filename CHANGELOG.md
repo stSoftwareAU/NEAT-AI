@@ -96,6 +96,10 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4620:** the package and `libneat_ai` use NEAT-AI-core 0.50.24. It
+  refuses a creature that has a connection leading to an input
+  ([NEAT-AI-core#1140](https://github.com/stSoftwareAU/NEAT-AI-core/issues/1140)).
+
 - **Issue #4490:** NEAT-AI-core keeps a creature's memetic record: what a child
   or a mutated creature takes up from its parent, putting a creature back to
   what its record says, and which way its biases and weights have been heading.

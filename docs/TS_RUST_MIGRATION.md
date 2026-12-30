@@ -152,7 +152,7 @@ that a folder containing a Rust bridge has itself migrated completely.
   #4498).
 - **Engine revision reused:** NEAT-AI-Backpropagation v0.1.74
   (`038b3a25625dfc0ef08e449fd8978603469f6820`). The crate uses NEAT-AI-core
-  v0.50.21.
+  v0.50.24.
 - **Missing capabilities upstream:** the engine leaves synapse tags out of its
   best creature and trace (NEAT-AI puts them back). It also pins another
   NEAT-AI-core than the crate, so it is not linked into `libneat_ai` yet.

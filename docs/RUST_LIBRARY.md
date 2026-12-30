@@ -248,7 +248,7 @@ Both routes are in use today.
   ([#4471](https://github.com/stSoftwareAU/NEAT-AI/issues/4471)).
 - **The backpropagation engine is still opened by TypeScript.**
   NEAT-AI-Backpropagation v0.1.79 pins NEAT-AI-core v0.50.14, and the crate pins
-  v0.50.21. The two must be the same to link them into one library, so the
+  v0.50.24. The two must be the same to link them into one library, so the
   engine is not linked into `libneat_ai` yet.
 - **It is installed like the other engines.** `./scripts/runlib.sh` builds the
   library and puts it in `~/.cargo/lib/`. `NEAT_AI_LIB_PATH` names another
