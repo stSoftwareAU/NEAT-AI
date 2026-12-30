@@ -101,10 +101,10 @@ pub(super) fn clean_knowledge(request: &Request) -> Answer {
     ])
 }
 
-/// Which of the `neurons` have another squash than is `known` to suit them, with the
-/// one that does.
+/// Which hidden neurons may take the squash that is `known` to suit them and have
+/// another, with the one that does.
 pub(super) fn neurons_to_test(request: &Request) -> Answer {
-    let found = knowledge::to_test(&known(request, "neurons")?, &known(request, "known")?);
+    let found = knowledge::to_test(&request.creature()?, &known(request, "known")?);
     Ok(vec![("squashes", squashes(found))])
 }
 
@@ -118,9 +118,15 @@ fn with<T>(request: &Request, work: impl FnOnce(&Design) -> Result<T, Error>) ->
     })
 }
 
+/// Squashes by UUID. One that is `null` is not known, which is an empty name here.
 fn known(request: &Request, name: &str) -> Result<Knowledge, Error> {
-    let squashes = request.object(name)?.iter();
-    let squashes = squashes.map(|(uuid, squash)| Some((uuid.to_string(), squash.as_str()?.into())));
+    let squashes = request.object(name)?.iter().map(|(uuid, squash)| {
+        let squash = match squash {
+            JsonValue::Null => "",
+            squash => squash.as_str()?,
+        };
+        Some((uuid.to_string(), squash.to_string()))
+    });
     let squashes: Option<_> = squashes.collect();
     squashes.ok_or_else(|| Error::invalid(format!("a squash in '{name}' is not text")))
 }
