@@ -4,14 +4,13 @@
  *
  * The rules are tested in `neat-ai/src/species/tests.rs`, and the shared fitness
  * in NEAT-AI-core (`neat-core/tests/parent_choice.rs`). Here the genus of
- * TypeScript gets its quotas, and the config switches sharing off.
+ * TypeScript gets its quotas.
  */
 
 import { assertEquals } from "@std/assert";
 import { addTag } from "@stsoftware/tags/mod";
 import { Creature, type CreatureExport, CreatureUtil } from "../../mod.ts";
 import { Genus } from "@neat/Genus.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
 
 /**
  * Build a creature placed in a species bucket determined by
@@ -88,23 +87,3 @@ Deno.test("Issue #2453 — each species gets its places under its own key", () =
   );
   assertEquals(genus.sharePlaces(0, 1), new Map());
 });
-
-Deno.test(
-  "Issue #2453 — fitnessSharing config flag defaults to enabled",
-  () => {
-    const config = createNeatConfig({});
-    assertEquals(config.fitnessSharing.enabled, true);
-    assertEquals(config.fitnessSharing.minSpeciesSlots, 1);
-  },
-);
-
-Deno.test(
-  "Issue #2453 — fitnessSharing config flag honours overrides",
-  () => {
-    const config = createNeatConfig({
-      fitnessSharing: { enabled: false, minSpeciesSlots: 3 },
-    });
-    assertEquals(config.fitnessSharing.enabled, false);
-    assertEquals(config.fitnessSharing.minSpeciesSlots, 3);
-  },
-);

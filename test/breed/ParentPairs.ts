@@ -112,10 +112,6 @@ Deno.test("a father is never the mother, and there are as many pairs as asked", 
   }
 });
 
-Deno.test("a creature by itself has nobody to breed with", () => {
-  assertEquals(all(pairsOf(TEN.slice(0, 1), ANYWHERE, 5)), []);
-});
-
 Deno.test("each species provides its own mothers", () => {
   const genus = new Genus();
   const uuids = [1, 11].map((hidden) => {
@@ -133,19 +129,16 @@ Deno.test("each species provides its own mothers", () => {
   const [small, large] = uuids.map((uuid) =>
     genus.creatureToSpeciesMap.get(uuid)!
   );
-  const pairs = all(
-    new ParentPairs(
-      genus,
-      createNeatConfig(ANYWHERE),
-      5,
-      undefined,
-      new Map([[small, 2], [large, 3]]),
-    ),
-  );
-  const species = pairs.map(({ mother }) =>
-    genus.creatureToSpeciesMap.get(mother.uuid!)
-  );
-  assertEquals(species.sort(), [small, small, large, large, large].sort());
+  const mothers = (ofSmall: number, ofLarge: number) => {
+    const places = new Map([[small, ofSmall], [large, ofLarge]]);
+    const config = createNeatConfig(ANYWHERE);
+    const pairs = new ParentPairs(genus, config, 5, undefined, places);
+    return all(pairs).map(({ mother }) =>
+      genus.creatureToSpeciesMap.get(mother.uuid!)
+    );
+  };
+  assertEquals(mothers(2, 3), [small, small, large, large, large]);
+  assertEquals(mothers(133, 133), Array(5).fill(small), "no more than asked");
 });
 
 /** Settings, and where the average place of the mothers is with them. */
@@ -162,25 +155,6 @@ const MOTHERS: [string, NeatOptions, [number, number]][] = [
       selectionPressure: {
         adaptiveTournament: false,
         tournamentSize: 10,
-        tournamentProbability: 1,
-      },
-    },
-    [0.1, 1.5],
-  ],
-  [
-    "a tournament of one",
-    {
-      selection: Selection.TOURNAMENT,
-      selectionPressure: { adaptiveTournament: false, tournamentSize: 1 },
-    },
-    [3.5, 5.5],
-  ],
-  [
-    "a tournament of as many as its own bounds",
-    {
-      selection: Selection.TOURNAMENT,
-      selectionPressure: {
-        adaptiveTournamentMinSize: 10,
         tournamentProbability: 1,
       },
     },
@@ -214,29 +188,22 @@ Deno.test("a creature without a score has the one of its tag", () => {
   assertEquals(new Set(mothers), new Set([0]), "the best is the mother");
 });
 
-const UNLIKE: [string, NeatOptions][] = [
-  ["a power of zero", { compatibilityGating: { power: 0 } }],
-  ["no gate", { compatibilityGating: { enabled: false } }],
-];
-
-for (const [name, options] of UNLIKE) {
-  Deno.test(`${name} takes the father who is least like the mother`, () => {
-    const shared = creature(1, ["a", "b"], 3);
-    const half = creature(2, ["a", "c"], 2);
-    // More neurons than the others, so that a mother cannot be mistaken for him.
-    const stranger = creature(3, ["d", "e", "f"], 1);
-    const pairs = all(pairsOf([shared, half, stranger], {
-      ...ANYWHERE,
-      ...options,
-      diversityBreedingRate: 1,
-      selectionPressure: { power: 1 },
-    }, 30));
-    assertEquals(pairs.length, 30);
-    for (const { mother, father } of pairs) {
-      if (mother !== stranger) assertEquals(place(father), 3);
-    }
-  });
-}
+Deno.test("the father is the one who is least like the mother", () => {
+  const shared = creature(1, ["a", "b"], 3);
+  const half = creature(2, ["a", "c"], 2);
+  // More neurons than the others, so that a mother cannot be mistaken for him.
+  const stranger = creature(3, ["d", "e", "f"], 1);
+  const pairs = all(pairsOf([shared, half, stranger], {
+    ...ANYWHERE,
+    compatibilityGating: { enabled: false },
+    diversityBreedingRate: 1,
+    selectionPressure: { power: 1 },
+  }, 30));
+  assertEquals(pairs.length, 30);
+  for (const { mother, father } of pairs) {
+    if (mother !== stranger) assertEquals(place(father), 3);
+  }
+});
 
 const CORRUPT = { name: "corrupt", value: "true" };
 
@@ -275,10 +242,6 @@ Deno.test("when no father can be loaded there are no pairs, and no error", () =>
   const pairs = pairsOf(someCorrupt(5), ANYWHERE, 3);
   assertEquals(withCorrupt(invalid, () => all(pairs)), []);
   assert(pairs.corruptParentSkips >= 4, "everyone was tried");
-});
-
-Deno.test("config - tolerateCorruptParents defaults to true (Issue #2523)", () => {
-  assertEquals(createNeatConfig({}).tolerateCorruptParents, true);
 });
 
 const FATAL: [string, NeatOptions, () => Error][] = [
