@@ -7,14 +7,14 @@ Deno.test(
     // A process of its own, because this one has found the library.
     const code = `
 const { Creature } = await import("@creature");
-const { createNeatConfig } = await import("@config/NeatConfig.ts");
 const { recordDirectory } = await import(
   "@architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts"
 );
 const result = await recordDirectory(
   new Creature(1, 1),
   "none",
-  createNeatConfig({ verbose: true }),
+  // createNeatConfig() needs the library itself.
+  { verbose: true, log: 0 },
 );
 console.log(result.analysisOutcome);
 `;
