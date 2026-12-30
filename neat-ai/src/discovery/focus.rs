@@ -3,7 +3,7 @@
 //! Looking at every neuron takes too long. So a few are drawn at random, and
 //! those that could take away more of the error are drawn more often.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use neat_ai_discovery::{RankFocusNeuronsInput, RemovalCandidateJson, rank_focus_neurons_typed};
@@ -15,7 +15,8 @@ use crate::Error;
 use crate::js_text::{number, to_fixed};
 use crate::random::shuffle;
 
-/// The ranking gives at least this many neurons, for the draw to have a choice.
+/// The ranking gives at least this many neurons that were not looked at yet, for
+/// the draw to have a choice.
 const RANKED: usize = 64;
 
 /// The largest part of all the weight that one neuron may have.
@@ -119,6 +120,8 @@ pub struct FocusSelection<'a> {
     pub recording: &'a Path,
     /// The absolute error of each neuron, over all that was recorded, by UUID.
     pub recorded_errors: &'a HashMap<&'a str, f64>,
+    /// The neurons that were looked at already, by UUID. They are not chosen again.
+    pub tried: &'a HashSet<String>,
     /// How many neurons to choose, one or more.
     pub count: usize,
     /// How much error a change has to take away to be worth it.
@@ -148,12 +151,23 @@ impl FocusSelection<'_> {
         let ranked = viable.len();
         let cost = self.cost_of_growth;
         viable.retain(|neuron| neuron.potential() >= cost);
-        if viable.is_empty() {
-            log.warn(format!(
-                "All {ranked} neurons have potentialErrorReduction below costOfGrowth ({}). \
-                 No viable neurons for add mode.",
-                number(cost)
-            ));
+        if ranked == 0 {
+            // All had their turn.
+        } else if viable.is_empty() {
+            // After the first pass this is how a search ends that had time for all.
+            let (level, left) = if self.tried.is_empty() {
+                (Level::Warn, "")
+            } else {
+                (Level::Info, " that are left")
+            };
+            log.say(
+                level,
+                format!(
+                    "All {ranked} neurons{left} have potentialErrorReduction below costOfGrowth \
+                     ({}). No viable neurons for add mode.",
+                    number(cost)
+                ),
+            );
         } else if viable.len() < ranked {
             log.say(
                 Level::Debug,
@@ -209,7 +223,7 @@ impl FocusSelection<'_> {
         let answer = rank_focus_neurons_typed(RankFocusNeuronsInput {
             parquet_file: recording.to_string(),
             creature: engine::creature(self.creature),
-            max_results: Some(self.count.max(RANKED)),
+            max_results: Some(self.count.max(RANKED) + self.tried.len()),
             cost_of_growth: None,
             task_descriptor: None,
             analysis_deadline_ms: None,
@@ -227,7 +241,7 @@ impl FocusSelection<'_> {
         let ranked = answer.neurons.unwrap_or_default().into_iter();
         // The ranking knows the creature's shape alone, so the error has to come
         // from the recording.
-        let ranked: Vec<_> = ranked
+        let mut ranked: Vec<_> = ranked
             .map(|neuron| Ranked {
                 total_error: self.error(&neuron.neuron_uuid),
                 neuron_uuid: neuron.neuron_uuid,
@@ -244,7 +258,10 @@ impl FocusSelection<'_> {
                 answer.duration_ms.unwrap_or_default()
             ),
         );
-        if ranked.iter().all(|neuron| neuron.total_error == 0.0) {
+        // They are left out before the draw. Their weights would take most of it, and
+        // a pass that draws nothing new ends the search.
+        ranked.retain(|neuron| !self.tried.contains(&neuron.neuron_uuid));
+        if !ranked.is_empty() && ranked.iter().all(|neuron| neuron.total_error == 0.0) {
             log.warn(format!(
                 "Focus ranking returned {} neuron(s), and none of them has a recorded error; \
                  error-weighted selection cannot rank them.",
