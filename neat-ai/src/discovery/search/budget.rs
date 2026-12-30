@@ -87,3 +87,53 @@ impl Footprint {
         format!("minimal footprint: {}", changes.join(", "))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Footprint;
+
+    /// What is left of `neurons`, `chunk` at a time, and what the log says.
+    fn small(neurons: usize, chunk: usize) -> (usize, usize, String) {
+        let all = Footprint { neurons, chunk };
+        let smallest = all.smallest();
+        (smallest.neurons, smallest.chunk, all.changes(smallest))
+    }
+
+    #[test]
+    fn little_memory_leaves_a_quarter_of_the_neurons_and_four_at_a_time() {
+        for (neurons, chunk, left, at_a_time, changes) in [
+            (
+                16,
+                32,
+                4,
+                4,
+                "minimal footprint: maxNeurons 16->4, chunkSize 32->4",
+            ),
+            (
+                9,
+                5,
+                3,
+                4,
+                "minimal footprint: maxNeurons 9->3, chunkSize 5->4",
+            ),
+            (
+                12,
+                0,
+                3,
+                4,
+                "minimal footprint: maxNeurons 12->3, chunkSize unbounded->4",
+            ),
+            (8, 4, 2, 4, "minimal footprint: maxNeurons 8->2"),
+            (8, 2, 2, 2, "minimal footprint: maxNeurons 8->2"),
+        ] {
+            let expected = (left, at_a_time, changes.to_string());
+            assert_eq!(small(neurons, chunk), expected, "{neurons}, {chunk}");
+        }
+    }
+
+    #[test]
+    fn one_neuron_at_a_time_is_as_little_as_it_gets() {
+        let expected = (1, 1, "already at minimal footprint".to_string());
+        assert_eq!(small(1, 1), expected);
+    }
+}

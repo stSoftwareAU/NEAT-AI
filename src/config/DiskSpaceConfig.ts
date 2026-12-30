@@ -45,12 +45,3 @@ export interface DiskSpaceConfig {
  * Required version of DiskSpaceConfig with all fields populated.
  */
 export type RequiredDiskSpaceConfig = Required<DiskSpaceConfig>;
-
-/**
- * Default values for disk space monitoring configuration.
- */
-export const DEFAULT_DISK_SPACE_CONFIG: RequiredDiskSpaceConfig = {
-  minFreeDiskMB: 500,
-  criticalFreeDiskMB: 100,
-  enabled: true,
-};

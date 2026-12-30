@@ -117,11 +117,10 @@ Four keys are referenced there — `discoverySampleRate`,
 also set by a TypeScript consumer, so no verdict turns on the Rust hit alone.
 
 No slice-B key crosses the worker envelope.
-[`src/config/DiscoveryWorkerEnvelope.ts`](../src/config/DiscoveryWorkerEnvelope.ts)
-carries only worker thread-cap and heap fields (`maxMemoryMB`,
-`estimatedMemoryPerWorkerMB`), so the "Rust deserialization test fails on a
-missing envelope field" detection path named in the issue does not apply to any
-key in this slice.
+`src/config/DiscoveryWorkerEnvelope.ts` carries only worker thread-cap and heap
+fields (`maxMemoryMB`, `estimatedMemoryPerWorkerMB`), so the "Rust
+deserialization test fails on a missing envelope field" detection path named in
+the issue does not apply to any key in this slice.
 
 The two FFI-forwarded values that _are_ derived from slice-B options —
 `analysisChunkSize` and `perChunkMaxMs`, passed to Rust from

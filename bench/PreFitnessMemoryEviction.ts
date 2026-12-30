@@ -15,6 +15,7 @@
  *   deno bench --allow-all bench/PreFitnessMemoryEviction.ts
  */
 
+import { usualConfig } from "@config/NeatConfig.ts";
 import { Creature } from "@creature";
 import {
   clearWasmCompilationCache,
@@ -25,7 +26,6 @@ import {
 } from "@wasm/mod.ts";
 import { setMaxCachedWasmCreatureActivations } from "@wasm/WasmCreatureActivationLRU.ts";
 import { checkMemoryAndEvict } from "@neat/MemoryMonitor.ts";
-import { DEFAULT_MEMORY_CONFIG } from "@config/MemoryConfig.ts";
 import type { Logger } from "@utils/Logger.ts";
 
 /** Silent logger for benchmark runs. */
@@ -165,7 +165,7 @@ Deno.bench(
     clearWasmCompilationCache();
 
     // Proactive eviction before fitness (the new behaviour)
-    checkMemoryAndEvict(DEFAULT_MEMORY_CONFIG, silentLogger);
+    checkMemoryAndEvict(usualConfig().memory, silentLogger);
 
     simulateFitnessEvaluation(population);
   },
@@ -197,7 +197,7 @@ Deno.bench(
 
     // Simulate 3 generations WITH pre-fitness eviction each generation
     for (let gen = 0; gen < 3; gen++) {
-      checkMemoryAndEvict(DEFAULT_MEMORY_CONFIG, silentLogger);
+      checkMemoryAndEvict(usualConfig().memory, silentLogger);
       simulateFitnessEvaluation(population);
     }
   },

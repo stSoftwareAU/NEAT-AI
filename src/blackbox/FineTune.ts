@@ -29,10 +29,8 @@ import type { NeuronExport } from "@architecture/NeuronInterfaces.ts";
 import type { SynapseExport } from "@architecture/SynapseInterfaces.ts";
 import { synapseTripleKey } from "@architecture/SynapseKey.ts";
 import { pruneOrphanMemeticReferences } from "@compact/CompactUtils.ts";
-import {
-  DEFAULT_QUANTUM_STEP_CONFIG,
-  type RequiredQuantumStepConfig,
-} from "@config/QuantumStepConfig.ts";
+import { usualConfig } from "@config/NeatConfig.ts";
+import type { RequiredQuantumStepConfig } from "@config/QuantumStepConfig.ts";
 import { CreatureExportBuilder } from "@utils/CreatureExportBuilder.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
 import {
@@ -51,8 +49,6 @@ import {
   type CoreCompactProbeSynapse,
   finaliseExactZero,
 } from "@wasm/WasmCompactCreature.ts";
-
-export const MIN_STEP = DEFAULT_QUANTUM_STEP_CONFIG.minStep;
 
 /**
  * The exact-zero finalisation an accepted candidate goes through. Isolated so
@@ -141,7 +137,7 @@ export function quantumAdjust(
       adaptiveParams.currentScore - adaptiveParams.previousScore,
       adaptiveParams.quantumStepConfig,
     )
-    : MIN_STEP;
+    : usualConfig().quantumStep.minStep;
 
   const diff = currentBest - previousBest;
   if (Math.abs(diff) >= stepSize - stepSize / 10) {

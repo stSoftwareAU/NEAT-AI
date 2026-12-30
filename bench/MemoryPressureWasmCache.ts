@@ -18,6 +18,7 @@
  *     bench/MemoryPressureWasmCache.ts
  */
 
+import { usualConfig } from "@config/NeatConfig.ts";
 import { Creature, type CreatureExport } from "../mod.ts";
 import {
   type DataRecordInterface,
@@ -40,7 +41,6 @@ import {
   checkMemoryAndEvict,
   type MemoryCheckResult,
 } from "@neat/MemoryMonitor.ts";
-import { DEFAULT_MEMORY_CONFIG } from "@config/MemoryConfig.ts";
 import { getLogger } from "@utils/Logger.ts";
 
 /* ------------------------------------------------------------------ */
@@ -252,7 +252,7 @@ Deno.bench({
 
     // Simulate a memory pressure check (as done per-generation in evolve loop)
     const _memResult: MemoryCheckResult = checkMemoryAndEvict(
-      DEFAULT_MEMORY_CONFIG,
+      usualConfig().memory,
       getLogger(),
     );
 

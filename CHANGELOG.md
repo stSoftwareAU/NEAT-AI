@@ -222,13 +222,17 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   The same answers from NEAT-AI-Discovery give the same suggestions and the same
   outcome. Update the library together with the package: `./scripts/runlib.sh`.
 
-  Six things differ:
+  Eight things differ:
 
   - The lines of the log have no colours, and come up to a quarter of a second
     late. They name a neuron by its UUID.
   - The folder is gone before the search answers. `NEAT_DISCOVERY_AWAIT_CLEANUP`
     is no longer read. A folder whose last step does not end waits for that step
     in the background, as before.
+  - The clean-up no longer logs that it was awaited, was scheduled or still
+    runs. When a step holds it up, one line says so.
+  - The GPU is looked for once for each search, not before each group of
+    neurons.
   - The analysis time is no longer rounded down to whole seconds.
   - The heap that the search goes by can be a quarter of a second old.
   - A step that was given up is not mentioned again when it fails later.
@@ -262,8 +266,14 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
     cost written in JavaScript cannot be used, and `WorkerInitFailedError` no
     longer comes from `discoveryDir()`.
   - Which candidates are tried follows the `seed` option.
-  - A data folder with no training files is a `DiscoveryError`, not a
+  - `rustScorer` and `NEAT_AI_RUST_SCORER_*` have no effect on `discoveryDir()`:
+    it scores in its own process, on the CPU. The library is now built for the
+    CPU of the machine that builds it (`.cargo/config.toml`), so don't copy a
+    built one to another machine.
+  - Training data that is missing or damaged is a `DiscoveryError`, not a
     `DatasetError`.
+  - The heap limits watch the isolate that calls `discoveryDir()`, not a
+    worker's.
   - `discoveryDir()` no longer leaves a `worker-result-checkpoint.json` in the
     folder of the run.
   - `DiscoveryRunner` takes no `workerFactory`, `candidateBuilder` or
@@ -495,6 +505,24 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4617:** combining the discovery candidates that did better is as fast
+  as it was before the move to Rust. Combinations that begin with the same
+  changes share them, instead of each making them again from the creature. Ten
+  successes on a creature of 2,000 hidden neurons take 8 seconds, not 29. A
+  change that cannot be made, or needs a repair, is now said once in the log and
+  not once for each combination that begins with it.
+- **Issue #4607:** ordinary breeding now follows
+  `interSpeciesCrossoverThreshold` (default `0.1`), with workers and without. It
+  was left out, so parents that share almost no neurons were grafted. With the
+  default `syntheticAlignmentThreshold` few parents are that far apart, because
+  the father is matched to the mother first. `0` switches it off, as before.
+- **Issue #4614:** discovery works again on a large creature with many
+  candidates. Since 9.1.148 all the candidates came back from the Rust library
+  in one text, and 128 of a creature with 11,370 hidden neurons are longer than
+  V8 allows ("buffer exceeds maximum length"). Each creature now crosses in a
+  text of its own, also when the successful ones are combined. This needs the
+  library of the same version.
+
 - **Issue #4549:** `createNeatConfig()` works before the WebAssembly is loaded,
   and without it. Since 9.1.122 it stopped with "requires the NEAT-AI-core WASM
   bundle".
@@ -686,6 +714,25 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   #4240, so only tests still called it. `Creature.activateAndTrace` loses its
   third argument, `sparseConfig`, and always traces every neuron, as discovery
   already asked it to: delete the argument from your call.
+
+- **Issue #4494 (breaking):** the options of evolution are read and checked in
+  Rust, in the `neat-ai` crate, and the TypeScript parsers, defaults and checks
+  are deleted. `createNeatConfig` needs `libneat_ai` and says how to get it when
+  it is missing. Every option with its default and limits is in
+  `docs/EVOLVE_OPTIONS.md`.
+  - Gone from the API: `DEFAULT_MCMC_CONFIG`,
+    `DEFAULT_DIVERSITY_AWARE_MCMC_CONFIG`, `DEFAULT_SELECTION_PRESSURE_CONFIG`,
+    `DEFAULT_PARALLEL_EVALUATION_CONFIG`, `DEFAULT_DISK_SPACE_CONFIG` and
+    `DEFAULT_OUTPUT_RANGE_PENALTY_WEIGHT`. Leave a field out to get its default,
+    or read it from the result: `createNeatConfig({}).mcmc`.
+  - These answers change on purpose. An on/off option given something else
+    becomes `true` or `false`, and `feedbackLoop` then sets
+    `disableRandomSamples` too. A folder of `null` is no folder.
+    `memory.maxAnalysisMemoryMb: undefined` takes the environment's value, as
+    leaving it out does. An unknown `selection` is refused at once, as is a
+    `costName`, folder, `focusList`, `outputRanges` or `rustScorer.env` of the
+    wrong type. A bad `mcmcAdvantageMode` is a `ConfigurationError`, no longer a
+    plain `Error`.
 
 - **Issue #4477 (breaking):** `geneticCompatibility` now runs in `neat-core`
   (`genetic_compatibility`), and the TypeScript that compared two parents'

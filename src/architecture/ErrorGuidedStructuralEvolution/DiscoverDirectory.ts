@@ -1,6 +1,7 @@
 import type { Creature } from "@creature";
 import type { NeatConfig } from "@config/NeatConfig.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
+import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
 import { discoveryGpuRefusalReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryGpuPolicy.ts";
 import {
@@ -53,13 +54,13 @@ export async function recordDirectory(
     }
     return { ID, analysisOutcome: "skipped-discovery-unavailable" };
   }
-  const found = await callDiscovery<Omit<DiscoverResult, "ID">>(
+  const { answer } = await callDiscovery<Omit<DiscoverResult, "ID">>(
     "discovery.discover",
     creature,
     dataDir,
     config,
   );
-  return { ID, ...found };
+  return { ID, ...answer };
 }
 
 /**
@@ -68,7 +69,7 @@ export async function recordDirectory(
  *
  * The Rust library does all of the work. Here is what only this side knows: the
  * options, the memory that Deno holds, whether the worker is about to end, and
- * where the log goes.
+ * where the log goes. The creatures of the answer come apart from it.
  */
 export async function callDiscovery<Answer>(
   call: "discovery.discover" | "discovery.run",
@@ -76,14 +77,13 @@ export async function callDiscovery<Answer>(
   dataDir: string,
   config: NeatConfig,
   fields: Record<string, unknown> = {},
-): Promise<Answer> {
+): Promise<{ answer: Answer; creatures: Iterator<CreatureExport> }> {
   const folder = config.discoveryBaseDirectory ?? defaultFolder();
   cleanOrphanedDiscoveryDirs(folder);
   const gpu = await openGpu();
   try {
-    return await longCall<Answer>(call, {
+    return await longCall<Answer>(call, exportJSON(creature), {
       id: CreatureUtil.makeUUID(creature),
-      creature: exportJSON(creature),
       data: dataDir,
       folder,
       keepFiles: config.discoveryDisableCleanup,

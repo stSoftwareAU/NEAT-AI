@@ -582,9 +582,7 @@ export class WorkerProcessor {
         const acc = new BreedingSubPhaseAccumulator();
 
         offspring = Offspring.breed(mother, father, {
-          geneticCompatibilityThreshold:
-            data.breed.geneticCompatibilityThreshold,
-          forwardOnly: data.breed.forwardOnly,
+          ...data.breed.options,
           motherScore: data.breed.motherScore,
           subPhaseAccumulator: acc,
         });
