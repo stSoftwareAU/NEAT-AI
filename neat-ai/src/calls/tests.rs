@@ -457,6 +457,18 @@ fn creatures_on_lines_of_their_own_are_answered_so_too() {
 }
 
 #[test]
+fn an_answer_without_a_creature_has_no_line_for_one() {
+    let call = r#"{"call":"discovery.addSynapses","discoveryID":"test","seed":1,"synapses":[]"#;
+    let apart = answer(&format!("{call}}}\n{BASE}")).expect("an answer");
+    assert_eq!(apart.split('\n').count(), 1, "{apart}");
+    // A package that sent one line is told so in the answer itself.
+    let inside = answer(&format!(r#"{call},"creature":{BASE}}}"#)).expect("an answer");
+    let inside = parse(&inside).expect("an answer of one line");
+    let creature = inside.as_object().and_then(|answer| answer.get("creature"));
+    assert_eq!(creature, Some(&JsonValue::Null));
+}
+
+#[test]
 fn the_creatures_of_all_improvements_are_apart() {
     let improvement = |at| format!(r#"{{"score":{at},"creature":{{"input":{at}}}}}"#);
     let [best, second, third] = [1, 2, 3].map(improvement);
