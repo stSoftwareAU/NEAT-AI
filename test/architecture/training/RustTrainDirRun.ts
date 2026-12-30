@@ -17,7 +17,11 @@ import { Creature } from "@creature";
 import { Costs } from "@costs";
 import type { TrainOptions } from "@config/TrainOptions.ts";
 import { makeDataDir } from "@architecture/DataSet.ts";
-import { trainDir, trainDirAsync } from "@architecture/Training.ts";
+import {
+  prepareTrainDir,
+  trainDir,
+  trainDirAsync,
+} from "@architecture/Training.ts";
 import { __setFinalisationNowForTests } from "@architecture/training/RustTrainDirBridge.ts";
 import {
   formatTrainDirPhaseLine,
@@ -27,7 +31,14 @@ import type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { RustTrainDirError } from "@errors/RustTrainDirError.ts";
 import { TRAINING_TASK_WATCHDOG_GRACE_MS } from "@neat/PerTaskTrainingTimeout.ts";
+import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
 import { getLogger, setLogger } from "@utils/Logger.ts";
+import {
+  createSeededRng,
+  getRandomNumberGenerator,
+  setRandomNumberGenerator,
+} from "@utils/RandomNumberGenerator.ts";
+import { withRngTestLock } from "../../_rngTestLock.ts";
 
 /** 2100-01-01T00:00:00Z: a deadline that no run here reaches. */
 const FAR = 4_102_444_800_000;
@@ -279,6 +290,49 @@ Deno.test("trainDir returns the best trace", async () => {
     await Deno.remove(traceStore, { recursive: true });
   }
 });
+
+for (const disableRandomSamples of [false, true]) {
+  Deno.test(`Issue #4489: a seeded run draws once per data file before the config (disableRandomSamples ${disableRandomSamples})`, () =>
+    withRngTestLock(() => {
+      const previous = getRandomNumberGenerator();
+      const dir = makeDataDir(
+        [0.25, 0.5, 1].map((x) => ({
+          input: new Float32Array([x]),
+          output: new Float32Array([2 * x]),
+        })),
+        1,
+      );
+      try {
+        // Several seeds, as one strategy in four matches by chance.
+        for (let seed = 1; seed <= 8; seed++) {
+          setRandomNumberGenerator(createSeededRng(seed));
+          const { setup } = prepareTrainDir(
+            pupil(),
+            dir,
+            { disableRandomSamples },
+            Costs.find("MSE"),
+          );
+          const rng = createSeededRng(seed);
+          setRandomNumberGenerator(rng);
+          const draws = disableRandomSamples ? 0 : 3;
+          for (let i = 0; i < draws; i++) rng.random();
+          const { learningRate, learningRateStrategy } =
+            createBackPropagationConfig();
+          assertEquals(
+            [
+              setup.backPropConfig.learningRate,
+              setup.backPropConfig.learningRateStrategy,
+            ],
+            [learningRate, learningRateStrategy],
+            `seed ${seed}`,
+          );
+        }
+      } finally {
+        setRandomNumberGenerator(previous);
+        Deno.removeSync(dir, { recursive: true });
+      }
+    }));
+}
 
 Deno.test("a refused request writes no line (Issue #4241)", async () => {
   const lines: string[] = [];

@@ -5,6 +5,7 @@ use std::collections::btree_map::Entry;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
 use neat_ai_backpropagation::system_epoch_ms;
 use neat_core::{JsonObject, JsonValue};
@@ -229,39 +230,59 @@ fn train(request: &Request) -> Result<Answer, Error> {
     Ok(answer)
 }
 
-type Training = JoinHandle<Result<Answer, Error>>;
+/// A run on a thread of its own.
+struct Training {
+    thread: JoinHandle<Result<Answer, Error>>,
+    /// When its answer was last asked for.
+    asked: Instant,
+}
 
 /// The number of the last run, and the runs not taken yet by their number.
 static RUNS: Mutex<(u64, BTreeMap<u64, Training>)> = Mutex::new((0, BTreeMap::new()));
 
+/// How long the answer of a run that is over waits for someone to ask for it. A
+/// run is asked for every 50 ms, unless the worker that started it is busy or has
+/// ended.
+const KEPT: Duration = Duration::from_secs(600);
+
 /// Starts `training.run` on a thread of its own and answers with its number.
 ///
 /// The thread owns all that it reads and writes, so the worker that asked can end
-/// in the meantime. Its run then goes on to its end or its deadline.
+/// in the meantime. Its run then goes on to its end or its deadline, and the next
+/// start after [`KEPT`] drops its answer.
 fn start(request: JsonObject) -> Result<Answer, Error> {
-    let run = thread::Builder::new()
+    let thread = thread::Builder::new()
         .name("training".to_string())
         .spawn(move || train(&Request(&request)))
         .map_err(|error| Error::Training(format!("no thread to train on: {error}")))?;
+    let asked = Instant::now();
     let mut runs = RUNS.lock().unwrap_or_else(PoisonError::into_inner);
+    drop_forgotten(&mut runs.1, asked);
     runs.0 += 1;
     let number = runs.0;
-    runs.1.insert(number, run);
+    runs.1.insert(number, Training { thread, asked });
     Ok(vec![("run", JsonValue::Number(number as f64))])
+}
+
+/// Drops the runs that are over and that nobody has asked for in a while.
+fn drop_forgotten(runs: &mut BTreeMap<u64, Training>, now: Instant) {
+    runs.retain(|_, run| !run.thread.is_finished() || now.duration_since(run.asked) < KEPT);
 }
 
 /// The answer of a run once it has one, and that it is `running` until then.
 fn take(number: f64) -> Result<Answer, Error> {
     let mut runs = RUNS.lock().unwrap_or_else(PoisonError::into_inner);
-    let Entry::Occupied(run) = runs.1.entry(number as u64) else {
+    let Entry::Occupied(mut run) = runs.1.entry(number as u64) else {
         return Err(Error::invalid(format!("there is no training run {number}")));
     };
-    if !run.get().is_finished() {
+    if !run.get().thread.is_finished() {
+        run.get_mut().asked = Instant::now();
         return Ok(vec![("running", JsonValue::Bool(true))]);
     }
     let run = run.remove();
     drop(runs);
-    run.join()
+    run.thread
+        .join()
         .unwrap_or_else(|panic| Err(Error::Training(panic_message(panic.as_ref()).to_string())))
 }
 
@@ -535,10 +556,13 @@ fn object(fields: Vec<(&str, JsonValue)>) -> JsonValue {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::path::Path;
+    use std::thread;
+    use std::time::{Duration, Instant};
 
     use super::super::answer;
-    use super::{missing, object};
+    use super::{KEPT, Training, drop_forgotten, missing, object};
     use crate::js_text::compact;
 
     fn check(request: &str, expected: &str) {
@@ -733,6 +757,36 @@ mod tests {
             error.to_string(),
             "training needs a whole number of 0 or more as its iterations, not 1.5"
         );
+    }
+
+    #[test]
+    fn the_answer_of_a_run_that_nobody_asks_for_is_dropped_after_a_while() {
+        let now = Instant::now();
+        let (end, ended) = std::sync::mpsc::channel::<()>();
+        let over = |asked| {
+            let thread = thread::spawn(|| Ok(Vec::new()));
+            while !thread.is_finished() {
+                thread::sleep(Duration::from_millis(1));
+            }
+            Training { thread, asked }
+        };
+        let going = Training {
+            thread: thread::spawn(move || {
+                ended.recv().ok();
+                Ok(Vec::new())
+            }),
+            asked: now,
+        };
+        let mut runs = BTreeMap::from([(1, over(now)), (2, over(now + KEPT)), (3, going)]);
+
+        drop_forgotten(&mut runs, now);
+        assert_eq!(runs.len(), 3);
+        drop_forgotten(&mut runs, now + KEPT);
+        assert_eq!(runs.keys().copied().collect::<Vec<_>>(), [2, 3]);
+
+        end.send(()).expect("the run still goes on");
+        let going = runs.remove(&3).expect("the run that goes on");
+        assert!(going.thread.join().expect("no panic").is_ok());
     }
 
     #[test]

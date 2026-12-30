@@ -8,8 +8,7 @@
  */
 
 import { RustTrainDirError } from "../../errors/RustTrainDirError.ts";
-import { TopologyError } from "../../errors/TopologyError.ts";
-import { trainingCheck, type TrainingRefusal } from "./RustTrainingPolicy.ts";
+import { trainingCheck } from "./RustTrainingPolicy.ts";
 
 /**
  * Returns when the run does not train (`trainPerGen <= 0`), or when `libneat_ai`
@@ -27,7 +26,7 @@ export function assertBackpropReadyForRun(
 ): void {
   if (trainPerGen <= 0) return;
 
-  const refusal = checkCost(entryPoint, trainPerGen, costName);
+  const refusal = trainingCheck(costName, true, {});
   if (refusal !== undefined) {
     throw new RustTrainDirError(
       `${entryPoint}: trainPerGen is ${trainPerGen}, so every generation ` +
@@ -35,27 +34,6 @@ export function assertBackpropReadyForRun(
         `${refusal.message}. Use one of those costs, or set trainPerGen: 0 to ` +
         `evolve without backprop.`,
       refusal.reason,
-    );
-  }
-}
-
-/** A library without the call answers with a `TopologyError`. */
-function checkCost(
-  entryPoint: string,
-  trainPerGen: number,
-  costName: string,
-): TrainingRefusal | undefined {
-  try {
-    return trainingCheck(costName, true, {});
-  } catch (error) {
-    if (!(error instanceof TopologyError)) throw error;
-    throw new RustTrainDirError(
-      `${entryPoint}: trainPerGen is ${trainPerGen}, so every generation ` +
-        `trains inside libneat_ai, but the one that was found cannot, so it is ` +
-        `older than this package. Install the matching one with ` +
-        `\`./scripts/runlib.sh\` in the NEAT-AI repository, or point ` +
-        `NEAT_AI_LIB_PATH at it. The call failed with: "${error.message}".`,
-      "LIBRARY_MISSING",
     );
   }
 }

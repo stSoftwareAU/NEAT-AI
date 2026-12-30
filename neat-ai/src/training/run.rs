@@ -205,3 +205,32 @@ fn objects<'a>(
     let list = list.unwrap_or_default();
     list.iter().map(JsonValue::as_object)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn creature(tags: &str) -> JsonValue {
+        let creature = format!(
+            r#"{{"neurons":[{{"uuid":"output-0"}}],
+                "synapses":[{{"fromUUID":"input-0","toUUID":"output-0","weight":1{tags}}}]}}"#
+        );
+        JsonValue::parse(&creature).expect("a creature")
+    }
+
+    #[test]
+    fn the_tags_that_the_trainer_gives_a_synapse_are_kept() {
+        let given = creature(r#","tags":[{"name":"a","value":"given"}]"#);
+        let JsonValue::Object(given) = &given else {
+            panic!("not an object")
+        };
+        let own = creature(r#","tags":[{"name":"a","value":"trained"}]"#);
+        let mut trained = own.clone();
+        carry_synapse_tags(given, &mut trained);
+        assert_eq!(trained, own);
+
+        let mut without = creature("");
+        carry_synapse_tags(given, &mut without);
+        assert_eq!(without, JsonValue::Object(given.clone()));
+    }
+}
