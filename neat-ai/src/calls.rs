@@ -272,13 +272,14 @@ fn give_creatures(request: &mut JsonValue, creatures: Vec<JsonValue>) -> Result<
     }
 }
 
-/// Takes each creature out of an answer, as text.
+/// Takes each creature out of an answer, as text. An answer that says there is
+/// none (`null`) has no line for one.
 fn take_creatures(answer: &mut JsonValue) -> Vec<String> {
     let mut creatures = Vec::new();
     each_owner(answer, |owner| match owner.remove("creature") {
         Some(JsonValue::String(creature)) => creatures.push(creature),
+        Some(JsonValue::Null) | None => {}
         Some(creature) => creatures.push(compact(&creature)),
-        None => {}
     });
     creatures
 }
