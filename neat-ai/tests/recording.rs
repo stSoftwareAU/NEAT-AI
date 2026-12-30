@@ -412,6 +412,22 @@ fn records_one_sample_when_there_is_no_time_at_all() {
     assert!(made.recording.is_some());
 }
 
+// The clock counts whole milliseconds, so it can stand at the deadline for a
+// while.
+#[test]
+fn the_time_is_up_at_the_deadline_itself() {
+    let place = Place::of_files(3);
+    let made = place.record(Given {
+        deadline: 0.0,
+        ..Given::default()
+    });
+    let made = made.expect("a recording");
+    let coverage = made.coverage;
+    assert_eq!((coverage.files, coverage.records), (1, 1));
+    assert!(coverage.timed_out);
+    assert!(made.too_little(0.5).is_some(), "{coverage:?}");
+}
+
 #[test]
 fn settles_for_the_files_that_the_time_will_do_for() {
     let place = Place::of_files(40);
