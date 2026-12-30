@@ -169,6 +169,7 @@ fn describe(error: &Error) -> String {
         }
         Error::Analysis(_) => failure("analysis", &error.to_string(), None),
         Error::Training(_) => failure("training", &error.to_string(), None),
+        Error::Threads(_) => failure("threads", &error.to_string(), None),
     }
 }
 

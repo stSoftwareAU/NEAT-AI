@@ -65,6 +65,8 @@ pub enum Error {
     Analysis(String),
     /// NEAT-AI-Backpropagation could not train a creature, and says why.
     Training(String),
+    /// The operating system gave no thread to work on.
+    Threads(String),
 }
 
 impl Error {
@@ -101,9 +103,10 @@ impl Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Invalid(reason) | Self::Analysis(reason) | Self::Training(reason) => {
-                f.write_str(reason)
-            }
+            Self::Invalid(reason)
+            | Self::Analysis(reason)
+            | Self::Training(reason)
+            | Self::Threads(reason) => f.write_str(reason),
             Self::Option { message, .. } => f.write_str(message),
             Self::File { path, cause } => write!(f, "'{}': {cause}", path.display()),
         }
