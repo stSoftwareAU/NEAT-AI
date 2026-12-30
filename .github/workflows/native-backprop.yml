@@ -61,6 +61,7 @@ jobs:
         if: steps.changes.outputs.docs_only != 'true'
         uses: ./.github/actions/setup-neat
 
+      # Training calls libneat_ai as well as the engine (Issue #4489).
       - name: Build libneat_ai
         if: steps.changes.outputs.docs_only != 'true'
         uses: ./.github/actions/neat-ai-library
@@ -91,15 +92,6 @@ jobs:
             echo "NEAT_AI_BACKPROP_DEADLINE_LEGACY=${LEGACY_DIR}"
             echo "NEAT_AI_BACKPROP_LIB_PATH=${NEW_DIR}"
           } >> "${GITHUB_ENV}"
-
-      # Training calls libneat_ai as well as the engine (Issue #4489).
-      - name: Build libneat_ai
-        if: steps.changes.outputs.docs_only != 'true'
-        run: |
-          set -euo pipefail
-          rustup toolchain install
-          cargo build --release --locked
-          echo "NEAT_AI_LIB_PATH=${GITHUB_WORKSPACE}/target/release" >> "${GITHUB_ENV}"
 
       - name: Check the NEW library loads and advertises the deadline
         if: steps.changes.outputs.docs_only != 'true'
