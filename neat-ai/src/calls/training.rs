@@ -39,11 +39,11 @@ pub(super) fn answer(call: &str, request: &Request) -> Result<Answer, Error> {
         }
         "training.settings" => resolve_settings(request),
         "training.run" => train(request),
-        "training.start" => start(request.0.clone()),
-        "training.take" => take(request.number("run")?),
         // The TypeScript package stopped making the calls below with Issue #4502 or
         // before. Older packages still do, and the tests below keep them working. They
         // go with version 1 of the contract.
+        "training.start" => start(request.0.clone()),
+        "training.take" => take(request.number("run")?),
         "training.libraryRefusal" => {
             let library = request.nested("library")?;
             let cost = request.text("cost")?;

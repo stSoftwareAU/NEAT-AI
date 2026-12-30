@@ -23,6 +23,7 @@ import {
   runRustTrainDirAsync,
 } from "@architecture/training/RustTrainDirBridge.ts";
 import type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
+import type { Sender } from "@utils/NeatAiLibrary.ts";
 
 export { dataFiles } from "@architecture/DatasetIO.ts";
 export type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
@@ -60,15 +61,17 @@ export function trainDir(
 }
 
 /**
- * Worker path (Issue #4126): same behaviour as {@link trainDir}, but the
- * native trainer is awaited rather than called synchronously. Native training
- * can outlive a terminated worker without holding that worker thread open.
+ * The same as {@link trainDir}, while this thread goes on.
+ *
+ * @param sendBy - Makes the call of the library, when that is not to be on a
+ *        thread of Deno's: an evolution has threads of its own.
  */
 export async function trainDirAsync(
   creature: Creature,
   dataDir: string,
   options: TrainOptions,
   cost: CostInterface,
+  sendBy?: Sender,
 ): Promise<TrainingResult> {
   const { setup, records } = prepareTrainDir(creature, dataDir, options, cost);
   return await runRustTrainDirAsync(
@@ -78,6 +81,7 @@ export async function trainDirAsync(
     setup,
     cost,
     records,
+    sendBy,
   );
 }
 

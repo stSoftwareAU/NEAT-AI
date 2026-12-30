@@ -17,19 +17,29 @@ import {
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 import { exportJSON } from "@creature/CreatureSerialization.ts";
 import { cleanOrphanedDiscoveryDirs } from "@discovery/DiscoveryCleanup.ts";
-import { longCall } from "@discovery/LongCall.ts";
+import { longCall, type LongCallNews } from "@discovery/LongCall.ts";
 import {
   defaultMemoryUsageProvider,
   resolveHeapLimit,
 } from "@neat/MemoryMonitor.ts";
 import { getLogger } from "@utils/Logger.ts";
-import { callNeatAiAboutAsync, INSTALL_NEAT_AI } from "@utils/NeatAiLibrary.ts";
+import {
+  callNeatAiAboutAsync,
+  INSTALL_NEAT_AI,
+  type Sender,
+} from "@utils/NeatAiLibrary.ts";
 import { seedForElsewhere } from "@utils/RandomNumberGenerator.ts";
 
 const MINUTE = 60_000;
 
 /** The longest that recording or analysing may take. */
 const LONGEST = 60 * MINUTE;
+
+/** What a search is made on, and what it is told while it goes on. */
+export interface SearchBy extends Pick<LongCallNews, "enter" | "stop"> {
+  /** Makes the call of the library, when that is a pool of threads. */
+  sendBy?: Sender;
+}
 
 /**
  * Searches for structural improvements of one creature: records what it does
@@ -39,6 +49,7 @@ export async function recordDirectory(
   creature: Creature,
   dataDir: string,
   config: NeatConfig,
+  by: SearchBy = {},
 ): Promise<DiscoverResult> {
   const ID = CreatureUtil.makeUUID(creature);
   if (!isRustDiscoveryEnabled()) {
@@ -59,6 +70,8 @@ export async function recordDirectory(
     creature,
     dataDir,
     config,
+    {},
+    by,
   );
   return { ID, ...answer };
 }
@@ -77,6 +90,7 @@ export async function callDiscovery<Answer>(
   dataDir: string,
   config: NeatConfig,
   fields: Record<string, unknown> = {},
+  { sendBy, ...news }: SearchBy = {},
 ): Promise<{ answer: Answer; creatures: Iterator<CreatureExport> }> {
   const folder = config.discoveryBaseDirectory ?? defaultFolder();
   cleanOrphanedDiscoveryDirs(folder);
@@ -121,8 +135,8 @@ export async function callDiscovery<Answer>(
           verbose: config.verbose || config.log > 0,
           seed: seedForElsewhere(),
           ...fields,
-        }),
-      { usage: memoryUsage },
+        }, sendBy),
+      { ...news, usage: memoryUsage },
     );
   } finally {
     await gpu.close();

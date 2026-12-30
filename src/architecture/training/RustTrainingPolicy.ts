@@ -24,7 +24,8 @@ import type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
 import {
   callNeatAi,
   callNeatAiAbout,
-  callNeatAiForCreatures,
+  callNeatAiAboutAsync,
+  type Sender,
 } from "@utils/NeatAiLibrary.ts";
 
 /**
@@ -211,33 +212,19 @@ export function trainingRun(
   return trained(callNeatAiAbout("training.run", creature, { ...input }));
 }
 
-/** The longest that a run which is over waits to be noticed, in milliseconds. */
-const LONGEST_PAUSE = 50;
-
 /**
- * `training.start` and `training.take`: the same as {@link trainingRun} while
- * this thread goes on.
+ * The same as {@link trainingRun}, while this thread goes on.
  *
- * Rust trains on a thread of its own, with memory of its own. So a worker can be
- * ended in the middle of a run, and the process can exit.
+ * @param sendBy - What makes the call, when that is a pool of threads.
  */
 export async function trainingRunAsync(
   creature: CreatureExport,
   input: TrainingRunInput,
+  sendBy?: Sender,
 ): Promise<TrainingRun> {
-  const { answer: { run } } = callNeatAiAbout<{ run: number }>(
-    "training.start",
-    creature,
-    { ...input },
+  return trained(
+    await callNeatAiAboutAsync("training.run", creature, { ...input }, sendBy),
   );
-  for (let pause = 1;; pause = Math.min(pause * 2, LONGEST_PAUSE)) {
-    // deno-lint-ignore no-await-in-loop
-    await new Promise((resolve) => setTimeout(resolve, pause));
-    const taken = callNeatAiForCreatures<
-      TrainingOutcome & { running?: boolean }
-    >("training.take", { run });
-    if (!taken.answer.running) return trained(taken);
-  }
 }
 
 function trained(

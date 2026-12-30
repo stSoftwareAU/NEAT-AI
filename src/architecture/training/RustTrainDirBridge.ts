@@ -41,6 +41,7 @@ import {
   type TrainingRunInput,
 } from "@architecture/training/RustTrainingPolicy.ts";
 import { RustTrainDirError } from "@errors/RustTrainDirError.ts";
+import type { Sender } from "@utils/NeatAiLibrary.ts";
 import {
   msFromDeadline,
   reportTrainDirBackend,
@@ -214,8 +215,8 @@ export function runRustTrainDir(
 }
 
 /**
- * Async twin of {@link runRustTrainDir} for the worker path (Issue #4126): the
- * training is awaited, so the thread is not blocked inside it.
+ * The same as {@link runRustTrainDir}, while this thread goes on. `sendBy` makes
+ * the call of the library.
  */
 export async function runRustTrainDirAsync(
   creature: Creature,
@@ -224,9 +225,11 @@ export async function runRustTrainDirAsync(
   setup: TrainingSetupState,
   cost: CostInterface,
   records: number,
+  sendBy?: Sender,
 ): Promise<TrainingResult> {
   const run = await trainingRunAsync(
     ...planTraining(creature, dataDir, options, setup, cost, records),
+    sendBy,
   );
   return packageTrainingResult(creature, setup, run);
 }
