@@ -332,14 +332,20 @@ fn simple(creature: Creature, folder: &Path) -> Scan {
     }
 }
 
-/// Runs `scan` with `judge` in place of training data. A creature has to do better
-/// than an error of 1.
+/// Runs `scan` with `judge` in place of training data. The creature as it is has an
+/// error of 1, and a changed one has to do better.
 fn judged<F>(scan: &Scan, control: &Control, judge: F) -> Result<Found, Error>
 where
     F: Fn(&Creature, &mut dyn FnMut() -> bool) -> Result<Option<f64>, Error> + Sync,
 {
+    let before = scan.creature.structure();
     scan.run(&Design {
-        evaluator: &Judge(judge),
+        evaluator: &Judge(|creature: &Creature, go_on: &mut dyn FnMut() -> bool| {
+            if creature.structure() == before {
+                return Ok(Some(1.0));
+            }
+            judge(creature, go_on)
+        }),
         control,
         cost_of_growth: 0.0,
         best_score: -1.0,
@@ -522,6 +528,36 @@ fn a_neuron_that_may_not_change_is_left_out() {
 }
 
 #[test]
+fn a_change_that_does_nothing_is_no_improvement() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let scan = simple(row_of(3), folder.path());
+    let changed = |creature: &Creature, uuid: &str| {
+        let squashes = hidden_neurons(creature);
+        squashes.contains(&(uuid.to_string(), "GELU".to_string()))
+    };
+    // The caller's scorer rounds in another way: it found an error of 1.
+    let judge = |creature: &Creature, _: &mut dyn FnMut() -> bool| {
+        let error = if changed(creature, "hidden-1") {
+            0.5
+        } else {
+            1.0 - 5e-7
+        };
+        Ok(Some(error))
+    };
+    let found = scan.run(&Design {
+        evaluator: &Judge(judge),
+        control: &Control::default(),
+        cost_of_growth: 0.0,
+        best_score: -1.0,
+    });
+    let found = found.expect("the scan works");
+    assert_eq!(found.tested, 3);
+    let better: Vec<_> = found.improvements.iter().map(|one| &*one.uuid).collect();
+    assert_eq!(better, ["hidden-1"]);
+    assert_eq!(count_files(folder.path()), 1);
+}
+
+#[test]
 fn a_creature_with_nothing_to_change_is_not_scored() {
     let folder = tempfile::tempdir().expect("a folder");
     let control = Control::default();
@@ -557,7 +593,8 @@ fn known(squashes: &[(&str, &str)]) -> Vec<(String, String)> {
 
 #[test]
 fn knowledge_of_other_neurons_goes_and_the_hive_learns() {
-    let neurons = hidden_neurons(&row_of(3));
+    let creature = row_of(3);
+    let neurons = hidden_neurons(&creature);
     assert_eq!(neurons[2], ("hidden-2".to_string(), "TANH".to_string()));
     let mut local = known(&[("gone", "GELU"), ("hidden-0", "Swish")]);
     let mut hive = known(&[("hidden-1", ""), ("gone", "ELU"), ("hidden-0", "Mish")]);
@@ -578,5 +615,55 @@ fn knowledge_of_other_neurons_goes_and_the_hive_learns() {
             "No hive knowledge for hidden-2 with squash TANH, adding.",
         ]
     );
-    assert_eq!(to_test(&neurons, &hive), known(&[("hidden-0", "Mish")]));
+    assert_eq!(to_test(&creature, &hive), known(&[("hidden-0", "Mish")]));
+}
+
+#[test]
+fn a_neuron_that_keeps_its_squash_needs_no_test() {
+    let mut creature = row_of(4);
+    for (uuid, squash) in [("hidden-1", "ReLU"), ("hidden-3", "ReLU")] {
+        creature.substitute_squash(uuid, squash).expect("it may");
+    }
+    creature.set_neuron_frozen("hidden-0", true).expect("one");
+    let best = known(&[
+        ("hidden-0", "GELU"), // It is frozen.
+        ("hidden-1", "RELU"), // Another name for the same.
+        ("hidden-2", ""),     // Not known.
+        ("hidden-3", "Mish"),
+    ]);
+    assert_eq!(to_test(&creature, &best), known(&[("hidden-3", "Mish")]));
+
+    let control = Control::default();
+    let design = Design {
+        evaluator: &Judge(|_: &Creature, _: &mut dyn FnMut() -> bool| Ok(Some(0.5))),
+        control: &control,
+        cost_of_growth: 0.0,
+        best_score: -1.0,
+    };
+    let changes = best.iter().filter(|(_, squash)| !squash.is_empty());
+    let changes = changes.map(|(uuid, squash)| (&**uuid, &**squash));
+    let (changed, _) = design.change(&creature, changes).expect("it works");
+    let squashes = hidden_neurons(&changed)
+        .into_iter()
+        .map(|(_, squash)| squash);
+    assert_eq!(
+        squashes.collect::<Vec<_>>(),
+        ["TANH", "ReLU", "TANH", "Mish"]
+    );
+}
+
+#[test]
+fn a_neuron_that_leaves_if_only_past_a_frozen_synapse_keeps_it() {
+    let text = r#"{"input":3,"output":1,"forwardOnly":true,"neurons":[
+        {"type":"hidden","uuid":"choice","bias":0,"squash":"IF"},
+        {"type":"output","uuid":"output-0","bias":0,"squash":"IDENTITY"}],"synapses":[
+        {"fromUUID":"input-0","toUUID":"choice","weight":1,"type":"condition","frozen":true},
+        {"fromUUID":"input-1","toUUID":"choice","weight":1,"type":"positive"},
+        {"fromUUID":"input-2","toUUID":"choice","weight":1,"type":"negative"},
+        {"fromUUID":"choice","toUUID":"output-0","weight":1}]}"#;
+    let best = known(&[("choice", "TANH")]);
+    let frozen = Creature::from_json(text).expect("it is valid");
+    assert_eq!(to_test(&frozen, &best), known(&[]));
+    let free = Creature::from_json(&text.replace(r#","frozen":true"#, "")).expect("it is valid");
+    assert_eq!(to_test(&free, &best), best);
 }
