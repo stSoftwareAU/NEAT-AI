@@ -1,0 +1,11 @@
+# Host-local rustc flags for this workspace, as in the sibling crates.
+#
+# `target-cpu=native` tunes the library for the machine that builds it: the fleet
+# pattern is `./scripts/runlib.sh` on the host that runs it. Scoring a creature of
+# 11,000 neurons takes half the time (Issue #4472). A library built for one CPU
+# dies on another that lacks its instructions, so never copy one between machines.
+#
+# Stable Cargo has no per-profile rustflags. An exported `RUSTFLAGS` replaces
+# these flags entirely.
+[target.'cfg(not(target_arch = "wasm32"))']
+rustflags = ["-C", "target-cpu=native"]

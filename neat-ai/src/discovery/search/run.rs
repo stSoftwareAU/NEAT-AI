@@ -197,7 +197,7 @@ impl Run<'_> {
             ..
         } = *self;
         self.phase = Phase::Recording;
-        let recorded = Recording {
+        let recording = Recording {
             creature: &search.creature,
             files,
             sample_rate: search.sample_rate,
@@ -209,8 +209,8 @@ impl Run<'_> {
             clock: &now,
             is_stopped: &|| control.is_stopped(),
             random: &mut || self.numbers.next(),
-        }
-        .run()?;
+        };
+        let recorded = Error::instead_of_panic(|| recording.run())?;
         // A recording that was stopped has only just failed.
         control.go_on()?;
         voice.relay(recorded.log.clone());
@@ -364,6 +364,9 @@ impl Run<'_> {
         self.folder.log_size("before cleanup", voice.journal);
         if self.search.keep_files {
             self.folder.release();
+            if !self.left_behind.end_within(Duration::ZERO) {
+                self.leave(|| {});
+            }
             let text = format!("Cleanup disabled - preserving temporary files at: {path}");
             voice.detail(Info, text);
         } else if self.left_behind.end_within(CLEANUP_GRACE) {
@@ -378,7 +381,7 @@ impl Run<'_> {
             }
         } else {
             let folder = self.folder.clone();
-            std::mem::take(&mut self.left_behind).afterwards(move || {
+            self.leave(move || {
                 folder.release();
                 // What is left over goes with the next clean-up of old folders.
                 let _ = folder.remove();
@@ -391,5 +394,173 @@ impl Run<'_> {
             return;
         }
         voice.progress("cleanup complete.");
+    }
+
+    /// Does `rest` once the steps have ended that were left behind.
+    fn leave(&mut self, rest: impl FnOnce() + Send + 'static) {
+        let end = std::mem::take(&mut self.left_behind).afterwards(rest);
+        self.control.look_after(end, self.search.memory);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::{Sender, channel};
+
+    use neat_core::Creature;
+    use tempfile::TempDir;
+
+    use super::super::{Limits, Usage};
+    use super::*;
+    use crate::discovery::recording::ChunkSize;
+
+    fn search(folder: &TempDir) -> Search {
+        let creature = r#"{
+            "input": 1, "output": 1,
+            "neurons": [{"type": "output", "uuid": "output-0", "squash": "IDENTITY", "bias": 0}],
+            "synapses": [{"fromUUID": "input-0", "toUUID": "output-0", "weight": 1}]
+        }"#;
+        Search {
+            creature: Arc::new(Creature::from_json(creature).expect("a creature")),
+            id: "ID".to_string(),
+            data: folder.path().join("data"),
+            folder: folder.path().join("runs"),
+            keep_files: false,
+            reuse_recording: false,
+            sample_rate: 1.0,
+            chunk: ChunkSize {
+                batch: 1,
+                records: 1,
+                bytes: 1,
+            },
+            minimum_coverage: 0.0,
+            recording_time: 1000.0,
+            analysis_time: 1000.0,
+            hard_deadline: None,
+            neurons: 1,
+            neurons_at_a_time: 1,
+            time_per_analysis: 0.0,
+            neurons_first: vec![],
+            cost_of_growth: 0.0,
+            cost_name: "MSE".to_string(),
+            memory: Limits {
+                enabled: true,
+                warning: 0.7,
+                critical: 0.85,
+                ..Limits::default()
+            },
+            gpu: Err("none here".to_string()),
+            verbose: false,
+            seed: Some(1),
+        }
+    }
+
+    /// Cleans up after `search` while one of its steps still runs. The step ends
+    /// once the answer gets something.
+    fn clean_up_too_early(search: &Search, control: &Control) -> Sender<()> {
+        let folder = Folder::new(&search.folder, &search.id, false).expect("a folder");
+        let (end, ends) = channel();
+        let mut left_behind = LeftBehind::default();
+        left_behind.wait_for(
+            1.0,
+            move || {
+                ends.recv().expect("the test ends the step");
+                Ok(())
+            },
+            || {},
+        );
+        let voice = Voice {
+            journal: &control.journal,
+            id: &search.id,
+            verbose: false,
+        };
+        let mut run = Run {
+            search,
+            control,
+            voice,
+            started: now(),
+            phase: Phase::Analysing,
+            folder,
+            forced: Forced::default(),
+            summary: Summary::default(),
+            numbers: Numbers::new(search.seed),
+            left_behind,
+        };
+        run.clean_up();
+        end
+    }
+
+    fn wait_until_over(control: &Control) {
+        let until = std::time::Instant::now() + Duration::from_secs(20);
+        while control.is_still_running() {
+            assert!(std::time::Instant::now() < until, "it never ends");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn said(control: &Control) -> Vec<String> {
+        let lines = control.take_log().lines.into_iter();
+        lines.map(|line| line.text).collect()
+    }
+
+    #[test]
+    fn the_folder_stays_for_a_step_that_still_runs_and_then_goes() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let (search, control) = (search(&folder), Control::default());
+        let end = clean_up_too_early(&search, &control);
+
+        let path = search.folder.join("ID");
+        let expected = format!(
+            "⚠️ Discovery ID cleanup waits for a step that is still running. {} goes once that ends.",
+            path.display()
+        );
+        assert_eq!(said(&control).last(), Some(&expected));
+        assert!(control.is_still_running());
+        assert!(path.exists(), "the step may still use it");
+
+        end.send(()).expect("the step still runs");
+        wait_until_over(&control);
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn the_files_stay_after_a_step_that_was_left_behind_if_they_are_to() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let search = Search {
+            keep_files: true,
+            ..search(&folder)
+        };
+        let control = Control::default();
+        let end = clean_up_too_early(&search, &control);
+        assert!(control.is_still_running());
+        end.send(()).expect("the step still runs");
+        wait_until_over(&control);
+        assert!(search.folder.join("ID").exists());
+    }
+
+    #[test]
+    fn a_step_that_was_left_behind_is_stopped_once_when_memory_is_short() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let (search, control) = (search(&folder), Control::default());
+        let end = clean_up_too_early(&search, &control);
+        said(&control);
+
+        control.report(Usage {
+            heap_used: 90.0,
+            heap: 90.0,
+            heap_limit: 100.0,
+            ..Usage::default()
+        });
+        assert!(control.is_still_running() && control.is_still_running());
+        let said = said(&control);
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(
+            said[0].starts_with(
+                "[DiscoveryMemory] Host memory pressure (critical) — cancelled in-flight discovery analysis"
+            ),
+            "{said:?}"
+        );
+        end.send(()).expect("the step still runs");
+        wait_until_over(&control);
     }
 }

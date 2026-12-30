@@ -19,6 +19,7 @@
  * `quality.sh` resolves it (PATH, `--rust-scorer-bin`, sibling
  * `../NEAT-AI-scorer`) for the default run, so CI always exercises it.
  */
+import { usualConfig } from "@config/NeatConfig.ts";
 import {
   assert,
   assertAlmostEquals,
@@ -28,7 +29,6 @@ import {
 import { BUILT_IN_COST_NAMES, type BuiltInCostName, Costs } from "@costs";
 import type { Creature } from "@creature";
 import type { RequiredOutputRange } from "@config/OutputRangeConfig.ts";
-import { DEFAULT_COST_OF_GROWTH } from "@config/NeatConfig.ts";
 import { calculate as calculateScore } from "@architecture/Score.ts";
 import { tryBatchScoreWithRustScorer } from "../../src/score/BatchRustScorerBridge.ts";
 import { resolveRecurrentDirectorySupport } from "../../src/score/RecurrentDirectoryProbe.ts";
@@ -582,14 +582,14 @@ const MAGNITUDE_SCORE_ABS_TOLERANCE = 1e-15;
 
 /**
  * The one measured divergence, and it is not in the formula: `rust_scorer`
- * hardcodes its growth cost at `DEFAULT_COST_OF_GROWTH` and exposes no flag to
+ * hardcodes its growth cost at the default and exposes no flag to
  * change it (`rust_scorer/src/cli.rs`, `const GROWTH_COST` — "CLI is KISS: no
  * flag"), while `Fitness` passes whatever `costOfGrowth` the run configured.
  * A run on a non-default growth cost therefore gets a `score` computed against
  * the wrong one. Pinned below so a scorer release that starts honouring the
  * growth cost fails here instead of passing silently.
  */
-const NON_DEFAULT_GROWTH_COST = DEFAULT_COST_OF_GROWTH * 10;
+const NON_DEFAULT_GROWTH_COST = usualConfig().costOfGrowth * 10;
 
 /** Tolerance on the characterisation of that growth-cost divergence. */
 const GROWTH_DIVERGENCE_ABS_TOLERANCE = 1e-15;
@@ -618,7 +618,7 @@ interface ScoreFormulaMeasurement {
 async function measureScoreFormula(
   creature: Creature,
   costName: BuiltInCostName,
-  growthCost: number = DEFAULT_COST_OF_GROWTH,
+  growthCost: number = usualConfig().costOfGrowth,
 ): Promise<ScoreFormulaMeasurement> {
   await initWasmForTests();
   const dataDir = makeScoringDataDir();
@@ -680,7 +680,7 @@ function registerScoreFormulaTest(
         `${costName}/${topology}: the two score formulae have diverged — ` +
           `rust_scorer returned ${native}, Score.ts computed ${typescript} ` +
           `from the same error (${error}) and growth cost ` +
-          `(${DEFAULT_COST_OF_GROWTH}). They agreed exactly when Issue #3867 ` +
+          `(${usualConfig().costOfGrowth}). They agreed exactly when Issue #3867 ` +
           `measured them, which is the evidence decision 4 of #3863 rests on. ` +
           `Fix whichever formula moved, or re-measure and re-pin this ` +
           `assertion — do not relax it to a tolerance.`,
@@ -753,13 +753,13 @@ Deno.test({
     // score by exactly 9 further complexity penalties. The scorer's own score
     // does not move at all, which is the divergence.
     const divergence = native - typescript;
-    const ratio = NON_DEFAULT_GROWTH_COST / DEFAULT_COST_OF_GROWTH;
+    const ratio = NON_DEFAULT_GROWTH_COST / usualConfig().costOfGrowth;
     assertAlmostEquals(
       divergence,
       complexityPenalty * (ratio - 1),
       GROWTH_DIVERGENCE_ABS_TOLERANCE,
       `rust_scorer's growth-cost handling has changed. It hardcodes ` +
-        `GROWTH_COST = ${DEFAULT_COST_OF_GROWTH} (rust_scorer/src/cli.rs) and ` +
+        `GROWTH_COST = ${usualConfig().costOfGrowth} (rust_scorer/src/cli.rs) and ` +
         `has no flag to override it, so scoring at ` +
         `${NON_DEFAULT_GROWTH_COST} left its score untouched while Score.ts ` +
         `charged ${ratio}x the complexity penalty ` +

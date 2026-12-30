@@ -30,14 +30,13 @@
  * ```
  */
 
+import { createNeatConfig, usualConfig } from "@config/NeatConfig.ts";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { isGradientBlockingSquash } from "@methods/activations/GradientBlocking.ts";
 import { coreSquashOptions } from "@mutate/CoreOptions.ts";
-import { resolveDeepChainSquashOptions } from "@mutate/DeepChainSquashOptions.ts";
 import { takeMutationTurn } from "@mutate/MutationTurn.ts";
-import { DEFAULT_SQUASH_EFFECTIVENESS_CONFIG } from "@config/SquashEffectivenessConfig.ts";
 import { Genus } from "@neat/Genus.ts";
 import { SquashEffectivenessTracker } from "@neat/SquashEffectivenessTracker.ts";
 import { computeSpeciesDiversity } from "@neat/SpeciesDiversity.ts";
@@ -183,7 +182,7 @@ export interface RoleVisibility {
  */
 export function measureRoleVisibility(creature: Creature): RoleVisibility[] {
   const tracker = new SquashEffectivenessTracker(
-    DEFAULT_SQUASH_EFFECTIVENESS_CONFIG,
+    usualConfig().squashEffectiveness,
   );
   const runMembers = new Set(
     longestSerialChain(creature)?.members.map((m) => m.index) ?? [],
@@ -363,7 +362,7 @@ function runArm(
     const runMembers = new Set(
       longestSerialChain(driver)?.members.map((m) => m.index) ?? [],
     );
-    const deepChain = resolveDeepChainSquashOptions({
+    const deepChain = createNeatConfig({
       deepChainSquashBias: bias,
       deepChainMinLength: config.minLength,
     });

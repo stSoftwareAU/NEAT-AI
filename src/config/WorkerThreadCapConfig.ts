@@ -43,14 +43,3 @@ export interface WorkerThreadCapConfig {
  * Required version of WorkerThreadCapConfig with all fields populated.
  */
 export type RequiredWorkerThreadCapConfig = Required<WorkerThreadCapConfig>;
-
-/**
- * Default values for worker thread cap configuration.
- *
- * Note: `maxMemoryMB` defaults to 0 (disabled). When 0, no memory-based
- * capping is applied. `estimatedMemoryPerWorkerMB` defaults to 2048 MB.
- */
-export const DEFAULT_WORKER_THREAD_CAP_CONFIG: RequiredWorkerThreadCapConfig = {
-  maxMemoryMB: 0,
-  estimatedMemoryPerWorkerMB: 2048,
-};

@@ -7,15 +7,13 @@
  * - Batch evaluation produces identical results to sequential evaluation
  * - Configuration is properly parsed and applied
  */
+import { usualConfig } from "@config/NeatConfig.ts";
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { Fitness } from "@architecture/Fitness.ts";
 import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
-import {
-  DEFAULT_PARALLEL_EVALUATION_CONFIG,
-  type RequiredParallelEvaluationConfig,
-} from "@config/ParallelEvaluationConfig.ts";
+import type { RequiredParallelEvaluationConfig } from "@config/ParallelEvaluationConfig.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -140,7 +138,7 @@ Deno.test("Fitness - topology grouping clusters same-topology creatures", async 
   const worker2 = new MockWorkerHandler();
 
   const evalConfig: RequiredParallelEvaluationConfig = {
-    ...DEFAULT_PARALLEL_EVALUATION_CONFIG,
+    ...usualConfig().parallelEvaluation,
     topologyGrouping: true,
   };
 
@@ -231,7 +229,7 @@ Deno.test("Fitness - topology grouping disabled preserves original order", async
   const worker = new MockWorkerHandler();
 
   const evalConfig: RequiredParallelEvaluationConfig = {
-    ...DEFAULT_PARALLEL_EVALUATION_CONFIG,
+    ...usualConfig().parallelEvaluation,
     topologyGrouping: false,
   };
 
@@ -450,5 +448,5 @@ Deno.test("Fitness - topology grouping with deduplication", async () => {
 });
 
 Deno.test("Fitness - default config has expected values", () => {
-  assertEquals(DEFAULT_PARALLEL_EVALUATION_CONFIG.topologyGrouping, true);
+  assertEquals(usualConfig().parallelEvaluation.topologyGrouping, true);
 });

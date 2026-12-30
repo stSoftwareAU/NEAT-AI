@@ -4,10 +4,11 @@ What the evolution loop does today, so the Rust one can be checked against it
 (Issue #4493). `input.json` and `cases.json` hold plain JSON. No JavaScript is
 needed to read them.
 
-| Folder               | Pins                                                                | Gate                                       |
-| -------------------- | ------------------------------------------------------------------- | ------------------------------------------ |
-| `first-generation/`  | one whole generation, from the seeded population to the next one    | `test/evolution/FirstGenerationReplay.ts`  |
-| `completed-results/` | how finished training, discovery and replay work joins a generation | `test/evolution/CompletedResultsReplay.ts` |
+| Folder               | Pins                                                                | Gate                                                                    |
+| -------------------- | ------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `first-generation/`  | one whole generation, from the seeded population to the next one    | `test/evolution/FirstGenerationReplay.ts`                               |
+| `completed-results/` | how finished training, discovery and replay work joins a generation | `test/evolution/CompletedResultsReplay.ts`                              |
+| `options/`           | what every option was taken to mean, and what was refused           | `neat-ai/tests/evolve_options.rs` and `test/evolution/EvolveOptions.ts` |
 
 They were recorded at NEAT-AI `2aacbb85`. The longer runs that show whether
 evolution still learns as well are in
@@ -87,3 +88,15 @@ deno fmt test/fixtures/evolution
 
 Read the difference before you commit it. Never edit an answer to make a test
 pass.
+
+## ⚙️ The options
+
+`options/cases.json` is what the TypeScript package made of its options before
+Rust took them over (Issue #4494): some 3,100 values, one at a time, and 147
+sets that go together. `usual` holds every default. A case lists only what
+differs from it, or the refusal.
+
+`record.ts` wrote the file from the TypeScript parsers, which are gone. Run now,
+it would write down Rust's own answers, so keep the file as it is. Where Rust
+answers otherwise on purpose, `Recorded::meant` in
+`neat-ai/tests/evolve_options.rs` says so.
