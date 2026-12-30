@@ -6,8 +6,8 @@
  * 2. Record expected outputs from the whole creature
  * 3. Accept a "crippled" creature (degraded version)
  * 4. Validate the crippled creature
- * 5. Trace and record activations/errors on the crippled creature
- * 6. Run the discovery process and collect candidates
+ * 5. Activate the crippled creature with the same samples
+ * 6. Build candidates from the discovery result, when there is one
  * 7. Return results for assertions
  *
  * Uses Australian English throughout (e.g., behaviour, organisation).
@@ -25,7 +25,6 @@ import {
   type DiscoveryChangeType,
 } from "@discovery/DiscoveryCandidates.ts";
 import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
-import type { DiscoverRecord } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 
 /** A single input/output sample for deterministic testing. */
 export interface TestSample {
@@ -75,12 +74,6 @@ export interface DiscoveryScenarioResult {
   crippledOutputs: Float32Array[];
 
   /**
-   * Accumulated discovery record maps from tracing the crippled creature.
-   * One map per sample, keyed by neuron ID.
-   */
-  recordMaps: Map<number, DiscoverRecord>[];
-
-  /**
    * Discovery candidates built from the discovery result.
    * Empty if no discoveryResult was provided.
    */
@@ -93,7 +86,7 @@ export interface DiscoveryScenarioResult {
  * This is the main entry point for discovery scenario tests. It:
  * 1. Creates and validates both the whole and crippled creatures
  * 2. Activates the whole creature to record baseline outputs
- * 3. Traces and records the crippled creature to capture error data
+ * 3. Activates the crippled creature with the same samples
  * 4. Optionally builds discovery candidates from a provided result
  *
  * @param config - The scenario configuration
@@ -120,19 +113,12 @@ export function runDiscoveryScenario(
   crippledCreature.validate();
   CreatureUtil.makeUUID(crippledCreature);
 
-  // Step 4: Trace and record the crippled creature
+  // Step 4: Record what the crippled creature answers instead
   const crippledOutputs: Float32Array[] = [];
-  const recordMaps: Map<number, DiscoverRecord>[] = [];
 
   for (const sample of config.samples) {
     const input = new Float32Array(sample.input);
-    const expected = new Float32Array(sample.expected);
-
-    crippledCreature.activateAndTrace(input, false);
     crippledOutputs.push(crippledCreature.activate(input));
-
-    const discoverMap = crippledCreature.record(expected);
-    recordMaps.push(discoverMap);
   }
 
   // Step 5: Build discovery candidates if a result was provided
@@ -149,7 +135,6 @@ export function runDiscoveryScenario(
     crippledCreature,
     wholeOutputs,
     crippledOutputs,
-    recordMaps,
     candidates,
   };
 }
@@ -207,34 +192,6 @@ export function assertDiscoveryTypesFound(
         `Found types: [${[...foundTypes].join(", ")}]`,
     );
   }
-}
-
-/**
- * Assert that the crippled creature has recorded errors for at least one neuron.
- *
- * This verifies the tracing and recording pipeline captured meaningful data.
- *
- * @param recordMaps - The record maps from the scenario result
- */
-export function assertRecordingCaptured(
-  recordMaps: Map<number, DiscoverRecord>[],
-): void {
-  let hasErrors = false;
-
-  for (const recordMap of recordMaps) {
-    for (const record of recordMap.values()) {
-      if (record.errors.length > 0) {
-        hasErrors = true;
-        break;
-      }
-    }
-    if (hasErrors) break;
-  }
-
-  assert(
-    hasErrors,
-    "Expected at least one neuron to have recorded errors during tracing",
-  );
 }
 
 /**

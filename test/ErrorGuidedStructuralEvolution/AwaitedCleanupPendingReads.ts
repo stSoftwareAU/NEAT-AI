@@ -12,9 +12,6 @@ import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import { recordDirectory } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts";
 import type { DiscoverStructureDeps } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
-import type {
-  RustReadResult,
-} from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import { awaitDiscoveryCleanup } from "@discovery/DiscoveryCleanupBarrier.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
 import { initWasmForTests } from "../_initWasm.ts";
@@ -341,10 +338,6 @@ Deno.test("recordDirectory answers when native focus ranking never settles past 
     recordTrainingData: stubRecording(),
     analyseSquashes: noSquashes,
     analyseNeurons: noGpu,
-    readDiscoveryRecords: (): RustReadResult => ({
-      success: true,
-      records: [],
-    }),
     // A choice of neurons that never settles until the test opens the gate.
     selectFocusNeurons: async () => {
       rankCalls++;

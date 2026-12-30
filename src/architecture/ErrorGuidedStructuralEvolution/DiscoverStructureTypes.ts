@@ -8,20 +8,6 @@
 import type { RemoveNeuronCompensationData } from "@architecture/ErrorGuidedStructuralEvolution/CoordinatedStructuralCandidate.ts";
 import type { RequiredMemoryConfig } from "@config/MemoryConfig.ts";
 
-export interface DiscoverRecord {
-  activation: number;
-  errors: number[];
-  value?: number;
-}
-
-/**
- * Tracks which binary file records were selected during discovery.
- * Maps binary file paths to arrays of record indices.
- */
-export interface BinaryRecordIndices {
-  [binaryFile: string]: number[];
-}
-
 /**
  * Represents a potential new synapse and the associated metrics calculated during discovery.
  */

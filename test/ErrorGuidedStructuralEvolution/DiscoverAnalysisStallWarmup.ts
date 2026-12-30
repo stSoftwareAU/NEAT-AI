@@ -111,7 +111,6 @@ async function runWith(
       capturedFocusSizes.push(request.neurons.length);
       return options.analyseNeurons(request);
     },
-    readDiscoveryRecords: () => ({ success: true, records: [] }),
   };
 
   const structure = new DiscoverStructure(creature, 600, 100, deps);

@@ -13,9 +13,6 @@ import { createNeatConfig } from "@config/NeatConfig.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { recordDirectory } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts";
 import type { DiscoverStructureDeps } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
-import type {
-  RustReadResult,
-} from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import { buildDiscoverResponsePayload } from "@multithreading/workers/WorkerProcessor.ts";
 import { chooseDiscoveryCompleteOutcome } from "@neat/DiscoveryOutcome.ts";
 import { initWasmForTests } from "../_initWasm.ts";
@@ -79,10 +76,6 @@ function makeDeps(
     recordTrainingData: stubRecording(),
     analyseSquashes: noSquashes,
     analyseNeurons: noFindings,
-    readDiscoveryRecords: (): RustReadResult => ({
-      success: true,
-      records: [],
-    }),
     ...overrides,
   };
 }

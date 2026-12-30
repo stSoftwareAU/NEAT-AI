@@ -14,7 +14,6 @@ import type { RequiredMemoryConfig } from "@config/MemoryConfig.ts";
 import {
   isRustDiscoveryEnabled,
   isRustLibraryAvailable,
-  readDiscoveryRecords,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import {
   DEFAULT_RUST_FLUSH_BYTES,
@@ -29,7 +28,6 @@ import {
 } from "@discovery/DiscoveryCleanup.ts";
 import { removeDiscoveryTempDir } from "@discovery/DiscoveryTempDirRemoval.ts";
 import type {
-  DiscoverRecord,
   DiscoverStructureOptions,
   FocusSelectionSummary,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
@@ -39,21 +37,14 @@ import { clearForGc } from "@utils/ReleasableRef.ts";
 import { logDiscoveryDiskUsage } from "@discovery/DiskSpaceMonitor.ts";
 
 import { logDiscovery } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverLogging.ts";
-import { loadNeuronRecords } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverDataLoading.ts";
 import type { selectFocusNeurons } from "@architecture/ErrorGuidedStructuralEvolution/FocusSelection.ts";
 import type { recordTrainingData } from "@architecture/ErrorGuidedStructuralEvolution/Recording.ts";
 import type { analyseNeurons } from "@architecture/ErrorGuidedStructuralEvolution/NeuronAnalysis.ts";
 import type { analyseSquashes } from "@architecture/ErrorGuidedStructuralEvolution/SquashAnalysis.ts";
 
-/** Data operations are asynchronous in production; synchronous injected operations remain valid. */
-type DiscoveryOperation<F extends (...args: never[]) => unknown> = (
-  ...args: Parameters<F>
-) => ReturnType<F> | Awaited<ReturnType<F>>;
-
 export interface DiscoverStructureDeps {
   isRustDiscoveryEnabled: typeof isRustDiscoveryEnabled;
   isRustLibraryAvailable: typeof isRustLibraryAvailable;
-  readDiscoveryRecords: DiscoveryOperation<typeof readDiscoveryRecords>;
   recordTrainingData?: typeof recordTrainingData;
   selectFocusNeurons?: typeof selectFocusNeurons;
   analyseNeurons?: typeof analyseNeurons;
@@ -78,7 +69,6 @@ export interface DiscoverStructureDeps {
 const DEFAULT_DISCOVER_STRUCTURE_DEPS: DiscoverStructureDeps = {
   isRustDiscoveryEnabled,
   isRustLibraryAvailable,
-  readDiscoveryRecords,
 };
 
 /**
@@ -91,15 +81,12 @@ const DEFAULT_DISCOVER_STRUCTURE_DEPS: DiscoverStructureDeps = {
 export class DiscoverStructureBase {
   protected creature: Creature;
   protected tempDir: string;
-  protected textDecoder: TextDecoder;
   protected timeoutTS: number;
   protected loggingEnabled = false;
   protected discoveryID: string;
 
   protected initialized = false;
   protected recorded = false;
-
-  protected indicesFilePath: string;
 
   protected parquetFilePath: string | null = null;
   protected rustFlushRecords: number;
@@ -173,8 +160,6 @@ export class DiscoverStructureBase {
     // and later removed recursively, so a uuid carrying path separators must
     // never let it escape the discovery base directory.
     assertPathContained(baseDir, this.tempDir, "Discovery temp directory");
-    this.indicesFilePath = `${this.tempDir}/selected_indices.json`;
-    this.textDecoder = new TextDecoder();
     this.discoveryID = creature.uuid;
     assert(
       timeoutSeconds > 0,
@@ -412,15 +397,6 @@ export class DiscoverStructureBase {
       this.deps.isRustDiscoveryEnabled(),
       "Rust discovery must be enabled (library present + permissions granted).",
     );
-
-    try {
-      Deno.writeTextFileSync(this.indicesFilePath, "{}", { createNew: true });
-    } catch (e) {
-      if (e instanceof Deno.errors.AlreadyExists) {
-        return;
-      }
-      throw e;
-    }
   }
 
   /** True while cleanup is still waiting for reads and analyses before it releases anything. */
@@ -505,21 +481,6 @@ export class DiscoverStructureBase {
       level,
       message,
       details,
-    );
-  }
-
-  // ── Data loading (delegates) ────────────────────────────────────────
-
-  protected loadNeuronRecords(
-    neuronIdentifier: string,
-  ): Promise<DiscoverRecord[]> {
-    return loadNeuronRecords(
-      neuronIdentifier,
-      this.parquetFilePath,
-      this.indicesFilePath,
-      this.creature.input,
-      this.creature.output,
-      this.deps,
     );
   }
 }

@@ -85,7 +85,6 @@ async function run(options: {
     recordTrainingData: stubRecording({ recording: tempParquetPath }),
     analyseNeurons: options.analyseNeurons ?? noGpu,
     analyseSquashes: noSquashes,
-    readDiscoveryRecords: () => ({ success: true, records: [] }),
   };
   const structure = new DiscoverStructure(creature, 600, 100, deps);
   structure.initialize();

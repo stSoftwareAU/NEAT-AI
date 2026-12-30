@@ -745,7 +745,8 @@ actionable error pointing at `./build.sh`.
   it cannot honour with a `RustTrainDirError`. The TypeScript backprop
   (`Creature.propagate`, `propagateUpdate`, `applyLearnings`) was removed in
   Issue #4240. Elastic error distribution for discovery recording happens inside
-  core's error recorder (`src/wasm/WasmErrorRecorder.ts`).
+  core's error recorder, which `libneat_ai` calls
+  (`neat-ai/src/discovery/recording/recorder.rs`).
 - **Topology export** (DOT / JSON): when available from core (Issue #2417), the
   thin TS wrapper delegates formatting to core; there is no TS re-implementation
   of the DOT or JSON formatter.

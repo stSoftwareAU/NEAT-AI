@@ -20,12 +20,10 @@ export {
 
 // Re-export all types from DiscoverStructureTypes for backward compatibility
 export type {
-  BinaryRecordIndices,
   CandidateHarmfulNeuron,
   CandidateNeuron,
   CandidateSquash,
   CandidateSynapse,
-  DiscoverRecord,
   DiscoverStructureOptions,
   FocusSelectionSummaryEntry,
   NeuronStats,

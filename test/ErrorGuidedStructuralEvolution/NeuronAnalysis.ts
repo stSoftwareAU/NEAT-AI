@@ -83,7 +83,6 @@ function makeDeps(analyse: Analyse): DiscoverStructureDeps {
     isRustLibraryAvailable: () => true,
     recordTrainingData: stubRecording(),
     analyseNeurons: analyse,
-    readDiscoveryRecords: () => ({ success: true, records: [] }),
   };
 }
 

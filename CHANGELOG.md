@@ -208,6 +208,11 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   - When a discovery fails, the log names the phase it was in, no longer the
     analyses that ran side by side.
 
+- **BREAKING — Issue #4471:** `Creature.record()` is gone. It shared the error
+  of one sample out over a creature's neurons, for discovery to write down. Rust
+  has done both since discovery's recording moved to `libneat_ai`, and nothing
+  else called it.
+
 - **Issue #4469:** Rust, in `libneat_ai`, chooses which discovery candidates to
   try, and the TypeScript that did is deleted. The same random numbers choose
   the same candidates and log the same lines, with one difference: a description

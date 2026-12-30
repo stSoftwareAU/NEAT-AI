@@ -20,7 +20,6 @@ import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import {
   assertCrippleDegraded,
   assertDiscoveryTypesFound,
-  assertRecordingCaptured,
   runDiscoveryScenario,
 } from "./DiscoveryScenarioHelper.ts";
 
@@ -147,20 +146,6 @@ Deno.test(
 
     // The crippled creature should produce different (degraded) outputs
     assertCrippleDegraded(result);
-  },
-);
-
-Deno.test(
-  "DiscoveryScenario: add synapse between hidden - tracing captures errors",
-  () => {
-    const result = runDiscoveryScenario({
-      wholeCreatureJSON: WHOLE_CREATURE,
-      crippledCreatureJSON: CRIPPLED_CREATURE,
-      samples: TEST_SAMPLES,
-    });
-
-    // Verify error recording captured meaningful data
-    assertRecordingCaptured(result.recordMaps);
   },
 );
 

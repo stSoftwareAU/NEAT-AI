@@ -110,7 +110,6 @@ async function runAnalysisLoopWithStub(
       callCount++;
       return (options.analyseNeurons ?? noGpu)(request);
     },
-    readDiscoveryRecords: () => ({ success: true, records: [] }),
   };
 
   // Issue #4369: this file and its sibling build the same creature, so a
