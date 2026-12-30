@@ -574,7 +574,9 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   recorded error again. The rule that keeps one neuron from having nearly every
   draw had made all the chances about the same since #3074. Now no neuron has
   more than a quarter of the total weight, and below that more error means a
-  better chance. The recorded choices in
+  better chance. A pass also no longer draws from the neurons that were looked
+  at already: a search with time left goes on until it has made its 11 passes or
+  every neuron has had its turn. The recorded choices in
   `test/fixtures/discovery/focus-selection/cases.json` were worked out again for
   this. Expect other neurons in `focus-selection.json`, and a higher
   `weightConcentrationRatio`: 0.25 where it was close to one divided by the
