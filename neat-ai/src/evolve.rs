@@ -1,16 +1,23 @@
 //! The generations of an evolution run.
 
+#![allow(dead_code)]
 mod approach;
+mod breed;
 pub mod corpus;
 pub mod events;
 pub mod fitness;
+mod lanes;
 pub mod member;
 mod mutate;
 pub mod plateau;
 pub mod racing;
+#[cfg(test)]
+mod recorded;
 pub mod regressions;
 pub mod scorer_program;
 pub mod statistics;
+mod stock;
+mod unique;
 
 pub use mutate::Operators;
 

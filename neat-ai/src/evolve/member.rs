@@ -99,7 +99,9 @@ impl Member {
 
     /// Tags do not change what a creature is.
     pub fn set_tag(&mut self, name: &str, value: &str) {
-        Arc::make_mut(&mut self.creature).tags_mut().set(name, value);
+        Arc::make_mut(&mut self.creature)
+            .tags_mut()
+            .set(name, value);
     }
 
     /// Takes the tag of this name away.
@@ -148,7 +150,10 @@ pub(super) mod tests {
         let mut member = Member::new(small(1.0));
         member.set_score(0.5, -0.5);
         let (id, uuid) = (member.id(), member.uuid().to_owned());
-        assert_eq!((member.tag("error"), member.tag("score")), (Some("0.5"), Some("-0.5")));
+        assert_eq!(
+            (member.tag("error"), member.tag("score")),
+            (Some("0.5"), Some("-0.5"))
+        );
 
         let same = member.clone();
         member.set_tag("approach", "fine");

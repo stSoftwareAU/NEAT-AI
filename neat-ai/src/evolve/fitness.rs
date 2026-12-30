@@ -7,16 +7,14 @@
 use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::sync::{LazyLock, Mutex, PoisonError};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use neat_core::Creature;
 use rust_scorer::cost::CostKind;
 
 use super::corpus::Corpus;
+use super::lanes::in_lanes;
 use super::racing::{Race, Summary, below_the_scored};
 use super::scorer_program::{Program, Task};
 use crate::Error;
@@ -24,9 +22,6 @@ use crate::discovery::log::Log;
 use crate::discovery::scoring::{Evaluate, Scorer, score_of};
 use crate::js_text::{number, to_fixed};
 use crate::options::{Racing, RustScorer};
-
-/// How long to wait for a score before asking whether to go on.
-const PATIENCE: Duration = Duration::from_millis(20);
 
 /// How to score creatures.
 #[derive(Debug, Clone, Copy)]
@@ -295,50 +290,19 @@ impl Fitness<'_> {
     ) -> Option<Vec<(usize, Measured)>> {
         left.sort_by_key(|&at| Reverse(entrants[at].creature.structure().synapses.len()));
         let scorer = self.scorer(files);
-        let next = AtomicUsize::new(0);
-        let stopped = AtomicBool::new(false);
-        let (tell, heard) = channel();
-        let work = |tell: Sender<_>| {
-            while !stopped.load(Ordering::Relaxed)
-                && let Some(&at) = left.get(next.fetch_add(1, Ordering::Relaxed))
-            {
-                let from = Instant::now();
-                let error = scorer.error(entrants[at].creature, &mut || {
-                    !stopped.load(Ordering::Relaxed)
-                });
-                let Some(error) = error.map_err(|cause| cause.to_string()).transpose() else {
-                    return;
-                };
-                let measured = Measured {
-                    error,
-                    ms: milliseconds(from),
-                    given_up_after: None,
-                    by_program: false,
-                };
-                if tell.send((at, measured)).is_err() {
-                    return;
-                }
+        let measured = in_lanes(self.threads, &left, go_on, |&at, go_on| {
+            let from = Instant::now();
+            let error = scorer.error(entrants[at].creature, &mut || go_on());
+            // Without an error it was told to stop, and nobody asks for the answer.
+            let error = error.map(|error| error.unwrap_or(f64::NAN));
+            Measured {
+                error: error.map_err(|cause| cause.to_string()),
+                ms: milliseconds(from),
+                given_up_after: None,
+                by_program: false,
             }
-        };
-        thread::scope(|scope| {
-            for _ in 0..self.threads.max(1).min(left.len()) {
-                let tell = tell.clone();
-                scope.spawn(|| work(tell));
-            }
-            drop(tell);
-            let mut results = Vec::with_capacity(left.len());
-            loop {
-                match heard.recv_timeout(PATIENCE) {
-                    Ok(result) => results.push(result),
-                    Err(RecvTimeoutError::Timeout) => {}
-                    Err(RecvTimeoutError::Disconnected) => return Some(results),
-                }
-                if !go_on() {
-                    stopped.store(true, Ordering::Relaxed);
-                    return None;
-                }
-            }
-        })
+        });
+        Some(left.into_iter().zip(measured?).collect())
     }
 
     /// Turns the errors into scores.

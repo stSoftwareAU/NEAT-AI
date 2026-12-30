@@ -170,6 +170,10 @@ impl Notes {
         self.came.notify_all();
     }
 
+    pub(crate) fn debug(&self, text: impl Into<String>) {
+        self.say(Level::Debug, text);
+    }
+
     pub(crate) fn info(&self, text: impl Into<String>) {
         self.say(Level::Info, text);
     }

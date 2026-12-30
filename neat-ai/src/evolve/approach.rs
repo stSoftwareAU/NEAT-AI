@@ -48,7 +48,9 @@ pub(super) fn say(
         }
         "discovery" | "discovered" | "discovery-replay" => {
             let discovery = named("Discovery", tag("discoveryID"));
-            let found = fittest.tag("Discovery").or_else(|| fittest.tag("discovery"));
+            let found = fittest
+                .tag("Discovery")
+                .or_else(|| fittest.tag("discovery"));
             let found = found.map_or_else(|| colours.paint(Style::Cyan, "unknown"), str::to_owned);
             format!("{discovery} {found} increased fitness by {rose}")
         }
@@ -204,7 +206,10 @@ mod tests {
                 &[("approach", "backtrack"), ("adjusted", "2 weights")],
                 "Backtracking increased fitness by 0.5 to 0.75 adjusted 2 weights",
             ),
-            (&[("approach", "simplified")], "Simplifying improved by 0.5 to 0.75"),
+            (
+                &[("approach", "simplified")],
+                "Simplifying improved by 0.5 to 0.75",
+            ),
             (
                 &[("approach", "retry"), ("adjusted", "1 bias")],
                 "Retrying increased fitness by 0.5 to 0.75 adjusted 1 bias",

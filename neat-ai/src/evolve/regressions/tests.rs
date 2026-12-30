@@ -68,7 +68,11 @@ fn a_limit_of_nothing_never_stops_training() {
 fn the_totals_count_every_training() {
     let mut all = regressions(1, 0, 0);
     assert_eq!(all.totals(), Totals::default());
-    hear(&mut all, "a", &[Improvement, NoChange, Regression, Regression]);
+    hear(
+        &mut all,
+        "a",
+        &[Improvement, NoChange, Regression, Regression],
+    );
     all.skip("a");
     let expected = Totals {
         improvements: 1,

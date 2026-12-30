@@ -79,8 +79,14 @@ fn tasks_wait_when_there_are_more_than_threads() {
     let throughput = Throughput::of(&phases, fast, heavy, 8);
     assert_eq!(throughput.non_fitness_ms, 60.0);
     assert_eq!(throughput.generations_per_hour, 36_000.0);
-    assert_eq!((throughput.fast_idle_ms, throughput.fast_wait_ms), (80.0, 45.0));
-    assert_eq!((throughput.heavy_idle_ms, throughput.heavy_wait_ms), (0.0, 0.0));
+    assert_eq!(
+        (throughput.fast_idle_ms, throughput.fast_wait_ms),
+        (80.0, 45.0)
+    );
+    assert_eq!(
+        (throughput.heavy_idle_ms, throughput.heavy_wait_ms),
+        (0.0, 0.0)
+    );
     assert_eq!(throughput.creatures_per_sec, 200.0);
 }
 

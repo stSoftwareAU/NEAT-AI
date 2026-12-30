@@ -44,7 +44,11 @@ impl Operators {
                 sizes: config.adaptive_mutation_thresholds.clone(),
             },
             amount: config.mutation_amount as usize,
-            focus: config.focus_list.iter().map(|&place| place as usize).collect(),
+            focus: config
+                .focus_list
+                .iter()
+                .map(|&place| place as usize)
+                .collect(),
             focus_rate: config.focus_rate,
             changes,
             squashes: config.squash_effectiveness.clone(),
@@ -135,7 +139,9 @@ impl Mutator {
             planned
         } else {
             let growing = self.round.growing;
-            drawn = self.mutations.plan(&creature, forward_only, growing, random)?;
+            drawn = self
+                .mutations
+                .plan(&creature, forward_only, growing, random)?;
             &drawn
         };
         let known = |score: Option<f64>| score.filter(|score| score.is_finite());
@@ -150,7 +156,14 @@ impl Mutator {
         let mut log = Log::default();
         let by_chance = self.round.by_chance;
         let mutations = &mut self.mutations;
-        let turn = mutations.turn(&mut creature, &subject, planned, by_chance, &mut log, random)?;
+        let turn = mutations.turn(
+            &mut creature,
+            &subject,
+            planned,
+            by_chance,
+            &mut log,
+            random,
+        )?;
         if notes.verbose() {
             notes.add(log);
         }
