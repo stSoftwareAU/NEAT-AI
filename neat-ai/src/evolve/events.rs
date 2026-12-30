@@ -125,10 +125,17 @@ pub enum Note {
     Event(Box<Event>),
 }
 
+#[derive(Debug, Default)]
+struct Unread {
+    notes: Vec<Note>,
+    /// Whether these are the last ones.
+    is_over: bool,
+}
+
 /// The notes that nobody has read yet. Any thread of the run may add to them.
 #[derive(Debug, Default)]
 pub struct Notes {
-    unread: Mutex<Vec<Note>>,
+    unread: Mutex<Unread>,
     came: Condvar,
     verbose: bool,
     colours: Colours,
@@ -154,19 +161,24 @@ impl Notes {
         self.colours
     }
 
-    /// The notes so far, once there are any or `wait` is over. Nobody else gets
-    /// them again.
+    /// The notes so far, once there are any, `wait` is over or none are to come.
+    /// Nobody else gets them again.
     pub fn read(&self, wait: Duration) -> Vec<Note> {
         let unread = self.unread.lock().unwrap_or_else(PoisonError::into_inner);
         let came = self
             .came
-            .wait_timeout_while(unread, wait, |unread| unread.is_empty());
+            .wait_timeout_while(unread, wait, |unread| {
+                unread.notes.is_empty() && !unread.is_over
+            });
         let (mut unread, _) = came.unwrap_or_else(PoisonError::into_inner);
-        std::mem::take(&mut *unread)
+        std::mem::take(&mut unread.notes)
     }
 
-    /// Ends a wait for notes when there are none to come.
-    pub fn wake(&self) {
+    /// Says that none are to come, so that nobody waits for them.
+    pub(super) fn close(&self) {
+        let mut unread = self.unread.lock().unwrap_or_else(PoisonError::into_inner);
+        unread.is_over = true;
+        drop(unread);
         self.came.notify_all();
     }
 
@@ -211,7 +223,7 @@ impl Notes {
 
     fn leave(&self, notes: impl IntoIterator<Item = Note>) {
         let mut unread = self.unread.lock().unwrap_or_else(PoisonError::into_inner);
-        unread.extend(notes);
+        unread.notes.extend(notes);
         drop(unread);
         self.came.notify_all();
     }
@@ -248,6 +260,19 @@ mod tests {
             r#"{"timestamp":"then","kind":"discovery_complete","outcome":"no_change","candidateCount":2,"elapsedMs":5.0}"#
         );
         assert_eq!(notes.read(Duration::ZERO), []);
+    }
+
+    #[test]
+    fn nobody_waits_for_notes_that_do_not_come() {
+        let notes = Notes::new(false, Colours(false));
+        std::thread::scope(|scope| {
+            let reader = scope.spawn(|| notes.read(Duration::from_secs(60)));
+            notes.close();
+            assert_eq!(reader.join().unwrap(), []);
+        });
+        notes.info("the last one");
+        assert_eq!(notes.read(Duration::from_secs(60)).len(), 1);
+        assert_eq!(notes.read(Duration::from_secs(60)), []);
     }
 
     #[test]

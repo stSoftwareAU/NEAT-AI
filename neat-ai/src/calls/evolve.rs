@@ -1,0 +1,151 @@
+//! The calls that run a whole evolution.
+//!
+//! `evolve.start` gives a run a number and lets it go. The caller then asks with
+//! `evolve.next` what there is to say, until it hears how the run ended. That is the
+//! last it hears of the number.
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use neat_core::{Creature, JsonValue};
+use serde::Serialize;
+
+use super::mutation::squash_draws;
+use super::search::{gpu, usage};
+use super::{Answer, Request, line, object};
+use crate::Error;
+use crate::colour::Colours;
+use crate::evolve::events::Note;
+use crate::evolve::{Ended, Evolution, Failure, Operators, Setup, training_refusal};
+use crate::ffi::{describe, failure};
+use crate::mutation::operator;
+use crate::options::{Host, Value};
+
+/// The number of the last run, and the runs that somebody still asks after.
+static RUNS: Mutex<(u64, BTreeMap<u64, Arc<Evolution>>)> = Mutex::new((0, BTreeMap::new()));
+
+fn runs<A>(look: impl FnOnce(&mut (u64, BTreeMap<u64, Arc<Evolution>>)) -> A) -> A {
+    look(&mut RUNS.lock().unwrap_or_else(PoisonError::into_inner))
+}
+
+fn run(request: &Request) -> Result<(u64, Arc<Evolution>), Error> {
+    let number = request.count("run")? as u64;
+    let run = runs(|runs| runs.1.get(&number).cloned());
+    let run = run.ok_or_else(|| Error::invalid(format!("there is no run {number}")))?;
+    Ok((number, run))
+}
+
+/// Says why a run that trains `trainPerGen` creatures in each generation and measures
+/// them with `costName` cannot start, if it cannot.
+pub(super) fn check(request: &Request) -> Answer {
+    let refusal = training_refusal(request.count("trainPerGen")? as u64, request.text("costName")?);
+    let refusal = refusal.map_or(JsonValue::Null, |(reason, message)| {
+        object([
+            ("reason", JsonValue::String(reason.to_owned())),
+            ("message", JsonValue::String(message)),
+        ])
+    });
+    Ok(vec![("refusal", refusal)])
+}
+
+/// Starts to evolve the first creature of `lines` on the data in `data`, with the
+/// other ones in its population. Answers with the number of the `run`.
+///
+/// It takes the `options` as they were written, with the names of the operators to
+/// `mutate` with, the only `squashDraws` if there are any, and the `dna` to try. Of the
+/// machine it needs the `cores`, the environment in `env` and the `library` that the
+/// program for the GPU is beside. Its time counts from `start`.
+pub(super) fn start(request: &Request, lines: &[&str]) -> Answer {
+    let creatures = lines.iter().map(|text| {
+        Creature::from_json(text)
+            .map_err(|cause| Error::invalid(format!("the creature cannot be read: {cause}")))
+    });
+    let mut creatures = creatures.collect::<Result<Vec<_>, _>>()?.into_iter();
+    let first = creatures.next();
+    let first = first.ok_or_else(|| Error::invalid("the request has no creature"))?;
+
+    let operators = request.names("mutate")?;
+    let operators = operators.iter().map(|name| operator(name));
+    let squashes = request.optional("squashDraws");
+    let dna = request.array("dna")?.iter().map(Value::from_json);
+    let setup = Setup {
+        options: request.options(),
+        host: Host {
+            cores: request.number("cores")? as u64,
+            env: request.environment()?,
+            debug: request.truthy("debug"),
+        },
+        data: request.path("data")?.to_path_buf(),
+        operators: Operators {
+            operators: operators.collect::<Result<_, _>>()?,
+            squashes: squashes.map(|_| squash_draws(request)).transpose()?,
+        },
+        dna: dna.collect(),
+        gpu: gpu(request)?,
+        start: request.number("start")?,
+        colours: Colours(request.truthy("colours")),
+    };
+    let run = Evolution::start(setup, first, creatures.collect())?;
+    let number = runs(|runs| {
+        runs.0 += 1;
+        runs.1.insert(runs.0, Arc::new(run));
+        runs.0
+    });
+    Ok(vec![("run", JsonValue::Number(number as f64))])
+}
+
+/// Waits as long as `waitMs` for something that the `run` has to say.
+///
+/// Answers with its `notes` in order: each is a line for the log, or an `event`. Once
+/// it has ended there is an `outcome` too, or a `failure`, and unless no generation was
+/// complete the best `creature` with its `score`.
+///
+/// The caller may tell in `usage` what the process holds.
+pub(super) fn next(request: &Request) -> Answer {
+    let wait = request.milliseconds("waitMs")?;
+    let usage = request.optional("usage").map(|_| usage(request));
+    let (number, run) = run(request)?;
+    let (notes, ended) = run.next(wait, usage.transpose()?);
+    let notes = notes.into_iter().map(|note| match note {
+        Note::Line(said) => line(said),
+        Note::Event(event) => object([("event", written(&event))]),
+    });
+    let mut answer = vec![("notes", JsonValue::Array(notes.collect()))];
+    if let Some(Ended { result, best }) = ended {
+        runs(|runs| runs.1.remove(&number));
+        answer.push(match result {
+            Ok(outcome) => ("outcome", written(&outcome)),
+            Err(cause) => {
+                let cause = match &cause {
+                    Failure::Error(error) => describe(error),
+                    Failure::Panic(message) => failure("panic", message, vec![]),
+                };
+                ("failure", JsonValue::parse(&cause).expect("it is JSON"))
+            }
+        });
+        if let Some((best, score)) = best {
+            let best = best.to_json().map_err(|cause| {
+                Error::invalid(format!("the best creature is not sound: {}", cause.message))
+            })?;
+            answer.push(("score", JsonValue::Number(score)));
+            answer.push(("creature", JsonValue::String(best)));
+        }
+    }
+    Ok(answer)
+}
+
+/// Asks the `run` to end after this generation. There may be no such run any more.
+pub(super) fn stop(request: &Request) -> Answer {
+    if let Ok((_, run)) = run(request) {
+        run.stop();
+    }
+    Ok(vec![])
+}
+
+fn written(value: &impl Serialize) -> JsonValue {
+    let text = serde_json::to_string(value).expect("it has names and numbers only");
+    JsonValue::parse(&text).expect("it is JSON")
+}
+
+#[cfg(test)]
+mod tests;

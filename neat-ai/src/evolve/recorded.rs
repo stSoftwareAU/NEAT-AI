@@ -16,21 +16,8 @@ use super::mutate::Operators;
 use super::state::Given;
 use crate::colour::Colours;
 use crate::discovery::gpu::Gpu;
-use crate::mutation::operator;
 use crate::options::{self, EvolveConfig, Value};
 use crate::random::Numbers;
-
-/// What a run mutates with that was not told.
-const OPERATORS: [&str; 8] = [
-    "ADD_NODE",
-    "SUB_NODE",
-    "ADD_CONN",
-    "SUB_CONN",
-    "MOD_WEIGHT",
-    "MOD_BIAS",
-    "MOD_SQUASH",
-    "SWAP_NODES",
-];
 
 /// A recorded run of one generation.
 pub(super) struct Recorded {
@@ -46,9 +33,15 @@ fn json(name: &str) -> JsonValue {
     JsonValue::parse(&text).unwrap()
 }
 
-/// What the recorded run was given, and the creature that it started with. Its records
-/// are written to the folder `data`.
-pub(super) fn given(data: &Path) -> (Given, Creature) {
+/// What a run was started with.
+pub(crate) struct Input {
+    pub(crate) options: JsonValue,
+    pub(crate) creature: String,
+}
+
+/// What the recorded run was started with. Its records are written to the folder
+/// `data`.
+pub(crate) fn input(data: &Path) -> Input {
     let input = json("input.json");
     let mut bytes = Vec::new();
     for record in get(&input, "records").as_array().unwrap() {
@@ -59,11 +52,21 @@ pub(super) fn given(data: &Path) -> (Given, Creature) {
         }
     }
     fs::write(data.join("0.bin"), bytes).unwrap();
-    let first = get(&input, "startingCreature").to_string();
+    let mut options = get(&input, "options").as_object().unwrap().clone();
+    options.insert("seed", get(&input, "seed").clone());
+    Input {
+        options: JsonValue::Object(options),
+        creature: get(&input, "startingCreature").to_string(),
+    }
+}
 
-    let seed = Some(number(&input, "seed") as u32);
+/// What the recorded run was given, and the creature that it started with. Its records
+/// are written to the folder `data`.
+pub(super) fn given(data: &Path) -> (Given, Creature) {
+    let Input { options, creature } = input(data);
+    let options = Value::from_json(&options);
+    let seed = options::seed(&options).unwrap().map(|seed| seed as u32);
     let numbers = Numbers::new(seed);
-    let options = Value::from_json(get(&input, "options"));
     let host = host();
     let resolved = options::resolve(&options, &host, &mut || numbers.next()).unwrap();
     let config = resolved.config;
@@ -79,18 +82,16 @@ pub(super) fn given(data: &Path) -> (Given, Creature) {
             config: Arc::new(config),
         },
         ends: Ends::default(),
-        operators: Operators {
-            operators: OPERATORS.map(|name| operator(name).unwrap()).to_vec(),
-            squashes: None,
-        },
+        controls: Arc::default(),
+        operators: Operators::usual(),
         dna: Vec::new(),
         seed,
         numbers,
     };
-    (given, Creature::from_json(&first).unwrap())
+    (given, Creature::from_json(&creature).unwrap())
 }
 
-fn host() -> options::Host {
+pub(crate) fn host() -> options::Host {
     options::Host {
         cores: 4,
         env: options::Environment::default(),

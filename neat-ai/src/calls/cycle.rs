@@ -6,7 +6,6 @@ use std::time::Instant;
 
 use neat_core::training_data::find_bin_files;
 use neat_core::{JsonObject, JsonValue};
-use rust_scorer::cost::CostKind;
 
 use super::search::{control, search, tell, usage};
 use super::{Answer, Request, fields, index};
@@ -14,6 +13,7 @@ use crate::Error;
 use crate::discovery::cycle::{Cycle, Limits, Minimums};
 use crate::discovery::scoring::Scorer;
 use crate::discovery::search::Search;
+use crate::evolve::cost;
 use crate::js_text::to_fixed;
 
 /// The most neurons to remove that a cycle hears of (Issue #3774). Few of them get
@@ -133,17 +133,6 @@ pub(super) fn scorer(name: &str, data: &Path, rules: &Request) -> Result<Scorer,
         cost,
         output_weights: output_weights(rules)?,
         feedback_loop: rules.truthy("feedbackLoop"),
-    })
-}
-
-/// The cost function `name`.
-pub(super) fn cost(name: &str) -> Result<CostKind, Error> {
-    CostKind::from_name(name).ok_or_else(|| {
-        let known: Vec<_> = CostKind::ALL.iter().map(|kind| kind.as_str()).collect();
-        let known = known.join(", ");
-        Error::invalid(format!(
-            "there is no cost named '{name}'. There are {known}"
-        ))
     })
 }
 

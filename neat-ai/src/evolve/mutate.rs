@@ -24,6 +24,24 @@ pub struct Operators {
 }
 
 impl Operators {
+    /// Those that suit a creature without loops, and any squash.
+    pub fn usual() -> Self {
+        use MutationOperator::*;
+        Self {
+            operators: vec![
+                AddNeuron,
+                SubNeuron,
+                AddConnection,
+                SubConnection,
+                ModifyWeight,
+                ModifyBias,
+                ModifySquash,
+                SwapNeurons,
+            ],
+            squashes: None,
+        }
+    }
+
     fn rules(&self, config: &EvolveConfig) -> Rules {
         let mut changes = MutationOptions::default();
         changes.structural_weight_scale = config.structural_weight_scale;

@@ -6,7 +6,7 @@ use neat_core::Creature;
 
 use super::breed::Breeder;
 use super::events::Notes;
-use super::heavy::{Ends, Heavy, Means};
+use super::heavy::{Controls, Ends, Heavy, Means};
 use super::member::Member;
 use super::mutate::{Mutator, Operators, broken};
 use super::plateau::Plateau;
@@ -37,6 +37,8 @@ pub(super) struct Piece {
 pub(super) struct Given {
     pub(super) means: Means,
     pub(super) ends: Ends,
+    /// Where others find the searches of the run.
+    pub(super) controls: Arc<Controls>,
     pub(super) operators: Operators,
     pub(super) dna: Vec<Piece>,
     /// The seed of the run, and the numbers that follow from it.
@@ -82,6 +84,7 @@ impl State {
         let Given {
             means,
             ends,
+            controls,
             operators,
             mut dna,
             seed,
@@ -90,7 +93,7 @@ impl State {
         let config = &means.config;
         shuffle(&mut dna, &mut || numbers.next());
         Ok(Self {
-            heavy: Heavy::start(means.clone(), ends, &notes)?,
+            heavy: Heavy::start(means.clone(), ends, controls, &notes)?,
             mutator: Mutator::new(&operators, config, &numbers),
             plateau: Plateau::new(config.plateau_detection.clone()),
             tuned: Outcomes::new(config.fine_tune_population.success_rate_window as usize),

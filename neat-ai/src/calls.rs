@@ -41,6 +41,7 @@ mod construction;
 mod crispr;
 mod cycle;
 mod design;
+mod evolve;
 mod focus;
 mod index;
 mod kept;
@@ -83,6 +84,10 @@ fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error
             let answer = checkpoint::add(&Request(fields), lines)?;
             return Ok(compact(&object(answer)));
         }
+        if call == "evolve.start" {
+            let answer = evolve::start(&Request(fields), &lines)?;
+            return Ok(compact(&object(answer)));
+        }
     }
     let creatures = lines
         .into_iter()
@@ -98,8 +103,8 @@ fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error
             .ok_or_else(|| Error::invalid("the request is not a JSON object"))?,
     );
     let call = request.text("call")?;
-    // Its creature was in the request that started the run.
-    let apart = apart || call == "training.take";
+    // Their creatures were in the requests that started the runs.
+    let apart = apart || matches!(call, "training.take" | "evolve.next");
     let answer = match call {
         "discovery.discover" => search::discover(&request)?,
         "discovery.look" => search::look(&request)?,
@@ -134,6 +139,9 @@ fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error
         "breeding.start" => breeding::start(&request)?,
         "breeding.next" => breeding::next(&request)?,
         "breeding.end" => breeding::end(&request)?,
+        "evolve.check" => evolve::check(&request)?,
+        "evolve.next" => evolve::next(&request)?,
+        "evolve.stop" => evolve::stop(&request)?,
         "budget.deadlines" => budget::deadlines(&request)?,
         "budget.left" => budget::left(&request)?,
         "budget.cap" => budget::cap(&request)?,
@@ -499,13 +507,14 @@ fn fields(fields: impl IntoIterator<Item = (&'static str, JsonValue)>) -> JsonOb
 }
 
 fn lines(log: Log) -> JsonValue {
-    let lines = log.lines.into_iter().map(|Line { level, text }| {
-        object([
-            ("level", JsonValue::String(level.as_str().to_string())),
-            ("text", JsonValue::String(text)),
-        ])
-    });
-    JsonValue::Array(lines.collect())
+    JsonValue::Array(log.lines.into_iter().map(line).collect())
+}
+
+fn line(Line { level, text }: Line) -> JsonValue {
+    object([
+        ("level", JsonValue::String(level.as_str().to_string())),
+        ("text", JsonValue::String(text)),
+    ])
 }
 
 /// A request, read field by field. A field that is missing or of the wrong kind

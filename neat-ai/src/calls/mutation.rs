@@ -84,7 +84,7 @@ fn changes(request: &Request, options: &Request, given: &Value) -> Result<Mutati
     Ok(changes)
 }
 
-fn squash_draws(request: &Request) -> Result<Vec<(String, f64)>, Error> {
+pub(super) fn squash_draws(request: &Request) -> Result<Vec<(String, f64)>, Error> {
     let draws = request.array("squashDraws")?.iter().map(|draw| {
         let [name, weight] = draw.as_array()? else {
             return None;

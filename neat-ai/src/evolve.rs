@@ -5,6 +5,7 @@ mod approach;
 mod breed;
 pub mod corpus;
 pub mod events;
+mod evolution;
 pub mod fitness;
 mod generation;
 mod heavy;
@@ -12,9 +13,10 @@ mod lanes;
 pub mod member;
 mod mutate;
 pub mod plateau;
+pub mod program;
 pub mod racing;
 #[cfg(test)]
-mod recorded;
+pub(crate) mod recorded;
 pub mod regressions;
 mod report;
 mod results;
@@ -28,6 +30,8 @@ mod tune;
 mod unique;
 mod watchdog;
 
+pub(crate) use evolution::cost;
+pub use evolution::{Ended, Evolution, Failure, Setup, training_refusal};
 pub use mutate::Operators;
 pub use run::{Cut, Outcome};
 

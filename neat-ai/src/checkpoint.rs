@@ -267,6 +267,15 @@ impl Population {
     }
 }
 
+/// Whether a population was ever saved to `folder`.
+///
+/// # Errors
+/// It is not the name of a folder.
+pub fn is_saved(folder: &Path) -> Result<bool, Error> {
+    let places = Places::of(folder)?;
+    Ok(places.folder.exists() || places.last.exists())
+}
+
 /// Reads the population that was last saved to `folder`. Changes nothing on disk,
 /// also when a process ended before it had put the population in its place.
 ///

@@ -47,7 +47,7 @@ impl Bench {
         let means = means(&folder, &options, Environment::default());
         let notes = Arc::new(Notes::new(means.config.verbose, Colours(false)));
         Self {
-            heavy: Heavy::start(means, ends, &notes).unwrap(),
+            heavy: Heavy::start(means, ends, Arc::default(), &notes).unwrap(),
             notes,
             _folder: folder,
         }

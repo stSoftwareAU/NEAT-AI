@@ -142,12 +142,17 @@ pub(super) struct Heavy {
 }
 
 impl Heavy {
-    /// Starts the threads.
+    /// Starts the threads. Others can look after its searches through `controls`.
     ///
     /// # Errors
     ///
     /// When the operating system gives none.
-    pub(super) fn start(means: Means, ends: Ends, notes: &Arc<Notes>) -> Result<Self, Error> {
+    pub(super) fn start(
+        means: Means,
+        ends: Ends,
+        controls: Arc<Controls>,
+        notes: &Arc<Notes>,
+    ) -> Result<Self, Error> {
         let lanes = (means.config.heavy_task_worker_count as usize).max(1);
         // The one more is for the replays, so that they never wait for the rest.
         let limits = Limits {
@@ -163,7 +168,7 @@ impl Heavy {
             regressions: Regressions::new(SkipLimits::from(&*means.config)),
             means,
             notes: Arc::clone(notes),
-            controls: Arc::default(),
+            controls,
             ends,
             threads,
             lanes,
@@ -175,11 +180,6 @@ impl Heavy {
             spans: Vec::new(),
             is_closed: false,
         })
-    }
-
-    /// The lines to its searches.
-    pub(super) fn controls(&self) -> Arc<Controls> {
-        Arc::clone(&self.controls)
     }
 
     /// What the trainings did so far.

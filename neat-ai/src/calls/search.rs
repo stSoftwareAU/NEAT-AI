@@ -129,7 +129,7 @@ pub(super) fn search(request: &Request) -> Result<Search, Error> {
     })
 }
 
-fn gpu(request: &Request) -> Result<Gpu, Error> {
+pub(super) fn gpu(request: &Request) -> Result<Gpu, Error> {
     if request.optional("library").is_some() {
         return Ok(Gpu::Beside(request.path("library")?.to_path_buf()));
     }
