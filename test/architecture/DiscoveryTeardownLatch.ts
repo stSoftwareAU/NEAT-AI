@@ -112,12 +112,7 @@ async function reportAfterTeardownBegan(body: string): Promise<WorkerReport> {
   return report;
 }
 
-/**
- * With a Discovery library loaded before teardown, the analysis pass must be
- * refused naming teardown. The lane that builds the library requires it to have
- * loaded, so this cannot pass against no library at all; elsewhere
- * `analyzeParallel` returns null without one and nothing is checked.
- */
+/** The analysis must be refused, and the refusal must name the teardown. */
 function assertAnalysisRefusedForTeardown(report: WorkerReport): void {
   if (REQUIRE_LIB) {
     assert(
@@ -125,13 +120,7 @@ function assertAnalysisRefusedForTeardown(report: WorkerReport): void {
       "NEAT_AI_DISCOVERY_REQUIRE_LIB=1 but the worker could not load the Discovery library",
     );
   }
-  if (!report.libraryLoaded) {
-    assertEquals(report.analysis, null, "no library, so no analysis");
-    return;
-  }
-  assert(report.analysis !== null, "a loaded library answers the pass");
-  assertEquals(report.analysis.success, false);
-  assertStringIncludes(report.analysis.error ?? "", "teardown has begun");
+  assertStringIncludes(report.failure ?? "", "teardown has begun");
 }
 
 Deno.test("Teardown: a worker with the library loaded starts no GPU probe or analysis once teardown has begun", async () => {
@@ -159,7 +148,8 @@ interface WorkerReport {
   libraryLoaded: boolean;
   gpuAvailable?: boolean;
   info?: { available: boolean; reason?: string };
-  analysis: { success: boolean; error?: string; errorKind?: string } | null;
+  /** Why the analysis failed, or null when it did not. */
+  failure: string | null;
   gpuLibsBefore: string[];
   gpuLibsAfter: string[];
   reasons: (string | null)[];
@@ -169,7 +159,7 @@ interface WorkerReport {
 const LOAD_ONLY = "load";
 /** Load the library and run the GPU probe, so its result is cached. */
 const PROBE_FIRST = "probe";
-/** Load the library, then park while `analyzeParallel` serialises its input. */
+/** Load the library, then park while the request is put into JSON. */
 const PARK_IN_INPUT = "park-in-input";
 
 /**
@@ -178,8 +168,8 @@ const PARK_IN_INPUT = "park-in-input";
  * which GPU driver libraries the process had mapped before and after. The
  * worker loads the Discovery library before it parks, when one is installed, so
  * the refusals under test are the ones a loaded library meets after teardown.
- * `PARK_IN_INPUT` parks inside `JSON.stringify` of the analysis input, which is
- * after `analyzeParallel`'s first check and before its native call.
+ * `PARK_IN_INPUT` parks inside `JSON.stringify` of the request, which is after
+ * the analysis asked about the GPU and before its native call.
  */
 const WORKER_BODY = (mode: string) => `
 const gpu = await import(${
@@ -199,21 +189,18 @@ const park = () => {
   Atomics.wait(gate, 0, 0);
 };
 
-let input = { requireGpu: false };
-const parkInInput = mode === ${JSON.stringify(PARK_IN_INPUT)};
-if (parkInInput && libraryLoaded) {
-  input = { requireGpu: false, parked: { toJSON: () => (park(), null) } };
-} else {
-  park();
-}
-
 let gpuAvailable;
 let info;
-if (!parkInInput) {
+let failure;
+if (mode === ${JSON.stringify(PARK_IN_INPUT)}) {
+  const parked = { toJSON: () => (park(), null) };
+  failure = await failureOf(callNative({ parked }));
+} else {
+  park();
   gpuAvailable = await lib.isRustGpuAvailable();
   info = await lib.getGpuBackendInfo();
+  failure = await failureOf(analyseNeurons({ neurons: ["output-0"] }));
 }
-const analysis = await ops.analyzeParallel(input);
 const teardownReason = latchMod.discoveryTeardownReason() ?? null;
 self.postMessage({
   phase: "done",
@@ -221,7 +208,7 @@ self.postMessage({
   libraryLoaded,
   gpuAvailable,
   info,
-  analysis,
+  failure,
   gpuLibsBefore,
   gpuLibsAfter: gpu.currentGpuLibraries(),
 });
@@ -241,8 +228,9 @@ interface LatchWorker {
 }
 
 /**
- * Starts a worker that adopts `latch`, then runs `body` with `lib`, `ops`,
- * `latchMod` and the `gate` cells in scope.
+ * Starts a worker that adopts `latch`, then runs `body` with `lib`, `latchMod`,
+ * `analyseNeurons`, `callNative` (the same call without a look at the GPU),
+ * `failureOf` and the `gate` cells in scope.
  */
 async function startLatchWorker(
   body: string,
@@ -260,9 +248,18 @@ const latchMod = await import(${
 const lib = await import(${
       JSON.stringify(moduleUrl("RustDiscoveryLibrary.ts"))
     });
-const ops = await import(${
-      JSON.stringify(moduleUrl("RustDiscoveryOperations.ts"))
+const { analyseNeurons } = await import(${
+      JSON.stringify(moduleUrl("NeuronAnalysis.ts"))
     });
+const { callNeatAiAsync } = await import(${
+      JSON.stringify(
+        new URL("../../src/utils/NeatAiLibrary.ts", import.meta.url).href,
+      )
+    });
+const callNative = (request) =>
+  callNeatAiAsync("discovery.analyseNeurons", request);
+const failureOf = (analysis) =>
+  analysis.then(() => null, (error) => error.message);
 self.onmessage = async (event) => {
   latchMod.adoptDiscoveryTeardownLatch(event.data.latch, event.data.gpuLifecycleId);
   const gate = new Int32Array(event.data.gate);
@@ -361,7 +358,21 @@ async function runLatchWorker(
   }
 }
 
-// The upstream Rust regression parks inside analyze_parallel before admission.
+/** An analysis that is let in, or not, before it opens the recording. */
+const ANALYSIS_IN_LIFECYCLE = `await failureOf(callNative({
+  recording: "/nonexistent/issue_2588.parquet",
+  creature: {
+    neurons: [{ uuid: "output-0", type: "output", squash: "IDENTITY", bias: 0 }],
+    synapses: [{ fromUUID: "input-0", toUUID: "output-0", weight: 0.4 }],
+    input: 1,
+    output: 1,
+  },
+  neurons: ["output-0"],
+  costName: "MSE",
+  gpuLifecycle: latchMod.discoveryNativeLifecycleId(),
+}))`;
+
+// The upstream Rust regression parks inside the analysis before admission.
 // Here the parent closes the actual native lease without flipping the JS latch,
 // so this real Deno FFI call cannot pass by exercising the JS refusal instead.
 Deno.test({
@@ -375,21 +386,11 @@ Deno.test({
       `
 self.postMessage({ phase: "running" });
 Atomics.wait(gate, 0, 0);
-const analysis = await ops.analyzeParallel({
-  requireGpu: false,
-  parquetFile: "/nonexistent/issue_2588.parquet",
-  creature: {
-    neurons: [{ uuid: "output-0", type: "output", squash: "IDENTITY", bias: 0 }],
-    synapses: [{ from_uuid: "input-0", to_uuid: "output-0", weight: 0.4 }],
-    input: 1,
-    output: 1,
-  },
-  focusNeurons: ["output-0"],
-});
+const failure = ${ANALYSIS_IN_LIFECYCLE};
 self.postMessage({
   phase: "done",
   teardownReason: latchMod.discoveryTeardownReason() ?? null,
-  analysis,
+  failure,
 });
 `,
       latch,
@@ -402,8 +403,7 @@ self.postMessage({
       worker.release();
       const report = await worker.next();
       assertEquals(report.teardownReason, null);
-      assertEquals(report.analysis?.success, false);
-      assertEquals(report.analysis?.errorKind, "gpu_lifecycle_closed");
+      assertStringIncludes(report.failure ?? "", "is torn down");
       safeToUnload = true;
     } finally {
       await lease.closeAdmission();
@@ -469,21 +469,11 @@ Deno.test({
       assert(id > 0n);
       worker = await startLatchWorker(
         `
-const analysis = await ops.analyzeParallel({
-  requireGpu: false,
-  parquetFile: "/nonexistent/issue_2588.parquet",
-  creature: {
-    neurons: [{ uuid: "output-0", type: "output", squash: "IDENTITY", bias: 0 }],
-    synapses: [{ from_uuid: "input-0", to_uuid: "output-0", weight: 0.4 }],
-    input: 1,
-    output: 1,
-  },
-  focusNeurons: ["output-0"],
-});
+const failure = ${ANALYSIS_IN_LIFECYCLE};
 self.postMessage({
   phase: "done",
   teardownReason: latchMod.discoveryTeardownReason() ?? null,
-  analysis,
+  failure,
 });
 `,
         new DiscoveryTeardownLatch(),
@@ -508,8 +498,7 @@ self.postMessage({
       assert(drained, "the killed child is reaped");
       const report = await worker.next();
       assertEquals(report.teardownReason, null);
-      assertEquals(report.analysis?.success, false);
-      assertEquals(report.analysis?.errorKind, "gpu_lifecycle_closed");
+      assertStringIncludes(report.failure ?? "", "is torn down");
       let late = false;
       try {
         await Deno.stat(executable + ".late");

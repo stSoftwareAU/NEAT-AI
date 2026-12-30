@@ -16,6 +16,7 @@ import type {
   CandidateSynapse,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import type { DiscoverStructure } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
+import type { NeuronFindings } from "@architecture/ErrorGuidedStructuralEvolution/NeuronAnalysis.ts";
 import type { DiscoveryPerformanceStats } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryPerformance.ts";
 import { shouldLogDiscovery } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryPerformance.ts";
 import type { PhaseDiagnostics } from "@architecture/ErrorGuidedStructuralEvolution/PhaseDiagnostics.ts";
@@ -23,30 +24,6 @@ import { isHeapCritical } from "@architecture/ErrorGuidedStructuralEvolution/Ana
 import { formatDiscoveryMemoryUsage } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryAnalysisMemory.ts";
 import { getDiscoveryMemoryUsageBytes } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 import { getLogger } from "@utils/Logger.ts";
-
-/**
- * Signature for the parallel analysis driver. Exposed so tests can inject a
- * stubbed implementation that never resolves (Issue #2420).
- *
- * `chunkDeadlineMs` is the per-chunk deadline the loop computed for this
- * chunk, or `undefined` when no per-chunk budget applies. The driver forwards
- * it to its fallback analyses so they are bounded by the chunk budget too
- * (Issue #4141).
- */
-export type ParallelAnalysisFn = (
-  ctx: AnalysisLoopContext,
-  discoverStructure: DiscoverStructure,
-  perfStats: DiscoveryPerformanceStats,
-  phaseDiagnostics: PhaseDiagnostics,
-  newFocusList: number[],
-  chunkDeadlineMs: number | undefined,
-) => Promise<[
-  CandidateNeuron[] | undefined,
-  CandidateSynapse[] | undefined,
-  CandidateSynapse | undefined,
-  CandidateSquash[] | undefined,
-  CandidateHarmfulNeuron[] | undefined,
-]>;
 
 /**
  * Default grace in milliseconds added to `perChunkMaxMs` before the
@@ -149,15 +126,15 @@ export function decideWarmUpOvershoot(args: {
 
 /**
  * Race budget in milliseconds for work that must not outlast the analysis
- * deadline (Issue #4280), for four callers: the non-native (fallback) parallel
- * analysis of one chunk, focus selection, the native-path squash analysis, and
- * the native combined analysis. The last three pass `perChunkMaxMs` of 0.
+ * deadline (Issue #4280): focus selection, the neuron analysis and the squash
+ * analysis. Only a squash analysis that has no neuron analysis before it, which
+ * would have used up the chunk's budget, passes a `perChunkMaxMs` above 0.
  *
  * Two bounds can end the race, and the earlier one wins: the per-chunk cap
  * `perChunkMaxMs + grace`, and the analysis deadline `remainingDeadlineMs +
  * grace`. A bound takes part only when it is set: the per-chunk cap needs
  * `perChunkMaxMs > 0`, and the deadline needs a finite `remainingDeadlineMs`.
- * The deadline always applies, so a slow squash or harmful-neuron analysis
+ * The deadline always applies, so a slow squash analysis
  * cannot keep discovery from answering after its deadline, even when
  * `perChunkMaxMs` is 0.
  *
@@ -205,7 +182,7 @@ async function raceBudget<T>(
 }
 
 /**
- * Deadline forwarded to a squash or harmful-neuron analysis (Issue #4280): the
+ * Deadline forwarded to a squash analysis (Issue #4280): the
  * earlier of the chunk deadline and the analysis deadline, or `undefined` when
  * that is not finite.
  */
@@ -288,7 +265,7 @@ export interface AnalysisLoopContext {
   readonly perChunkMaxMs: number;
   /**
    * Optional grace added to `perChunkMaxMs` when constructing the mid-flight
-   * timeout race against `runParallelAnalysis` (Issue #2420). Defaults to
+   * timeout races of a chunk's analyses (Issue #2420). Defaults to
    * {@link DEFAULT_PER_CHUNK_GRACE_MS}.
    */
   readonly perChunkGraceMs?: number;
@@ -301,13 +278,6 @@ export interface AnalysisLoopContext {
    * to Date.now. Production code should not set this.
    */
   readonly now?: () => number;
-  /**
-   * Optional override for the parallel analysis driver (Issue #2420). Tests
-   * can inject a stubbed implementation (e.g. one that never resolves) to
-   * exercise the mid-flight timeout path. Production code should not set
-   * this.
-   */
-  readonly runParallelAnalysis?: ParallelAnalysisFn;
   /**
    * Optional probe for the in-loop heap-critical guard (Issue #2735).
    * Defaults to sampling the real heap via `isHeapCritical(config.memory)`.
@@ -390,61 +360,72 @@ function logCandidate(
 function countFallbackCandidates<
   T extends { expectedCreatureScoreGain: number; comment?: string },
 >(
-  candidates: T[] | undefined,
+  candidates: T[],
 ): number {
-  return (candidates ?? []).filter((c) =>
+  return candidates.filter((c) =>
     classifyCandidateTag(c.expectedCreatureScoreGain, c.comment) ===
       "FALLBACK"
   ).length;
 }
 
-/**
- * Logs candidate details for helpful synapses, neurons, and harmful entries.
- */
-function logAllCandidates(
+/** Logs how much a neuron analysis found, and every candidate. */
+function logFindings(discoveryID: string, findings: NeuronFindings): void {
+  const {
+    helpfulSynapses = [],
+    helpfulNeurons = [],
+    coordinatedStructuralCandidates = [],
+    harmfulSynapse,
+    synapses,
+    neurons,
+  } = findings;
+  const counts = [
+    `helpful synapses: ${helpfulSynapses.length} (fallback ${
+      countFallbackCandidates(helpfulSynapses)
+    })`,
+    `helpful neurons: ${helpfulNeurons.length} (fallback ${
+      countFallbackCandidates(helpfulNeurons)
+    })`,
+    `coordinated-structural: ${coordinatedStructuralCandidates.length}`,
+    `harmful synapse removals: ${harmfulSynapse ? 1 : 0}`,
+  ];
+  if (synapses?.candidatesFound !== undefined) {
+    counts.push(
+      `synapse meta: found=${synapses.candidatesFound} returned=${synapses.candidatesReturned}`,
+    );
+  }
+  if (neurons?.candidatesFound !== undefined) {
+    counts.push(
+      `neuron meta: found=${neurons.candidatesFound} returned=${neurons.candidatesReturned}`,
+    );
+  }
+  getLogger().info(
+    `Discovery ${blue(discoveryID)} candidate collection ${counts.join(", ")}`,
+  );
+
+  const log = (
+    scope: "SYNAPSE" | "NEURON" | "HARMFUL-SYNAPSE",
+    candidate: CandidateSynapse | CandidateNeuron,
+  ) =>
+    logCandidate(
+      discoveryID,
+      scope,
+      candidate.fromNeuronUuid,
+      candidate.toNeuronUuid,
+      candidate.expectedCreatureScoreGain,
+      candidate.improvedCount,
+      candidate.totalCount,
+      candidate.comment,
+    );
+  for (const candidate of helpfulSynapses) log("SYNAPSE", candidate);
+  for (const candidate of helpfulNeurons) log("NEURON", candidate);
+  if (harmfulSynapse) log("HARMFUL-SYNAPSE", harmfulSynapse);
+}
+
+function logHarmfulNeurons(
   discoveryID: string,
-  addHelpfulSynapse: CandidateSynapse[] | undefined,
-  addHelpfulNeurons: CandidateNeuron[] | undefined,
-  removeHarmfulSynapse: CandidateSynapse | undefined,
-  removeHarmfulNeurons: CandidateHarmfulNeuron[] | undefined,
+  harmfulNeurons: CandidateHarmfulNeuron[],
 ): void {
-  for (const candidate of addHelpfulSynapse ?? []) {
-    logCandidate(
-      discoveryID,
-      "SYNAPSE",
-      candidate.fromNeuronUuid,
-      candidate.toNeuronUuid,
-      candidate.expectedCreatureScoreGain,
-      candidate.improvedCount,
-      candidate.totalCount,
-      candidate.comment,
-    );
-  }
-  for (const candidate of addHelpfulNeurons ?? []) {
-    logCandidate(
-      discoveryID,
-      "NEURON",
-      candidate.fromNeuronUuid,
-      candidate.toNeuronUuid,
-      candidate.expectedCreatureScoreGain,
-      candidate.improvedCount,
-      candidate.totalCount,
-      candidate.comment,
-    );
-  }
-  if (removeHarmfulSynapse) {
-    logCandidate(
-      discoveryID,
-      "HARMFUL-SYNAPSE",
-      removeHarmfulSynapse.fromNeuronUuid,
-      removeHarmfulSynapse.toNeuronUuid,
-      removeHarmfulSynapse.expectedCreatureScoreGain,
-      removeHarmfulSynapse.improvedCount,
-      removeHarmfulSynapse.totalCount,
-      removeHarmfulSynapse.comment,
-    );
-  }
-  for (const candidate of removeHarmfulNeurons ?? []) {
+  for (const candidate of harmfulNeurons) {
     logCandidate(
       discoveryID,
       "HARMFUL-NEURON",
@@ -732,41 +713,30 @@ export async function runAnalysisLoop(
         : undefined;
       // Chunks run strictly in order: each chunk's analysis must finish before
       // the next one starts, so this await is intentionally sequential.
-      const combinedPromise = discoverStructure.ensureRustCombinedAnalysis(
+      const analysisPromise = discoverStructure.analyseSelectedNeurons(
         chunk,
-        true, // includeSynapse
-        true, // includeNeuron
         chunkDeadlineMs,
       );
       // Issue #4280: the native call gets `chunkDeadlineMs`, but a promise that
       // never settles would still hold the loop. Race it against the analysis
       // deadline plus grace only, not the per-chunk cap: the native call
       // already stops at the per-chunk deadline, and racing at the same instant
-      // would clip a well-behaved return. The abandoned promise stays tracked
-      // by `combinedAnalysisTail`, which the bounded cleanup drains.
-      const combinedBudgetMs = analysisRaceBudgetMs(
+      // would clip a well-behaved return. The bounded cleanup waits for the
+      // abandoned call.
+      const analysisBudgetMs = analysisRaceBudgetMs(
         0,
         chunkGraceMs,
         ctx.getTimeoutTS() - now(),
       );
       // deno-lint-ignore no-await-in-loop
-      const combinedRace = await raceBudget(combinedPromise, combinedBudgetMs);
-      if (combinedRace.kind === "timeout") {
-        combinedPromise.catch((error: unknown) => {
-          getLogger().warn(
-            `[Neat] Discovery ${
-              blue(ID)
-            } abandoned native combined analysis later failed: ${
-              String(error)
-            }`,
-          );
-        });
+      const analysisRace = await raceBudget(analysisPromise, analysisBudgetMs);
+      if (analysisRace.kind === "timeout") {
         perfStats.rustCombinedAnalysisTime += now() - chunkStart;
         getLogger().warn(
           `[Neat] Discovery ${
             blue(ID)
           } native combined analysis still running ${
-            format(combinedBudgetMs, { ignoreZero: true })
+            format(analysisBudgetMs, { ignoreZero: true })
           } after it started on chunk ${chunkIdx}/${chunks.length}, past the analysis deadline + grace ${
             format(chunkGraceMs, { ignoreZero: true })
           }; abandoning it and answering with the candidates found so far (Issue #4280)`,
@@ -774,305 +744,111 @@ export async function runAnalysisLoop(
         iterationStalled = true;
         break;
       }
-      const combinedResult = combinedRace.value;
+      const findings = analysisRace.value;
       const chunkElapsed = now() - chunkStart;
       perfStats.rustCombinedAnalysisTime += chunkElapsed;
       chunksSubmitted++;
       if (retryAttempt === 0) firstPassChunksSubmitted++;
-      if (combinedResult) {
+      if (findings) {
         chunksWithNativeResult++;
         if (retryAttempt === 0) {
           firstPassChunksWithNativeResult++;
-          // The native call stops at its own deadline and still reports
-          // success with partial results, so a returned result is not proof
-          // the chunk was fully analysed.
-          if (combinedResult.truncated) deadlineCutFirstPassFlag = true;
+          // The native call stops at its own deadline and still answers with
+          // what it found, so an answer is no proof that it looked at every
+          // neuron.
+          if (findings.cutShort) deadlineCutFirstPassFlag = true;
         }
         ctx.refreshAnalysisTimeout(discoverStructure);
       }
 
       if (shouldLogDiscovery(config)) {
-        const gpuInfo = describeGpuUsage(combinedResult);
         getLogger().info(
           `Discovery ${
             blue(ID)
           } rust combined analysis chunk ${chunkIdx}/${chunks.length} (${chunk.length} neuron${
             chunk.length === 1 ? "" : "s"
-          }) in ${
-            yellow(format(chunkElapsed, { ignoreZero: true }))
-          }${gpuInfo}`,
+          }) in ${yellow(format(chunkElapsed, { ignoreZero: true }))}${
+            describeGpuUsage(findings)
+          }`,
         );
+        if (findings) logFindings(ID, findings);
       }
 
-      phaseDiagnostics.enterPhase("analysis_parallel");
-      let addHelpfulNeurons: CandidateNeuron[] | undefined;
-      let coordinatedStructuralCandidates:
-        | import("./CoordinatedStructuralCandidate.ts").CoordinatedStructuralCandidate[]
-        | undefined;
-      let addHelpfulSynapse: CandidateSynapse[] | undefined;
-      let removeHarmfulSynapse: CandidateSynapse | undefined;
-      let removeHarmfulNeurons: CandidateHarmfulNeuron[] | undefined;
+      // Activation functions are looked at in either case, since that needs no
+      // GPU. A finished neuron analysis has used up the chunk's budget, so
+      // there only the analysis deadline counts. A squash analysis that the
+      // deadline stops lacks the candidates of the neurons it did not reach, so
+      // it reports the cut, and the outcome names it rather than claiming
+      // `completed`.
+      phaseDiagnostics.enterPhase("analysis_squash");
+      const squashStartTime = now();
+      const harmfulNeurons: CandidateHarmfulNeuron[] = [];
+      let squashDeadlineCut = false;
+      const squashPromise = discoverStructure.analyzeSelectedNeuronsSquashes(
+        chunk,
+        harmfulNeurons,
+        analysisDeadlineFor(
+          findings ? undefined : chunkDeadlineMs,
+          ctx.getTimeoutTS(),
+        ),
+        () => {
+          squashDeadlineCut = true;
+        },
+      );
+      const squashBudgetMs = analysisRaceBudgetMs(
+        findings ? 0 : ctx.perChunkMaxMs,
+        chunkGraceMs,
+        ctx.getTimeoutTS() - now(),
+      );
+      // deno-lint-ignore no-await-in-loop
+      const squashRace = await raceBudget(squashPromise, squashBudgetMs);
+      const squashTimedOut = squashRace.kind === "timeout";
       let candidateSquashes: CandidateSquash[] | undefined;
-      let squashTimedOut = false;
-
-      const parallelStartTime = now();
-      // Map the first call's outcome rather than issuing a second native
-      // analysis: a failed chunk is not re-run without the per-chunk deadline
-      // (Issue #4141). Mapping is synchronous, so there is nothing to await.
-      const candidateBundle = discoverStructure
-        .mapRustAnalysisCandidates(combinedResult, chunk);
-      const candidateCollectionTime = now() - parallelStartTime;
-
-      if (candidateBundle) {
-        phaseDiagnostics.enterPhase("analysis_loop");
-        addHelpfulSynapse = candidateBundle.helpfulSynapses;
-        removeHarmfulSynapse = candidateBundle.harmfulSynapse;
-        addHelpfulNeurons = candidateBundle.helpfulNeurons;
-        coordinatedStructuralCandidates =
-          candidateBundle.coordinatedStructuralCandidates;
-        ctx.refreshAnalysisTimeout(discoverStructure);
-
-        // Issue #2642: Drop the cached raw Rust analysis buffer now that
-        // candidates have been mapped out of it. The squash-analysis step
-        // below allocates aggressively (parquet records per focus neuron,
-        // activation traces, derivative maps), so releasing the prior
-        // chunk's full {helpful/harmful synapses + helpful neurons +
-        // diagnostics} payload here lets V8 reclaim it before squash
-        // allocates. Mapping in `mapRustAnalysisCandidates` already
-        // produced fresh `CandidateSynapse` / `CandidateNeuron` copies, so
-        // the bundle is independent of the cache.
-        discoverStructure.releaseCombinedRustAnalysisCache();
-
-        if (shouldLogDiscovery(config)) {
-          const helpfulSynapseCount = addHelpfulSynapse?.length ?? 0;
-          const helpfulNeuronCount = addHelpfulNeurons?.length ?? 0;
-          const coordinatedCount = coordinatedStructuralCandidates?.length ?? 0;
-          const harmfulSynapseCount = removeHarmfulSynapse ? 1 : 0;
-          const fallbackSynapses = countFallbackCandidates(addHelpfulSynapse);
-          const fallbackNeurons = countFallbackCandidates(addHelpfulNeurons);
-
-          const synapseMeta = candidateBundle.synapseMetadata;
-          const neuronMeta = candidateBundle.neuronMetadata;
-          const synapseMetaText = synapseMeta
-            ? `, synapse meta: found=${synapseMeta.candidatesFound} returned=${synapseMeta.candidatesReturned}`
-            : "";
-          const neuronMetaText = neuronMeta
-            ? `, neuron meta: found=${neuronMeta.candidatesFound} returned=${neuronMeta.candidatesReturned}`
-            : "";
-
-          getLogger().info(
-            `Discovery ${blue(ID)} candidate collection ${
-              yellow(format(candidateCollectionTime, {
-                ignoreZero: true,
-              }))
-            } helpful synapses: ${helpfulSynapseCount} (fallback ${fallbackSynapses}), helpful neurons: ${helpfulNeuronCount} (fallback ${fallbackNeurons}), coordinated-structural: ${coordinatedCount}, harmful synapse removals: ${harmfulSynapseCount}${synapseMetaText}${neuronMetaText}`,
-          );
-
-          logAllCandidates(
-            ID,
-            addHelpfulSynapse,
-            addHelpfulNeurons,
-            removeHarmfulSynapse,
-            undefined,
-          );
-        }
-
-        const squashStartTime = now();
-        // Issue #2483: Drain harmful neurons that the squash analyser
-        // detects above MAX_REASONABLE_SQUASH_ERROR — they used to be only
-        // logged, leaving the bad neuron in place to break WASM
-        // compilation downstream. Now they feed into removeHarmfulNeurons.
-        const squashHarmfulSink: CandidateHarmfulNeuron[] = [];
-        // Issue #4280: the squash analysis loads records per neuron, so a read
-        // that never settles would hold the whole request. Race it against the
-        // analysis deadline plus grace, like focus selection. A rejection
-        // before the timer fires propagates unchanged.
-        const squashBudgetMs = analysisRaceBudgetMs(
-          0,
-          chunkGraceMs,
-          ctx.getTimeoutTS() - now(),
-        );
-        // The analysis deadline, not the per-chunk one: the native combined
-        // analysis has already used up the chunk's budget, so squash would
-        // otherwise stop at once on GPU hosts. A squash the deadline stops
-        // returns without the cut neurons' candidates, so it reports the cut
-        // and the outcome names it rather than claiming `completed`.
-        let squashDeadlineCut = false;
-        const squashPromise = discoverStructure.analyzeSelectedNeuronsSquashes(
-          chunk,
-          squashHarmfulSink,
-          analysisDeadlineFor(undefined, ctx.getTimeoutTS()),
-          () => {
-            squashDeadlineCut = true;
-          },
-        );
-        // deno-lint-ignore no-await-in-loop
-        const squashRace = await raceBudget(squashPromise, squashBudgetMs);
-        if (squashRace.kind === "timeout") {
-          squashPromise.catch((error: unknown) => {
-            getLogger().warn(
-              `[Neat] Discovery ${
-                blue(ID)
-              } abandoned squash analysis later failed: ${String(error)}`,
-            );
-          });
+      if (squashTimedOut) {
+        squashPromise.catch((error: unknown) => {
           getLogger().warn(
-            `[Neat] Discovery ${blue(ID)} squash analysis still running ${
-              format(squashBudgetMs, { ignoreZero: true })
-            } after it started on chunk ${chunkIdx}/${chunks.length}, past the analysis deadline + grace ${
-              format(Math.max(0, chunkGraceMs), { ignoreZero: true })
-            }; abandoning it and answering with the candidates found so far (Issue #4280)`,
+            `[Neat] Discovery ${
+              blue(ID)
+            } abandoned squash analysis later failed: ${String(error)}`,
           );
-          candidateSquashes = undefined;
-          squashTimedOut = true;
-          // Keep going to `accumulateResults` so the native candidates
-          // already mapped for this chunk are not lost.
-          iterationStalled = true;
-        } else {
-          candidateSquashes = squashRace.value;
-          if (squashDeadlineCut) {
-            if (retryAttempt === 0) deadlineCutFirstPassFlag = true;
-            if (shouldLogDiscovery(config)) {
-              getLogger().info(
-                `Discovery ${
-                  blue(ID)
-                } squash analysis on chunk ${chunkIdx}/${chunks.length} stopped at the analysis deadline before every neuron was analysed (Issue #4280)`,
-              );
-            }
-          }
-        }
-        if (!squashTimedOut && squashHarmfulSink.length > 0) {
-          removeHarmfulNeurons = removeHarmfulNeurons
-            ? [...removeHarmfulNeurons, ...squashHarmfulSink]
-            : squashHarmfulSink;
-        }
-        ctx.refreshAnalysisTimeout(discoverStructure);
-        const squashTime = now() - squashStartTime;
-        perfStats.squashAnalysisTime += squashTime;
-        if (shouldLogDiscovery(config)) {
-          logSquashResults(ID, squashTime, candidateSquashes);
-        }
+        });
+        getLogger().warn(
+          `[Neat] Discovery ${blue(ID)} squash analysis still running ${
+            format(squashBudgetMs, { ignoreZero: true })
+          } after it started on chunk ${chunkIdx}/${chunks.length}, past its budget + grace ${
+            format(chunkGraceMs, { ignoreZero: true })
+          }; abandoning it and answering with the candidates found so far (Issue #4280)`,
+        );
+        iterationStalled = true;
       } else {
-        const analysisFn: ParallelAnalysisFn = ctx.runParallelAnalysis ??
-          runParallelAnalysis;
-        // Race the parallel analysis against the race budget so a hung or
-        // slow driver cannot burn the whole analysis cycle or keep discovery
-        // from answering past its deadline (Issue #4280). The budget is the
-        // per-chunk cap when set, and the analysis deadline in every case. This
-        // gives up on the in-flight Promise but does not cancel any native Rust
-        // work already executing — JS cannot interrupt it, though the event loop
-        // stays free (Issue #4126). Abandoned squash work
-        // stops through the deadline forwarded in
-        // runParallelAnalysis. The race is a structural defence for async
-        // drivers (and for tests) and ensures we stop submitting further chunks
-        // even when the stall guard below can't observe the chunk (Issue #2420).
-        const graceMs = ctx.perChunkGraceMs ?? DEFAULT_PER_CHUNK_GRACE_MS;
-        const remainingDeadlineMs = ctx.getTimeoutTS() - now();
-        const budgetMs = analysisRaceBudgetMs(
-          ctx.perChunkMaxMs,
-          graceMs,
-          remainingDeadlineMs,
-        );
-        type AnalysisTuple = [
-          CandidateNeuron[] | undefined,
-          CandidateSynapse[] | undefined,
-          CandidateSynapse | undefined,
-          CandidateSquash[] | undefined,
-          CandidateHarmfulNeuron[] | undefined,
-        ];
-        let analysisResults: AnalysisTuple | undefined;
-        let timedOut = false;
-        const analysisPromise = analysisFn(
-          ctx,
-          discoverStructure,
-          perfStats,
-          phaseDiagnostics,
-          chunk,
-          chunkDeadlineMs,
-        );
-        if (budgetMs > 0) {
-          // Ensure unhandled rejection from a detached analysis promise is
-          // swallowed after a timeout — we intentionally stop awaiting it.
-          analysisPromise.catch(() => {});
-          // deno-lint-ignore no-await-in-loop
-          const raceResult = await raceBudget(analysisPromise, budgetMs);
-          if (raceResult.kind === "timeout") {
-            timedOut = true;
-            if (shouldLogDiscovery(config)) {
-              // The per-chunk cap is the binding bound when it is set and does
-              // not exceed the remaining deadline (ties go to the cap).
-              const perChunkBinding = ctx.perChunkMaxMs > 0 &&
-                (!Number.isFinite(remainingDeadlineMs) ||
-                  ctx.perChunkMaxMs <= Math.max(0, remainingDeadlineMs));
-              const graceText = yellow(
-                format(Math.max(0, graceMs), { ignoreZero: true }),
-              );
-              const reason = perChunkBinding
-                ? `analysis exceeded per-chunk budget ${
-                  yellow(format(ctx.perChunkMaxMs, { ignoreZero: true }))
-                } + grace ${graceText}`
-                : `analysis deadline reached, + grace ${graceText}`;
-              getLogger().info(
-                `Discovery ${
-                  blue(ID)
-                } chunk ${chunkIdx}/${chunks.length} aborted mid-flight after ${
-                  yellow(format(budgetMs, { ignoreZero: true }))
-                } (${reason})`,
-              );
-            }
-          } else {
-            analysisResults = raceResult.value;
+        candidateSquashes = squashRace.value;
+        if (squashDeadlineCut) {
+          if (findings && retryAttempt === 0) deadlineCutFirstPassFlag = true;
+          if (shouldLogDiscovery(config)) {
+            getLogger().info(
+              `Discovery ${
+                blue(ID)
+              } squash analysis on chunk ${chunkIdx}/${chunks.length} stopped at the analysis deadline before every neuron was analysed (Issue #4280)`,
+            );
           }
-        } else {
-          // deno-lint-ignore no-await-in-loop
-          analysisResults = await analysisPromise;
-        }
-
-        if (timedOut) {
-          iterationStalled = true;
-          break;
-        }
-
-        phaseDiagnostics.enterPhase("analysis_loop");
-        [
-          addHelpfulNeurons,
-          addHelpfulSynapse,
-          removeHarmfulSynapse,
-          candidateSquashes,
-          removeHarmfulNeurons,
-        ] = analysisResults!;
-
-        if (shouldLogDiscovery(config)) {
-          logAllCandidates(
-            ID,
-            addHelpfulSynapse,
-            addHelpfulNeurons,
-            removeHarmfulSynapse,
-            removeHarmfulNeurons,
-          );
         }
       }
+      ctx.refreshAnalysisTimeout(discoverStructure);
+      const squashTime = now() - squashStartTime;
+      perfStats.squashAnalysisTime += squashTime;
+      if (shouldLogDiscovery(config)) {
+        logSquashResults(ID, squashTime, candidateSquashes);
+        if (!squashTimedOut) logHarmfulNeurons(ID, harmfulNeurons);
+      }
+      phaseDiagnostics.enterPhase("analysis_loop");
 
+      // What was found is kept, also when the squash analysis was abandoned.
       accumulateResults(
         discoverResult,
-        addHelpfulNeurons,
-        coordinatedStructuralCandidates,
-        addHelpfulSynapse,
-        removeHarmfulSynapse,
+        findings,
         candidateSquashes,
-        removeHarmfulNeurons,
+        squashTimedOut ? [] : harmfulNeurons,
       );
-
-      // Issue #2642: Drop the per-chunk Rust analysis result buffer as soon
-      // as candidates have been accumulated. Without this release the cache
-      // holds the previous chunk's helpful/harmful synapse and neuron arrays
-      // (plus diagnostics) until the next chunk's `ensureRustCombinedAnalysis`
-      // overwrites them, so peak heap is roughly two chunks' worth of
-      // analysis result. Releasing here lets V8 reclaim the prior chunk's
-      // buffer before the next FFI call allocates its own, which materially
-      // lowers the chance of tripping the `MemoryMonitor` CRITICAL
-      // threshold at the extension boundary.
-      discoverStructure.releaseCombinedRustAnalysisCache();
 
       // The squash analysis was abandoned past the deadline: stop here, so no
       // further chunk waits on the same stuck record reads (Issue #4280).
@@ -1307,17 +1083,12 @@ export async function runAnalysisLoop(
 }
 
 /**
- * Renders a short suffix describing which scopes used the GPU for a combined
- * analysis result. Used for per-chunk logging (Issue #2380).
+ * Renders a short suffix describing which halves of a neuron analysis used the
+ * GPU. Used for per-chunk logging (Issue #2380).
  */
-function describeGpuUsage(
-  combinedResult:
-    | import("./RustDiscovery.ts").RustAnalyzeAllResult
-    | undefined,
-): string {
-  if (!combinedResult) return "";
-  const synapseGpu = combinedResult.synapse?.gpuUsed;
-  const neuronGpu = combinedResult.neuron?.gpuUsed;
+function describeGpuUsage(findings: NeuronFindings | undefined): string {
+  const synapseGpu = findings?.synapses?.gpuUsed;
+  const neuronGpu = findings?.neurons?.gpuUsed;
   if (synapseGpu === undefined && neuronGpu === undefined) return "";
   const parts: string[] = [];
   if (synapseGpu !== undefined) {
@@ -1355,185 +1126,33 @@ function logSquashResults(
   );
 }
 
-async function runParallelAnalysis(
-  ctx: AnalysisLoopContext,
-  discoverStructure: DiscoverStructure,
-  perfStats: DiscoveryPerformanceStats,
-  phaseDiagnostics: PhaseDiagnostics,
-  newFocusList: number[],
-  chunkDeadlineMs: number | undefined,
-): Promise<[
-  CandidateNeuron[] | undefined,
-  CandidateSynapse[] | undefined,
-  CandidateSynapse | undefined,
-  CandidateSquash[] | undefined,
-  CandidateHarmfulNeuron[] | undefined,
-]> {
-  const { config, ID } = ctx;
-  // Issue #4280: bound the squash analysis by the same deadline as the
-  // race, so abandoned work stops.
-  const analysisDeadlineMs = analysisDeadlineFor(
-    chunkDeadlineMs,
-    ctx.getTimeoutTS(),
-  );
-
-  const runAnalysisPhase = <T>(
-    label: string,
-    executor: () => Promise<T>,
-  ): Promise<T> => {
-    const stopTracking = phaseDiagnostics.startParallelPhase(label);
-    return executor()
-      .finally(() => {
-        stopTracking();
-      });
-  };
-
-  const neuronPromise = runAnalysisPhase(
-    "analyze_neurons",
-    async () => {
-      const neuronAnalyzeStart = Date.now();
-      const helpfulNeurons = await discoverStructure
-        .analyzeMissingNeurons(newFocusList, chunkDeadlineMs);
-      ctx.refreshAnalysisTimeout(discoverStructure);
-      const neuronAnalyzeTime = Date.now() - neuronAnalyzeStart;
-      perfStats.neuronAnalysisTime += neuronAnalyzeTime;
-      if (shouldLogDiscovery(config)) {
-        getLogger().info(
-          `Discovery ${blue(ID)} analyze neurons time ${
-            yellow(format(neuronAnalyzeTime, { ignoreZero: true }))
-          } found ${
-            helpfulNeurons ? helpfulNeurons.length : 0
-          } neuron candidates`,
-        );
-      }
-      return helpfulNeurons;
-    },
-  );
-
-  const synapsePromise = runAnalysisPhase(
-    "analyze_helpful",
-    async () => {
-      const analyzeStartTime = Date.now();
-      const helpfulSynapses = await discoverStructure
-        .analyzeSelectedNeurons(newFocusList, chunkDeadlineMs);
-      ctx.refreshAnalysisTimeout(discoverStructure);
-      const analyzeTime = Date.now() - analyzeStartTime;
-      perfStats.synapseAnalysisTime += analyzeTime;
-      if (shouldLogDiscovery(config)) {
-        getLogger().info(
-          `Discovery ${blue(ID)} analyze synapses time ${
-            yellow(format(analyzeTime, { ignoreZero: true }))
-          } found ${helpfulSynapses ? helpfulSynapses.length : 0} candidate${
-            helpfulSynapses && helpfulSynapses.length === 1 ? "" : "s"
-          }`,
-        );
-      }
-      return helpfulSynapses;
-    },
-  );
-
-  const harmfulPromise = runAnalysisPhase(
-    "analyze_harmful",
-    async () => {
-      const harmfulStartTime = Date.now();
-      const harmfulSynapse = await discoverStructure
-        .analyzeSelectedNeuronsForRemoval(newFocusList, chunkDeadlineMs);
-      ctx.refreshAnalysisTimeout(discoverStructure);
-      const harmfulTime = Date.now() - harmfulStartTime;
-      perfStats.harmfulSynapseAnalysisTime += harmfulTime;
-      if (shouldLogDiscovery(config)) {
-        getLogger().info(
-          `Discovery ${blue(ID)} analyze harmful time ${
-            yellow(format(harmfulTime, { ignoreZero: true }))
-          } found ${harmfulSynapse ? 1 : 0} candidates`,
-        );
-      }
-      return harmfulSynapse;
-    },
-  );
-
-  const harmfulNeurons: CandidateHarmfulNeuron[] = [];
-  const squashPromise = runAnalysisPhase(
-    "analyze_squash",
-    async () => {
-      const squashStartTime = Date.now();
-      const squashes = await discoverStructure
-        .analyzeSelectedNeuronsSquashes(
-          newFocusList,
-          harmfulNeurons,
-          analysisDeadlineMs,
-        );
-      ctx.refreshAnalysisTimeout(discoverStructure);
-      const squashTime = Date.now() - squashStartTime;
-      perfStats.squashAnalysisTime += squashTime;
-      if (shouldLogDiscovery(config)) {
-        logSquashResults(ID, squashTime, squashes);
-      }
-      return squashes;
-    },
-  );
-
-  const [missingNeurons, helpfulSynapses, harmfulSynapse, squashes] =
-    await Promise.all([
-      neuronPromise,
-      synapsePromise,
-      harmfulPromise,
-      squashPromise,
-    ]);
-  return [
-    missingNeurons,
-    helpfulSynapses,
-    harmfulSynapse,
-    squashes,
-    harmfulNeurons,
-  ];
-}
-
 function accumulateResults(
-  discoverResult: DiscoverResult,
-  addHelpfulNeurons: CandidateNeuron[] | undefined,
-  coordinatedStructuralCandidates:
-    | import("./CoordinatedStructuralCandidate.ts").CoordinatedStructuralCandidate[]
-    | undefined,
-  addHelpfulSynapse: CandidateSynapse[] | undefined,
-  removeHarmfulSynapse: CandidateSynapse | undefined,
+  result: DiscoverResult,
+  findings: NeuronFindings | undefined,
   candidateSquashes: CandidateSquash[] | undefined,
-  removeHarmfulNeurons: CandidateHarmfulNeuron[] | undefined,
+  harmfulNeurons: CandidateHarmfulNeuron[],
 ): void {
-  if (addHelpfulNeurons && addHelpfulNeurons.length > 0) {
-    discoverResult.addHelpfulNeurons = [
-      ...(discoverResult.addHelpfulNeurons ?? []),
-      ...addHelpfulNeurons,
-    ];
-  }
-  if (
-    coordinatedStructuralCandidates &&
-    coordinatedStructuralCandidates.length > 0
-  ) {
-    discoverResult.coordinatedStructuralCandidates = [
-      ...(discoverResult.coordinatedStructuralCandidates ?? []),
-      ...coordinatedStructuralCandidates,
-    ];
-  }
-  if (addHelpfulSynapse && addHelpfulSynapse.length > 0) {
-    discoverResult.addHelpfulSynapses = [
-      ...(discoverResult.addHelpfulSynapses ?? []),
-      ...addHelpfulSynapse,
-    ];
-  }
-  if (removeHarmfulSynapse && !discoverResult.removeHarmfulSynapse) {
-    discoverResult.removeHarmfulSynapse = removeHarmfulSynapse;
-  }
-  if (candidateSquashes && candidateSquashes.length > 0) {
-    discoverResult.candidateSquashes = [
-      ...(discoverResult.candidateSquashes ?? []),
-      ...candidateSquashes,
-    ];
-  }
-  if (removeHarmfulNeurons && removeHarmfulNeurons.length > 0) {
-    discoverResult.removeHarmfulNeurons = [
-      ...(discoverResult.removeHarmfulNeurons ?? []),
-      ...removeHarmfulNeurons,
-    ];
-  }
+  const append = <T>(all: T[] | undefined, more: T[] | undefined) =>
+    more?.length ? [...(all ?? []), ...more] : all;
+  result.addHelpfulNeurons = append(
+    result.addHelpfulNeurons,
+    findings?.helpfulNeurons,
+  );
+  result.coordinatedStructuralCandidates = append(
+    result.coordinatedStructuralCandidates,
+    findings?.coordinatedStructuralCandidates,
+  );
+  result.addHelpfulSynapses = append(
+    result.addHelpfulSynapses,
+    findings?.helpfulSynapses,
+  );
+  result.removeHarmfulSynapse ??= findings?.harmfulSynapse;
+  result.candidateSquashes = append(
+    result.candidateSquashes,
+    candidateSquashes,
+  );
+  result.removeHarmfulNeurons = append(
+    result.removeHarmfulNeurons,
+    harmfulNeurons,
+  );
 }

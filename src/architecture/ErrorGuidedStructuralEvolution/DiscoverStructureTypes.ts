@@ -5,11 +5,7 @@
  * recording, analysis, focus selection, and application phases.
  */
 
-import type {
-  CoordinatedStructuralCandidate,
-  RemoveNeuronCompensationData,
-} from "@architecture/ErrorGuidedStructuralEvolution/CoordinatedStructuralCandidate.ts";
-import type { TaskDescriptor } from "@costs/CostTaskDescriptor.ts";
+import type { RemoveNeuronCompensationData } from "@architecture/ErrorGuidedStructuralEvolution/CoordinatedStructuralCandidate.ts";
 import type { RequiredMemoryConfig } from "@config/MemoryConfig.ts";
 
 export interface DiscoverRecord {
@@ -152,23 +148,6 @@ export interface CandidateHarmfulNeuron {
   compensation?: RemoveNeuronCompensationData;
 }
 
-export interface CandidateAnalysisBundle {
-  helpfulSynapses?: CandidateSynapse[];
-  harmfulSynapse?: CandidateSynapse;
-  helpfulNeurons?: CandidateNeuron[];
-  coordinatedStructuralCandidates?: CoordinatedStructuralCandidate[];
-  /**
-   * Optional metadata returned by NEAT-AI-Discovery for the synapse analysis path.
-   * Used for logging only.
-   */
-  synapseMetadata?: { candidatesFound: number; candidatesReturned: number };
-  /**
-   * Optional metadata returned by NEAT-AI-Discovery for the neuron analysis path.
-   * Used for logging only.
-   */
-  neuronMetadata?: { candidatesFound: number; candidatesReturned: number };
-}
-
 export type FocusSelectionMode =
   | "weighted"
   | "forced"
@@ -225,17 +204,12 @@ export interface DiscoverStructureOptions {
    */
   rustFlushBytesThreshold?: number;
 
-  /**
-   * Structural descriptor of the configured cost (Issue #2785), sent to
-   * Discovery on `analyzeParallel`. When omitted, the neutral `OTHER`
-   * descriptor is used.
-   */
-  taskDescriptor?: TaskDescriptor;
+  /** The name of the cost. Omitted, no particular cost is assumed. */
+  costName?: string;
 
   /**
-   * Analysis-phase memory budget in megabytes forwarded to Discovery on
-   * `analyze_parallel` (Issue #3432). Omitted or `<= 0` means no Rust-side
-   * budget is sent, which is Discovery's "unbounded" mode.
+   * How much memory, in megabytes, an analysis may use (Issue #3432). Omitted
+   * or `<= 0` means that there is no limit.
    */
   maxAnalysisMemoryMb?: number;
 

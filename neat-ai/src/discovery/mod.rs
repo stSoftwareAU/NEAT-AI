@@ -1,6 +1,7 @@
 //! Discovery: the search for structural improvements. Here are the choice of
 //! what to try, and what is remembered between runs.
 
+pub mod analysis;
 pub mod cache_entry;
 pub mod cache_eviction;
 pub mod cache_key;

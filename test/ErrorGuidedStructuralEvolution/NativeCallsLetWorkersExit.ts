@@ -1,6 +1,6 @@
 /**
- * Native Discovery analysis and data calls let workers terminate while native
- * work is parked, and the analysis path awaits its result (Issues #4126, #4216).
+ * Native calls let workers terminate while native work is parked (Issues #4126,
+ * #4216).
  *
  * A synchronous FFI call parks a worker thread inside native code. When the
  * analysis is abandoned at its deadline, `Worker.terminate()` cannot stop that
@@ -11,10 +11,9 @@
  * Deno FFI documents that a symbol declared `nonblocking: true` runs on a separate
  * thread and returns a promise, whereas a blocking call parks the calling thread
  * (https://docs.deno.com/runtime/reference/deno_namespace_apis/#deno.dlopen). The
- * C library `sleep` stand-in mirrors that contract. It cannot exercise NEAT-AI-Discovery's
- * real `analyze_parallel`: the library is not available in CI, and the real-library
- * discovery tests in `test/discovery` are gated on it. The stand-in therefore pins
- * the process-exit property of the declaration `RUST_DISCOVERY_SYMBOLS` ships.
+ * C library `sleep` stand-in mirrors that contract. It cannot exercise a real
+ * analysis, which needs a GPU. It pins the process-exit property of the
+ * declarations that `RUST_DISCOVERY_SYMBOLS` and `NEAT_AI_SYMBOLS` ship.
  *
  * Process-level cases: each child runs under a watchdog that kills it. That
  * is a watchdog bounding a hang, not a measurement. The assertions are binary:
@@ -24,25 +23,9 @@
  * run, and that time can vary) cannot make the control pass or fail for the
  * wrong reason. A fallback watchdog from spawn stops a child that never reaches
  * that statement from hanging the suite.
- *
- * Analysis cases call `ensureRustCombinedAnalysis` with a mocked
- * `analyzeParallel` that returns a promise, so they run without the Rust library.
  */
-import { stubRecording } from "./_stubRecording.ts";
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
-import { Creature } from "@creature";
-import { CreatureUtil } from "@architecture/CreatureUtils.ts";
-import type { DiscoverStructureDeps } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
-import {
-  buildCombinedAnalysisKey,
-  ensureRustCombinedAnalysis,
-} from "@architecture/ErrorGuidedStructuralEvolution/RustAnalysisCache.ts";
-import type {
-  RustCandidateSynapse,
-  RustParallelAnalysisResult,
-} from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
-import { initWasmForTests } from "../_initWasm.ts";
 
 /** Stdout marker the child prints once the caller's last statement has run. */
 const LAST_STATEMENT = "CALLER_LAST_STATEMENT";
@@ -52,8 +35,6 @@ const EXIT_WATCHDOG_MS = 30_000;
 const CONTROL_WATCHDOG_MS = 2_000;
 /** How long the wedged worker sleeps. The exit must not wait for it. */
 const WORKER_SLEEP_SECONDS = 120;
-/** Parquet path handed to the analysis; the analysis is mocked, so it is unread. */
-const PARQUET_FILE = "analysis-non-blocking.parquet";
 
 // cspell:disable-next-line
 const LIBC = Deno.build.os === "darwin" ? "libSystem.B.dylib" : "libc.so.6";
@@ -129,7 +110,7 @@ console.log("${LAST_STATEMENT}");
 async function writeFixtures(
   dir: string,
   nonblocking: "fromMessage" | false,
-  symbol = "analyze_parallel",
+  symbol = "neat_ai_call_async",
 ): Promise<string> {
   await Deno.writeTextFile(join(dir, "worker.ts"), workerSource(nonblocking));
   const childPath = join(dir, "child.ts");
@@ -236,9 +217,8 @@ const SKIP_WINDOWS = Deno.build.os === "windows";
 
 for (
   const symbol of [
-    "analyze_parallel",
     "read_discovery_records_ffi",
-    // Recording, and all else that goes through the neat-ai crate.
+    // Recording, analysis, and all else that goes through the neat-ai crate.
     "neat_ai_call_async",
   ]
 ) {
@@ -247,7 +227,7 @@ for (
       `a worker blocked in ${symbol} does not keep the process alive after terminate (Issues #4126, #4216)`,
     ignore: SKIP_WINDOWS,
     fn: async () => {
-      const dir = await Deno.makeTempDir({ prefix: "analyze-parallel-exit-" });
+      const dir = await Deno.makeTempDir({ prefix: "native-call-exit-" });
       try {
         const childPath = await writeFixtures(dir, "fromMessage", symbol);
         const run = await runChild(childPath);
@@ -270,7 +250,7 @@ Deno.test({
     "control: a worker blocked in a blocking FFI declaration keeps the process alive after terminate (Issue #4126)",
   ignore: SKIP_WINDOWS,
   fn: async () => {
-    const dir = await Deno.makeTempDir({ prefix: "analyze-parallel-control-" });
+    const dir = await Deno.makeTempDir({ prefix: "native-call-control-" });
     try {
       const childPath = await writeFixtures(dir, false);
       const run = await runChild(childPath, CONTROL_WATCHDOG_MS);
@@ -287,122 +267,4 @@ Deno.test({
       await Deno.remove(dir, { recursive: true });
     }
   },
-});
-
-/** Builds the minimal creature the analysis path needs: one output neuron. */
-function makeCreature(): Creature {
-  const creature = Creature.fromJSON({
-    input: 2,
-    output: 1,
-    neurons: [
-      { type: "hidden", uuid: "hidden-1", squash: "IDENTITY", bias: 0 },
-      { type: "output", uuid: "output-0", squash: "IDENTITY", bias: 0 },
-    ],
-    synapses: [
-      { fromUUID: "input-0", toUUID: "hidden-1", weight: 0.5 },
-      { fromUUID: "hidden-1", toUUID: "output-0", weight: 0.5 },
-      { fromUUID: "input-1", toUUID: "output-0", weight: -0.25 },
-    ],
-  });
-  creature.validate();
-  CreatureUtil.makeUUID(creature);
-  return creature;
-}
-
-/** Deps with an `analyzeParallel` double; everything else is inert. */
-function makeDeps(
-  analyzeParallel: DiscoverStructureDeps["analyzeParallel"],
-): DiscoverStructureDeps {
-  return {
-    isRustDiscoveryEnabled: () => true,
-    isRustLibraryAvailable: () => true,
-    recordTrainingData: stubRecording(),
-    analyzeParallel,
-    readDiscoveryRecords: () => ({ success: true, records: [] }),
-  };
-}
-
-Deno.test("ensureRustCombinedAnalysis awaits an asynchronous analyzeParallel (Issue #4126)", async () => {
-  await initWasmForTests();
-  const creature = makeCreature();
-  const output = creature.neurons.find((n) => n.type === "output");
-  assert(output, "test creature must have an output neuron");
-  const focusList = [output.id];
-
-  const helpfulSynapse: RustCandidateSynapse = {
-    fromNeuronUuid: "input-1",
-    toNeuronUuid: "output-0",
-    weight: 0.3,
-    targetNeuronImpact: 1.0,
-    expectedCreatureErrorReduction: 0,
-    expectedCreatureScoreGain: 0.5,
-    improvedCount: 5,
-    totalCount: 10,
-  };
-  const parallel: RustParallelAnalysisResult = {
-    success: true,
-    helpfulSynapses: [helpfulSynapse],
-  };
-  const deps = makeDeps(() => Promise.resolve(parallel));
-
-  const logged: { scope: string; reason: string }[] = [];
-  const { result, cache } = await ensureRustCombinedAnalysis(
-    creature,
-    PARQUET_FILE,
-    deps,
-    undefined,
-    undefined,
-    focusList,
-    true,
-    false,
-    (scope, _focusList, reason) => {
-      logged.push({ scope, reason });
-    },
-  );
-
-  assertEquals(
-    logged,
-    [],
-    "a successful asynchronous analysis must not log an unavailable reason",
-  );
-  assert(
-    result !== undefined,
-    "the awaited analysis result must be converted, not the pending promise",
-  );
-  assertEquals(result.synapse?.helpfulSynapses?.length, 1);
-  assert(cache !== undefined, "a successful analysis must populate the cache");
-  assertEquals(cache.key, buildCombinedAnalysisKey(PARQUET_FILE, focusList));
-  assert(
-    cache.result === result,
-    "the cache must hold the converted result it returned",
-  );
-});
-
-Deno.test("ensureRustCombinedAnalysis logs the reason from an asynchronous analyzeParallel failure (Issue #4126)", async () => {
-  await initWasmForTests();
-  const creature = makeCreature();
-  const output = creature.neurons.find((n) => n.type === "output");
-  assert(output, "test creature must have an output neuron");
-  const focusList = [output.id];
-
-  const failure: RustParallelAnalysisResult = { success: false, error: "boom" };
-  const deps = makeDeps(() => Promise.resolve(failure));
-
-  const logged: { scope: string; reason: string }[] = [];
-  const { result } = await ensureRustCombinedAnalysis(
-    creature,
-    PARQUET_FILE,
-    deps,
-    undefined,
-    undefined,
-    focusList,
-    true,
-    false,
-    (scope, _focusList, reason) => {
-      logged.push({ scope, reason });
-    },
-  );
-
-  assertEquals(result, undefined);
-  assertEquals(logged, [{ scope: "synapse", reason: "boom" }]);
 });

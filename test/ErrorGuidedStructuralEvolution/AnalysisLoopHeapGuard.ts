@@ -34,6 +34,7 @@ import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import type { MemoryUsageSample } from "@neat/MemoryMonitor.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 import { noSquashes } from "./_noSquashes.ts";
+import { noFindings } from "./_neuronFindings.ts";
 
 function makeTestCreature(): Creature {
   const json: CreatureExport = {
@@ -109,14 +110,9 @@ async function runWith(
     isRustLibraryAvailable: () => true,
     recordTrainingData: stubRecording({ recording: tempParquetPath }),
     analyseSquashes: noSquashes,
-    analyzeParallel: (input) => {
-      chunkCalls += input.focusNeurons.length > 0 ? 1 : 0;
-      return {
-        success: true,
-        helpfulNeurons: [],
-        helpfulSynapses: [],
-        harmfulSynapses: [],
-      };
+    analyseNeurons: ({ neurons }) => {
+      chunkCalls += neurons.length > 0 ? 1 : 0;
+      return noFindings();
     },
     readDiscoveryRecords: () => ({ success: true, records: [] }),
   };

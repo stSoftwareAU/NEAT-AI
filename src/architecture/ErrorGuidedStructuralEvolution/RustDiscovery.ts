@@ -7,46 +7,11 @@
 
 // Types
 export type {
-  NeuronStatsJson,
-  RustAnalyzeAllResult,
-  RustAnalyzeNeuronsResult,
-  RustAnalyzeSynapsesResult,
-  RustCandidateMetadata,
-  RustCandidateNeuron,
-  RustCandidateSynapse,
   RustCheckGpuResult,
-  RustCoordinatedAddNeuronOperation,
-  RustCoordinatedAddSynapseOperation,
-  RustCoordinatedChangeSquashOperation,
-  RustCoordinatedRemoveNeuronOperation,
-  RustCoordinatedRemoveSynapseOperation,
-  RustCoordinatedSetBiasOperation,
-  RustCoordinatedSetWeightOperation,
-  RustCoordinatedStructuralCandidate,
-  RustCoordinatedStructuralOperation,
   RustGetVersionResult,
-  RustNeuronDiagnostic,
-  RustNeuronDiagnosticDetail,
-  RustNeuronDiagnosticReason,
-  RustParallelAnalysisInput,
-  RustParallelAnalysisResult,
   RustReadInput,
   RustReadResult,
-  RustStructuralCandidate,
-  RustSynapseDiagnostic,
-  RustSynapseDiagnosticDetail,
-  RustSynapseDiagnosticReason,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryTypes.ts";
-
-// Structured error classification wire contract (Issues #2116, #3892)
-export {
-  isRustDiscoveryErrorKind,
-  RUST_DISCOVERY_ERROR_KINDS,
-} from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryErrorKind.ts";
-export type { RustDiscoveryErrorKind } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryErrorKind.ts";
-
-// Input conversion
-export { creatureToRustFormat } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryInput.ts";
 
 // Library management and availability
 export {
@@ -69,6 +34,5 @@ export type { GpuBackendInfo } from "@architecture/ErrorGuidedStructuralEvolutio
 
 // FFI operations
 export {
-  analyzeParallel,
   readDiscoveryRecords,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryOperations.ts";

@@ -50,6 +50,5 @@ static char *data_result(const char *symbol, const char *input) {
   if (!input || input[0] != '{') abort();
   return strdup("{\"success\":true}");
 }
-char *analyze_parallel(const char *input) { (void)input; return strdup("{\"success\":false,\"error\":\"fixture has no GPU\"}"); }
 char *read_discovery_records_ffi(const char *input) { return data_result("read_discovery_records_ffi", input); }
 void free_discovery_result(char *result) { free(result); freed++; }

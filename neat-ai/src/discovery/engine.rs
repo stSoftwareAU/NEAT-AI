@@ -1,7 +1,10 @@
 //! What NEAT-AI-Discovery's analysis is given.
 
+use neat_ai_discovery::analysis::task_descriptor::{
+    OutputSquashFamily, TargetRange, TargetTopology, TaskDescriptor,
+};
 use neat_ai_discovery::{CreatureJson, NeuronJson, SynapseJson};
-use neat_core::Creature;
+use neat_core::{Creature, cost};
 
 /// `creature` as the analysis takes it, in single precision.
 pub(super) fn creature(creature: &Creature) -> CreatureJson {
@@ -26,5 +29,34 @@ pub(super) fn creature(creature: &Creature) -> CreatureJson {
         synapses: synapses.collect(),
         input: creature.input,
         output: creature.output,
+    }
+}
+
+/// What the cost of this name says about the targets of a creature with
+/// `outputs` outputs. Of a caller's own cost nothing is known, and its name goes
+/// no further.
+pub(super) fn task(cost_name: &str, outputs: usize) -> TaskDescriptor {
+    let task = cost::TaskDescriptor::from_cost_name(cost_name);
+    TaskDescriptor {
+        target_topology: match task.topology {
+            cost::CostTopology::Independent => TargetTopology::Independent,
+            cost::CostTopology::Simplex => TargetTopology::Simplex,
+            cost::CostTopology::Margin => TargetTopology::Margin,
+            cost::CostTopology::Unknown => TargetTopology::Unknown,
+        },
+        target_range: match task.range {
+            cost::CostRange::Unbounded => TargetRange::Unbounded,
+            cost::CostRange::Positive => TargetRange::Positive,
+            cost::CostRange::Unit => TargetRange::Unit,
+            cost::CostRange::SignedUnit => TargetRange::SignedUnit,
+        },
+        output_squash_family: match task.output_squash_family {
+            cost::OutputSquashFamily::Unbounded => OutputSquashFamily::Unbounded,
+            cost::OutputSquashFamily::Positive => OutputSquashFamily::Positive,
+            cost::OutputSquashFamily::BoundedUnipolar => OutputSquashFamily::BoundedUnipolar,
+            cost::OutputSquashFamily::BoundedBipolar => OutputSquashFamily::BoundedBipolar,
+            cost::OutputSquashFamily::Any => OutputSquashFamily::Any,
+        },
+        num_outputs: outputs,
     }
 }

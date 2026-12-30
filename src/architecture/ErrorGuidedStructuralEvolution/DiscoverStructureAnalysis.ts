@@ -1,40 +1,22 @@
 /**
- * Analysis phase methods for DiscoverStructure.
- *
- * Extends DiscoverStructureRecording with all neuron/synapse analysis,
- * squash analysis, harmful removal analysis, and Rust analysis cache
- * integration.
+ * Analysis phase methods for DiscoverStructure: choosing the neurons to look
+ * at, looking for synapses and neurons to add or remove, and looking for better
+ * activation functions.
  */
 
 import { analyseSquashes } from "@architecture/ErrorGuidedStructuralEvolution/SquashAnalysis.ts";
+import {
+  analyseNeurons,
+  type NeuronAnalysisRequest,
+  type NeuronFindings,
+} from "@architecture/ErrorGuidedStructuralEvolution/NeuronAnalysis.ts";
 import type {
-  CandidateAnalysisBundle,
   CandidateHarmfulNeuron,
-  CandidateNeuron,
   CandidateSquash,
-  CandidateSynapse,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
-import type {
-  RustAnalyzeAllResult,
-  RustCandidateNeuron,
-  RustCandidateSynapse,
-} from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
-import {
-  collectRustAnalysisCandidates as collectRustAnalysisCandidatesImpl,
-  filterTopNeuronCandidates,
-  mapRustCandidate as mapRustCandidateImpl,
-  mapRustNeuronCandidate as mapRustNeuronCandidateImpl,
-  tryRustHarmfulCandidates,
-  tryRustHelpfulNeurons,
-  tryRustHelpfulSynapses,
-  upsertDiscovery,
-  upsertNeuronDiscovery,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoverAnalysis.ts";
-import {
-  ensureRustCombinedAnalysis as ensureRustCombinedAnalysisImpl,
-  readRustCombinedAnalysis as readRustCombinedAnalysisImpl,
-} from "@architecture/ErrorGuidedStructuralEvolution/RustAnalysisCache.ts";
+import { runAnalysisUnderMemoryGuard } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryAnalysisMemory.ts";
 import { assert } from "@std/assert";
+import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
 import { getLogger } from "@utils/Logger.ts";
 import {
@@ -42,12 +24,9 @@ import {
   selectFocusNeurons,
 } from "@architecture/ErrorGuidedStructuralEvolution/FocusSelection.ts";
 import {
-  logFocusSelectionDetails as logFocusSelectionDetailsImpl,
-  logHarmfulSynapse,
-  logHelpfulNeuron,
-  logHelpfulSynapse,
-  logRustAnalysisUnavailable as logRustAnalysisUnavailableImpl,
-  logRustNoImprovement as logRustNoImprovementImpl,
+  type AnalysisScope,
+  logFocusSelectionDetails,
+  logRustAnalysisUnavailable,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverLogging.ts";
 import { DiscoverStructureRecording } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureRecording.ts";
 import {
@@ -56,13 +35,7 @@ import {
   resolveRuntimeIdToWireUuid,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryWireIdentity.ts";
 
-/**
- * Adds analysis methods to the DiscoverStructure coordinator.
- *
- * Extends the recording layer with synapse analysis, neuron analysis,
- * squash analysis, harmful neuron detection, and Rust combined analysis
- * cache management.
- */
+/** Adds the analysis methods to the DiscoverStructure coordinator. */
 export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
   // ── Focus selection (delegates) ─────────────────────────────────────
 
@@ -181,96 +154,105 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
     return next;
   }
 
-  // ── Rust analysis cache (delegates) ─────────────────────────────────
+  // ── Synapses and neurons (delegates) ────────────────────────────────
 
   /**
-   * Release the cached combined Rust analysis result so the heap can reclaim
-   * the per-chunk synapse/neuron/diagnostics buffers immediately (Issue
-   * #2642).
+   * Looks for synapses and neurons to add, and for synapses to remove, around
+   * the neurons in `focusList`.
    *
-   * Background: the cache holds the most recent {@link RustAnalyzeAllResult}
-   * — up to `focusList.length * 10` helpful synapses plus harmful synapses,
-   * `focusList.length * 5` helpful neurons, coordinated structural
-   * candidates, diagnostics arrays, and metadata. Without explicit release,
-   * the prior chunk's result stays live while the next chunk's analysis
-   * allocates its own large result, so peak heap is roughly two chunks'
-   * worth. After the chunk loop has mapped the first call's result via
-   * {@link mapRustAnalysisCandidates} and accumulated the bundle into
-   * the {@link DiscoverResult}, nothing else in the loop reads the cache,
-   * so dropping it now lets V8 collect that footprint before the next
-   * Rust FFI allocation.
-   *
-   * Safe to call unconditionally — a no-op when the cache is already
-   * empty.
+   * @param chunkDeadlineMs - When to stop (epoch ms), if that is before the
+   *   analysis timeout.
+   * @returns What was found, or undefined when the analysis could not run. The
+   *   log has the reason.
    */
-  public releaseCombinedRustAnalysisCache(): void {
-    this.combinedRustAnalysis = undefined;
-  }
-
-  public async ensureRustCombinedAnalysis(
+  public analyseSelectedNeurons(
     focusList: number[],
-    includeSynapse: boolean,
-    includeNeuron: boolean,
-    /**
-     * Optional tighter per-chunk deadline (Issue #2501). Forwarded to Rust
-     * via `RustParallelAnalysisInput.analysisDeadlineMs` so the FFI call
-     * self-aborts close to the per-chunk budget instead of running for the
-     * full analysis window.
-     */
     chunkDeadlineMs?: number,
-  ): Promise<RustAnalyzeAllResult | undefined> {
-    // `analyze_parallel` is a non-blocking FFI call (Issue #4126), so callers
-    // that fan out (`runParallelAnalysis`) no longer queue behind a parked
-    // thread. Queue them here instead: at most one native analysis is in
-    // flight, and a later call reads the cache the earlier one populated.
-    const previous = this.combinedAnalysisTail;
-    const run = previous.then(() =>
-      this.#runCombinedAnalysis(
-        focusList,
-        includeSynapse,
-        includeNeuron,
-        chunkDeadlineMs,
-      )
+  ): Promise<NeuronFindings | undefined> {
+    return this.withDataResources(() =>
+      this.analyseSelectedNeuronsWithResources(focusList, chunkDeadlineMs)
     );
-    this.combinedAnalysisTail = run.then(() => undefined, () => undefined);
-    return await run;
   }
 
-  async #runCombinedAnalysis(
+  private async analyseSelectedNeuronsWithResources(
     focusList: number[],
-    includeSynapse: boolean,
-    includeNeuron: boolean,
-    chunkDeadlineMs: number | undefined,
-  ): Promise<RustAnalyzeAllResult | undefined> {
-    const result = await ensureRustCombinedAnalysisImpl(
-      this.creature,
-      this.parquetFilePath,
-      this.deps,
-      this.combinedRustAnalysis,
-      this.analysisDeadlineMs,
-      focusList,
-      includeSynapse,
-      includeNeuron,
-      (scope, fl, reason) => this.logRustAnalysisUnavailable(scope, fl, reason),
-      chunkDeadlineMs,
-      this.taskDescriptor,
-      this.maxAnalysisMemoryMb,
-      this.memoryConfig === undefined
-        ? undefined
-        : { memoryConfig: this.memoryConfig },
+    chunkDeadlineMs?: number,
+  ): Promise<NeuronFindings | undefined> {
+    if (focusList.length === 0) return undefined;
+    if (!this.parquetFilePath || !this.deps.isRustDiscoveryEnabled()) {
+      this.logRustAnalysisUnavailable(
+        "synapse/neuron",
+        focusList,
+        "Rust discovery unavailable",
+      );
+      return undefined;
+    }
+
+    const idToWire = buildRuntimeIdToWireMap(this.creature);
+    const neurons: string[] = [];
+    for (const neuronId of focusList) {
+      const uuid = resolveRuntimeIdToWireUuid(idToWire, neuronId);
+      if (!uuid) {
+        this.logRustAnalysisUnavailable(
+          "synapse/neuron",
+          focusList,
+          `focus neuron ${neuronId} is missing a stable wire uuid for Rust analysis`,
+        );
+        return undefined;
+      }
+      neurons.push(uuid);
+    }
+
+    const deadline = Math.min(
+      this.analysisDeadlineMs ?? Infinity,
+      chunkDeadlineMs ?? Infinity,
     );
-    this.combinedRustAnalysis = result.cache;
-    return result.result;
+    const analyse = this.deps.analyseNeurons ?? analyseNeurons;
+    const request: NeuronAnalysisRequest = {
+      creature: this.creature,
+      recording: this.parquetFilePath,
+      neurons,
+      deadline: Number.isFinite(deadline) ? deadline : undefined,
+      memoryBudgetMb: this.maxAnalysisMemoryMb,
+      costName: this.costName,
+    };
+    let findings: NeuronFindings;
+    try {
+      const { value, cancelled } = await runAnalysisUnderMemoryGuard(
+        this.memoryConfig,
+        () => analyse(request),
+        this.deps.analysisMemoryGuard,
+      );
+      if (cancelled) {
+        throw new DiscoveryError(
+          "analysis cancelled by memory pressure; no candidates returned",
+          "FFI_CRASH",
+        );
+      }
+      findings = value;
+    } catch (error) {
+      this.logRustAnalysisUnavailable(
+        "synapse/neuron",
+        focusList,
+        error instanceof Error ? error.message : String(error),
+      );
+      return undefined;
+    }
+    if (this.loggingEnabled && findings.lines.length > 0) {
+      for (const { level, text } of findings.lines) this.log(level, text);
+      this.logFocusSelectionDetails("synapse/neuron", focusList);
+    }
+    return findings;
   }
 
   // ── Analysis logging helpers ────────────────────────────────────────
 
-  protected logRustAnalysisUnavailable(
-    scope: "synapse" | "neuron",
+  private logRustAnalysisUnavailable(
+    scope: AnalysisScope,
     focusList: number[],
     reason: string,
   ): void {
-    logRustAnalysisUnavailableImpl(
+    logRustAnalysisUnavailable(
       this.loggingEnabled,
       this.discoveryID,
       scope,
@@ -280,263 +262,17 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
     );
   }
 
-  protected logRustNoImprovement(
-    scope: "synapse" | "neuron",
+  private logFocusSelectionDetails(
+    scope: AnalysisScope,
     focusList: number[],
-    diagnostics?:
-      | import("./RustDiscovery.ts").RustSynapseDiagnostic[]
-      | import("./RustDiscovery.ts").RustNeuronDiagnostic[],
   ): void {
-    logRustNoImprovementImpl(
+    logFocusSelectionDetails(
       this.loggingEnabled,
       this.discoveryID,
       scope,
       focusList,
       this.lastFocusSelection,
-      diagnostics,
     );
-  }
-
-  // ── Analysis (delegates) ────────────────────────────────────────────
-
-  public async analyzeSelectedNeurons(
-    focusList: number[],
-    /**
-     * Optional per-chunk deadline (Issue #4141). Forwarded to
-     * {@link ensureRustCombinedAnalysis} so a fallback analysis run for a
-     * chunk whose combined analysis failed stays bounded by the chunk budget.
-     */
-    chunkDeadlineMs?: number,
-  ): Promise<CandidateSynapse[] | undefined> {
-    if (focusList.length === 0) return Promise.resolve(undefined);
-
-    if (this.analysisTimeoutGuardEnabled && Date.now() > this.timeoutTS) {
-      this.log("warn", "Discovery timeout reached in analyzeSelectedNeurons");
-      logFocusSelectionDetailsImpl(
-        this.loggingEnabled,
-        this.discoveryID,
-        "synapse",
-        focusList,
-        this.lastFocusSelection,
-      );
-      return Promise.resolve(undefined);
-    }
-
-    if (!this.parquetFilePath || !this.deps.isRustDiscoveryEnabled()) {
-      this.logRustAnalysisUnavailable(
-        "synapse",
-        focusList,
-        "Rust discovery unavailable",
-      );
-      return Promise.resolve(undefined);
-    }
-
-    await this.ensureRustCombinedAnalysis(
-      focusList,
-      true,
-      false,
-      chunkDeadlineMs,
-    );
-
-    const rustResult = readRustCombinedAnalysisImpl(
-      this.combinedRustAnalysis,
-      this.parquetFilePath,
-      focusList,
-      true,
-      false,
-    );
-    const rustCandidates = tryRustHelpfulSynapses(
-      rustResult,
-      (scope, diagnostics) =>
-        this.logRustNoImprovement(scope, focusList, diagnostics),
-    );
-    if (!rustCandidates) {
-      this.logRustAnalysisUnavailable(
-        "synapse",
-        focusList,
-        "analysis did not return a result",
-      );
-      return Promise.resolve(undefined);
-    }
-    if (rustCandidates.length === 0) {
-      return Promise.resolve(undefined);
-    }
-
-    rustCandidates.forEach((candidate) =>
-      upsertDiscovery(this.discoveries, candidate)
-    );
-    const topCandidate = rustCandidates[0];
-    logHelpfulSynapse(this.loggingEnabled, this.discoveryID, topCandidate);
-    return Promise.resolve(this.discoveries);
-  }
-
-  public async analyzeMissingNeurons(
-    focusList: number[],
-    /**
-     * Optional per-chunk deadline (Issue #4141). Forwarded to
-     * {@link ensureRustCombinedAnalysis} so a fallback analysis run for a
-     * chunk whose combined analysis failed stays bounded by the chunk budget.
-     */
-    chunkDeadlineMs?: number,
-  ): Promise<CandidateNeuron[] | undefined> {
-    if (focusList.length === 0) return Promise.resolve(undefined);
-
-    if (this.analysisTimeoutGuardEnabled && Date.now() > this.timeoutTS) {
-      this.log("warn", "Discovery timeout reached in analyzeMissingNeurons");
-      logFocusSelectionDetailsImpl(
-        this.loggingEnabled,
-        this.discoveryID,
-        "neuron",
-        focusList,
-        this.lastFocusSelection,
-      );
-      return Promise.resolve(undefined);
-    }
-
-    if (!this.parquetFilePath || !this.deps.isRustDiscoveryEnabled()) {
-      this.logRustAnalysisUnavailable(
-        "neuron",
-        focusList,
-        "Rust discovery unavailable",
-      );
-      return Promise.resolve(undefined);
-    }
-
-    await this.ensureRustCombinedAnalysis(
-      focusList,
-      false,
-      true,
-      chunkDeadlineMs,
-    );
-
-    const rustResult = readRustCombinedAnalysisImpl(
-      this.combinedRustAnalysis,
-      this.parquetFilePath,
-      focusList,
-      false,
-      true,
-    );
-    const rustCandidates = tryRustHelpfulNeurons(
-      rustResult,
-      (scope, diagnostics) =>
-        this.logRustNoImprovement(scope, focusList, diagnostics),
-    );
-    if (!rustCandidates) {
-      this.logRustAnalysisUnavailable(
-        "neuron",
-        focusList,
-        "analysis did not return a result",
-      );
-      return Promise.resolve(undefined);
-    }
-    if (rustCandidates.length === 0) {
-      return Promise.resolve(undefined);
-    }
-
-    const bestCandidates = filterTopNeuronCandidates(rustCandidates);
-    bestCandidates.forEach((candidate) => {
-      upsertNeuronDiscovery(this.neuronDiscoveries, candidate);
-      logHelpfulNeuron(this.loggingEnabled, this.discoveryID, candidate);
-    });
-    return Promise.resolve(bestCandidates);
-  }
-
-  /**
-   * Map an already-obtained combined Rust analysis result to candidate
-   * bundles. This never issues a native analysis: the caller passes the
-   * outcome of its own {@link ensureRustCombinedAnalysis} call, so a failed
-   * analysis is not re-run without the per-chunk deadline (Issue #4141).
-   */
-  public mapRustAnalysisCandidates(
-    combinedResult: RustAnalyzeAllResult | undefined,
-    focusList: number[],
-  ): CandidateAnalysisBundle | undefined {
-    return collectRustAnalysisCandidatesImpl(
-      combinedResult,
-      focusList,
-      (scope, diagnostics) =>
-        this.logRustNoImprovement(scope, focusList, diagnostics),
-    );
-  }
-
-  public async collectRustAnalysisCandidates(
-    focusList: number[],
-  ): Promise<CandidateAnalysisBundle | undefined> {
-    const combinedResult = await this.ensureRustCombinedAnalysis(
-      focusList,
-      true,
-      true,
-    );
-    return this.mapRustAnalysisCandidates(combinedResult, focusList);
-  }
-
-  // ── Synapse removal (delegates) ─────────────────────────────────────
-
-  public async analyzeSelectedNeuronsForRemoval(
-    focusList: number[],
-    /**
-     * Optional per-chunk deadline (Issue #4141). Forwarded to
-     * {@link ensureRustCombinedAnalysis} so a fallback analysis run for a
-     * chunk whose combined analysis failed stays bounded by the chunk budget.
-     */
-    chunkDeadlineMs?: number,
-  ): Promise<CandidateSynapse | undefined> {
-    if (focusList.length === 0) return Promise.resolve(undefined);
-
-    if (this.analysisTimeoutGuardEnabled && Date.now() > this.timeoutTS) {
-      this.log(
-        "warn",
-        "Discovery timeout reached in analyzeSelectedNeuronsForRemoval",
-      );
-      logFocusSelectionDetailsImpl(
-        this.loggingEnabled,
-        this.discoveryID,
-        "synapse",
-        focusList,
-        this.lastFocusSelection,
-      );
-      return Promise.resolve(undefined);
-    }
-
-    if (!this.parquetFilePath || !this.deps.isRustDiscoveryEnabled()) {
-      this.logRustAnalysisUnavailable(
-        "synapse",
-        focusList,
-        "Rust discovery unavailable",
-      );
-      return Promise.resolve(undefined);
-    }
-
-    await this.ensureRustCombinedAnalysis(
-      focusList,
-      true,
-      false,
-      chunkDeadlineMs,
-    );
-
-    const rustResult = readRustCombinedAnalysisImpl(
-      this.combinedRustAnalysis,
-      this.parquetFilePath,
-      focusList,
-      true,
-      false,
-    );
-    const rustCandidates = tryRustHarmfulCandidates(rustResult);
-    if (!rustCandidates) {
-      this.logRustAnalysisUnavailable(
-        "synapse",
-        focusList,
-        "analysis did not return a result",
-      );
-      return Promise.resolve(undefined);
-    }
-    if (rustCandidates.length === 0) {
-      return Promise.resolve(undefined);
-    }
-
-    const worstCandidate = rustCandidates[0];
-    logHarmfulSynapse(this.loggingEnabled, this.discoveryID, worstCandidate);
-    return Promise.resolve(worstCandidate);
   }
 
   // ── Squash analysis (delegates) ─────────────────────────────────────
@@ -581,22 +317,13 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
         "warn",
         "Discovery timeout reached in analyzeSelectedNeuronsSquashes",
       );
-      logFocusSelectionDetailsImpl(
-        this.loggingEnabled,
-        this.discoveryID,
-        "neuron",
-        focusList,
-        this.lastFocusSelection,
-      );
+      this.logFocusSelectionDetails("squash", focusList);
       return undefined;
     }
 
-    // Guard: consistent with analyzeSelectedNeurons, analyzeMissingNeurons,
-    // and analyzeSelectedNeuronsForRemoval — skip squash analysis when Parquet
-    // data is unavailable rather than letting loadNeuronRecords throw.
     if (!this.parquetFilePath || !this.deps.isRustDiscoveryEnabled()) {
       this.logRustAnalysisUnavailable(
-        "neuron",
+        "squash",
         focusList,
         "Rust discovery unavailable",
       );
@@ -633,19 +360,5 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
     harmfulSink?.push(...harmful);
     if (cutShort) onDeadlineCut?.();
     return candidates;
-  }
-
-  // ── Private delegates for backward-compatible instance access ───────
-
-  private mapRustCandidate(
-    candidate: RustCandidateSynapse,
-  ): CandidateSynapse {
-    return mapRustCandidateImpl(candidate);
-  }
-
-  private mapRustNeuronCandidate(
-    candidate: RustCandidateNeuron,
-  ): CandidateNeuron {
-    return mapRustNeuronCandidateImpl(candidate);
   }
 }

@@ -14,14 +14,13 @@ import { Creature } from "@creature";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { DiscoveryPerformanceStats } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryPerformance.ts";
 import { PhaseDiagnostics } from "@architecture/ErrorGuidedStructuralEvolution/PhaseDiagnostics.ts";
-import {
-  type ParallelAnalysisFn,
-  runAnalysisLoop,
-} from "@architecture/ErrorGuidedStructuralEvolution/DataRecorderAnalysis.ts";
+import { runAnalysisLoop } from "@architecture/ErrorGuidedStructuralEvolution/DataRecorderAnalysis.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
 import { initWasmForTests } from "../_initWasm.ts";
+import { noSquashes } from "./_noSquashes.ts";
+import { noFindings, noGpu } from "./_neuronFindings.ts";
 
 // Hidden neuron uuids are file-unique so the content-derived .discovery/<uuid> directory is not shared with other test files under --parallel (Issue #4280).
 function makeTestCreature(): Creature {
@@ -72,7 +71,7 @@ const WATCHDOG_MS = 10_000;
 async function run(options: {
   readonly selection: (call: number) => ReturnType<Selection>;
   readonly deadlineAheadMs: number;
-  readonly runParallelAnalysis?: ParallelAnalysisFn;
+  readonly analyseNeurons?: DiscoverStructureDeps["analyseNeurons"];
 }): Promise<Outcome> {
   await initWasmForTests();
   const creature = makeTestCreature();
@@ -84,7 +83,8 @@ async function run(options: {
     isRustDiscoveryEnabled: () => true,
     isRustLibraryAvailable: () => true,
     recordTrainingData: stubRecording({ recording: tempParquetPath }),
-    analyzeParallel: () => null,
+    analyseNeurons: options.analyseNeurons ?? noGpu,
+    analyseSquashes: noSquashes,
     readDiscoveryRecords: () => ({ success: true, records: [] }),
   };
   const structure = new DiscoverStructure(creature, 600, 100, deps);
@@ -133,7 +133,6 @@ async function run(options: {
           now: () => 1_000,
           getTimeoutTS: () => deadlineMs,
           refreshAnalysisTimeout: () => {},
-          runParallelAnalysis: options.runParallelAnalysis,
           heapCriticalProbe: () => false,
         },
         structure,
@@ -216,8 +215,7 @@ Deno.test("runAnalysisLoop answers when a retry pass's focus selection never set
   const outcome = await run({
     selection: (call) =>
       call === 1 ? Promise.resolve([1]) : new Promise(() => {}),
-    runParallelAnalysis: () =>
-      Promise.resolve([undefined, undefined, undefined, undefined, undefined]),
+    analyseNeurons: noFindings,
     deadlineAheadMs: 300,
   });
   assert(outcome.answered, "runAnalysisLoop never answered");

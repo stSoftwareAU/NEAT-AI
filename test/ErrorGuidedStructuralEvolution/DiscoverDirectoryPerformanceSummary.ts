@@ -18,9 +18,6 @@ Deno.test("formatDiscoveryPerformanceSummary includes coordinated structural can
       analysisPhaseTime: 0,
       focusSelectionTime: 0,
       rustCombinedAnalysisTime: 0,
-      neuronAnalysisTime: 0,
-      synapseAnalysisTime: 0,
-      harmfulSynapseAnalysisTime: 0,
       squashAnalysisTime: 0,
 
       // Candidate counts

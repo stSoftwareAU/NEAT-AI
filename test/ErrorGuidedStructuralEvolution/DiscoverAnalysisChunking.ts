@@ -1,5 +1,5 @@
 /**
- * Tests for chunked Rust combined-analysis with adaptive throughput
+ * Tests for chunked native analysis with adaptive throughput
  * early-exit (Issue #2380).
  *
  * These tests verify that the analysis loop:
@@ -30,9 +30,10 @@ import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolutio
 import { recordDirectory } from "@architecture/ErrorGuidedStructuralEvolution/DataRecorder.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
-import type { RustParallelAnalysisInput } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
+import type { analyseNeurons } from "@architecture/ErrorGuidedStructuralEvolution/NeuronAnalysis.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 import { noSquashes } from "./_noSquashes.ts";
+import { noFindings, noGpu } from "./_neuronFindings.ts";
 
 function makeTestCreature(): Creature {
   const json: CreatureExport = {
@@ -92,9 +93,7 @@ function makeTrainingData(): DataRecordInterface[] {
 }
 
 interface SpyRunOptions {
-  readonly analyzeParallel: (
-    input: RustParallelAnalysisInput,
-  ) => ReturnType<DiscoverStructureDeps["analyzeParallel"]>;
+  readonly analyseNeurons: typeof analyseNeurons;
   readonly analysisChunkSize: number;
   readonly perChunkMaxMs: number;
   readonly discoveryMaxNeurons?: number;
@@ -108,7 +107,7 @@ interface CapturedCall {
   readonly capturedAtMs: number;
 }
 
-async function runWithMockedAnalyzeParallel(
+async function runWithMockedAnalysis(
   options: SpyRunOptions,
 ): Promise<{
   capturedFocusSizes: number[];
@@ -136,14 +135,14 @@ async function runWithMockedAnalyzeParallel(
     isRustLibraryAvailable: () => true,
     recordTrainingData: stubRecording({ recording: tempParquetPath }),
     analyseSquashes: noSquashes,
-    analyzeParallel: (input) => {
-      capturedFocusSizes.push(input.focusNeurons.length);
+    analyseNeurons: (request) => {
+      capturedFocusSizes.push(request.neurons.length);
       capturedCalls.push({
-        focusSize: input.focusNeurons.length,
-        analysisDeadlineMs: input.analysisDeadlineMs,
+        focusSize: request.neurons.length,
+        analysisDeadlineMs: request.deadline,
         capturedAtMs: nowFn(),
       });
-      return options.analyzeParallel(input);
+      return options.analyseNeurons(request);
     },
     readDiscoveryRecords: () => ({ success: true, records: [] }),
   };
@@ -218,13 +217,8 @@ Deno.test("chunkFocusList returns [] for empty input", () => {
 });
 
 Deno.test("runAnalysisLoop submits the focus list in chunks of analysisChunkSize", async () => {
-  const { capturedFocusSizes } = await runWithMockedAnalyzeParallel({
-    analyzeParallel: () => ({
-      success: true,
-      helpfulNeurons: [],
-      helpfulSynapses: [],
-      harmfulSynapses: [],
-    }),
+  const { capturedFocusSizes } = await runWithMockedAnalysis({
+    analyseNeurons: noFindings,
     analysisChunkSize: 2,
     perChunkMaxMs: 0, // disable stall guard
     discoveryMaxNeurons: 6,
@@ -232,7 +226,7 @@ Deno.test("runAnalysisLoop submits the focus list in chunks of analysisChunkSize
 
   assert(
     capturedFocusSizes.length >= 1,
-    `analyzeParallel should be called at least once, got ${capturedFocusSizes.length}`,
+    `the native analysis should be called at least once, got ${capturedFocusSizes.length}`,
   );
   for (const size of capturedFocusSizes) {
     assert(
@@ -244,13 +238,8 @@ Deno.test("runAnalysisLoop submits the focus list in chunks of analysisChunkSize
 });
 
 Deno.test("runAnalysisLoop submits whole focus list in one call when chunking disabled", async () => {
-  const { capturedFocusSizes } = await runWithMockedAnalyzeParallel({
-    analyzeParallel: () => ({
-      success: true,
-      helpfulNeurons: [],
-      helpfulSynapses: [],
-      harmfulSynapses: [],
-    }),
+  const { capturedFocusSizes } = await runWithMockedAnalysis({
+    analyseNeurons: noFindings,
     analysisChunkSize: 0, // disabled
     perChunkMaxMs: 0,
     discoveryMaxNeurons: 6,
@@ -276,13 +265,8 @@ Deno.test("runAnalysisLoop aborts retries when a single chunk exceeds perChunkMa
     return tick;
   };
 
-  const { capturedFocusSizes, perfStats } = await runWithMockedAnalyzeParallel({
-    analyzeParallel: () => ({
-      success: true,
-      helpfulNeurons: [],
-      helpfulSynapses: [],
-      harmfulSynapses: [],
-    }),
+  const { capturedFocusSizes, perfStats } = await runWithMockedAnalysis({
+    analyseNeurons: noFindings,
     analysisChunkSize: 1,
     perChunkMaxMs: 100,
     discoveryMaxNeurons: 6,
@@ -304,7 +288,7 @@ Deno.test("runAnalysisLoop aborts retries when a single chunk exceeds perChunkMa
 
 Deno.test("runAnalysisLoop forwards a tight per-chunk deadline to Rust (Issue #2501)", async () => {
   // Use a fake clock that does NOT advance, so the chunk start observed
-  // inside the loop equals the time captured when analyzeParallel is invoked.
+  // inside the loop equals the time captured when the native analysis is invoked.
   // That lets us assert the deadline forwarded to Rust is exactly
   // chunkStart + perChunkMaxMs + grace, regardless of how long the overall
   // discovery analysis window is.
@@ -313,13 +297,8 @@ Deno.test("runAnalysisLoop forwards a tight per-chunk deadline to Rust (Issue #2
   const perChunkMaxMs = 120_000; // 2 minutes — same shape as the production bug
   const perChunkGraceMs = 1_000;
 
-  const { capturedCalls } = await runWithMockedAnalyzeParallel({
-    analyzeParallel: () => ({
-      success: true,
-      helpfulNeurons: [],
-      helpfulSynapses: [],
-      harmfulSynapses: [],
-    }),
+  const { capturedCalls } = await runWithMockedAnalysis({
+    analyseNeurons: noFindings,
     analysisChunkSize: 1,
     perChunkMaxMs,
     perChunkGraceMs,
@@ -351,13 +330,8 @@ Deno.test("runAnalysisLoop omits per-chunk deadline tightening when stall guard 
   // 10-minute analysis window from the helper.
   const overallDeadlineMs = fixedTick + 10 * 60 * 1000;
 
-  const { capturedCalls } = await runWithMockedAnalyzeParallel({
-    analyzeParallel: () => ({
-      success: true,
-      helpfulNeurons: [],
-      helpfulSynapses: [],
-      harmfulSynapses: [],
-    }),
+  const { capturedCalls } = await runWithMockedAnalysis({
+    analyseNeurons: noFindings,
     analysisChunkSize: 2,
     perChunkMaxMs: 0, // stall guard disabled
     discoveryMaxNeurons: 6,
@@ -381,13 +355,8 @@ Deno.test("runAnalysisLoop omits per-chunk deadline tightening when stall guard 
 });
 
 Deno.test("runAnalysisLoop does not mark analysisStalled when all chunks finish within budget", async () => {
-  const { perfStats } = await runWithMockedAnalyzeParallel({
-    analyzeParallel: () => ({
-      success: true,
-      helpfulNeurons: [],
-      helpfulSynapses: [],
-      harmfulSynapses: [],
-    }),
+  const { perfStats } = await runWithMockedAnalysis({
+    analyseNeurons: noFindings,
     analysisChunkSize: 2,
     // Large per-chunk budget so real elapsed time won't exceed it.
     perChunkMaxMs: 60_000,
@@ -400,16 +369,9 @@ Deno.test("runAnalysisLoop does not mark analysisStalled when all chunks finish 
   );
 });
 
-const EMPTY_SUCCESS = () => ({
-  success: true as const,
-  helpfulNeurons: [],
-  helpfulSynapses: [],
-  harmfulSynapses: [],
-});
-
 Deno.test("runAnalysisLoop labels a normal end as completed", async () => {
-  const { result } = await runWithMockedAnalyzeParallel({
-    analyzeParallel: EMPTY_SUCCESS,
+  const { result } = await runWithMockedAnalysis({
+    analyseNeurons: noFindings,
     analysisChunkSize: 2,
     perChunkMaxMs: 60_000,
     discoveryMaxNeurons: 6,
@@ -425,8 +387,8 @@ Deno.test("runAnalysisLoop labels a throughput stall as stalled, not completed",
     return tick;
   };
 
-  const { result, perfStats } = await runWithMockedAnalyzeParallel({
-    analyzeParallel: EMPTY_SUCCESS,
+  const { result, perfStats } = await runWithMockedAnalysis({
+    analyseNeurons: noFindings,
     analysisChunkSize: 1,
     perChunkMaxMs: 100,
     discoveryMaxNeurons: 6,
@@ -439,11 +401,11 @@ Deno.test("runAnalysisLoop labels a throughput stall as stalled, not completed",
 
 Deno.test("runAnalysisLoop labels a first pass cut short by the analysis deadline as analysis-timeout", async () => {
   let tick = 1_000_000;
-  const { result, capturedFocusSizes } = await runWithMockedAnalyzeParallel({
+  const { result, capturedFocusSizes } = await runWithMockedAnalysis({
     // The first chunk returns normally but burns the whole 10 minute budget.
-    analyzeParallel: () => {
+    analyseNeurons: () => {
       tick += 11 * 60 * 1000;
-      return EMPTY_SUCCESS();
+      return noFindings();
     },
     analysisChunkSize: 2,
     perChunkMaxMs: 0,
@@ -457,25 +419,11 @@ Deno.test("runAnalysisLoop labels a first pass cut short by the analysis deadlin
 
 Deno.test("runAnalysisLoop labels a single chunk truncated by the native deadline as analysis-timeout", async () => {
   let tick = 1_000_000;
-  const { result, capturedFocusSizes } = await runWithMockedAnalyzeParallel({
-    // The native call stops at the deadline and still reports success with
-    // empty candidate arrays and metadata naming the truncation.
-    analyzeParallel: (input) => {
+  const { result, capturedFocusSizes } = await runWithMockedAnalysis({
+    // The native analysis stops at the deadline and says so.
+    analyseNeurons: async () => {
       tick += 11 * 60 * 1000;
-      return {
-        success: true as const,
-        helpfulNeurons: [],
-        helpfulSynapses: [],
-        harmfulSynapses: [],
-        synapseMetadata: {
-          candidatesFound: 0,
-          candidatesReturned: 0,
-          timedOut: true,
-          completedFocusNeurons: 0,
-          totalFocusNeurons: input.focusNeurons.length,
-          starved: true,
-        },
-      };
+      return { ...await noFindings(), cutShort: true };
     },
     analysisChunkSize: 0,
     perChunkMaxMs: 0,
@@ -494,15 +442,12 @@ Deno.test("runAnalysisLoop labels a first pass with one natively refused chunk a
   // deadline and compares it with `Date.now()` (Issue #4280).
   const tick = Date.now();
   let call = 0;
-  const { result, capturedFocusSizes } = await runWithMockedAnalyzeParallel({
-    analyzeParallel: () => {
+  const { result, capturedFocusSizes } = await runWithMockedAnalysis({
+    analyseNeurons: () => {
       call++;
       return call === 2
-        ? {
-          success: false as const,
-          error: "analysis cancelled by memory pressure",
-        }
-        : EMPTY_SUCCESS();
+        ? Promise.reject(new Error("analysis cancelled by memory pressure"))
+        : noFindings();
     },
     analysisChunkSize: 1,
     perChunkMaxMs: 60_000,
@@ -515,8 +460,8 @@ Deno.test("runAnalysisLoop labels a first pass with one natively refused chunk a
 });
 
 Deno.test("runAnalysisLoop labels discoveryMaxNeurons <= 0 as skipped-max-neurons", async () => {
-  const { result, capturedFocusSizes } = await runWithMockedAnalyzeParallel({
-    analyzeParallel: EMPTY_SUCCESS,
+  const { result, capturedFocusSizes } = await runWithMockedAnalysis({
+    analyseNeurons: noFindings,
     analysisChunkSize: 2,
     perChunkMaxMs: 60_000,
     discoveryMaxNeurons: 0,
@@ -527,11 +472,8 @@ Deno.test("runAnalysisLoop labels discoveryMaxNeurons <= 0 as skipped-max-neuron
 });
 
 Deno.test("runAnalysisLoop labels a refused native analysis as native-analysis-unavailable", async () => {
-  const { result, capturedFocusSizes } = await runWithMockedAnalyzeParallel({
-    analyzeParallel: () => ({
-      success: false as const,
-      error: "GPU unavailable",
-    }),
+  const { result, capturedFocusSizes } = await runWithMockedAnalysis({
+    analyseNeurons: noGpu,
     analysisChunkSize: 2,
     perChunkMaxMs: 60_000,
     discoveryMaxNeurons: 6,

@@ -19,6 +19,7 @@ import { awaitDiscoveryCleanup } from "@discovery/DiscoveryCleanupBarrier.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 import { noSquashes } from "./_noSquashes.ts";
+import { noFindings, noGpu } from "./_neuronFindings.ts";
 
 /** Injected rather than set on the process (Issue #4034). */
 const awaitCleanupEnv = {
@@ -128,7 +129,7 @@ Deno.test("recordDirectory answers when an awaited cleanup is draining a read th
     isRustLibraryAvailable: () => true,
     recordTrainingData: stubRecording(),
     // Native analysis unavailable.
-    analyzeParallel: () => null,
+    analyseNeurons: noGpu,
     analyseSquashes: async () => {
       armedReads++;
       await gate;
@@ -227,28 +228,32 @@ Deno.test("recordDirectory rejects with the original error when the error-path c
   const gate = new Promise<void>((resolve) => {
     openGate = resolve;
   });
-  // The squash analysis fails with the original error while another analysis
-  // of the same chunk is still held open, so that one is still pending when
-  // the error reaches cleanup.
-  let nativeCalls = 0;
-  const held = Promise.withResolvers<void>();
+  // The loop gives up on an analysis that never ends, and the caller's logger
+  // fails when told. So that analysis is still pending when the error reaches
+  // cleanup.
+  let analyses = 0;
+  const { warn, ...others } = getLogger();
+  const logger: Logger = {
+    ...others,
+    warn: (...args: unknown[]) => {
+      warn(...args);
+      if (args.join(" ").includes("native combined analysis still running")) {
+        throw new Error("logger failed");
+      }
+    },
+  };
 
   const deps: Partial<DiscoverStructureDeps> = {
     env: awaitCleanupEnv,
     isRustDiscoveryEnabled: () => true,
     isRustLibraryAvailable: () => true,
     recordTrainingData: stubRecording(),
-    analyzeParallel: async () => {
-      // The first is the combined analysis, which is unavailable.
-      if (++nativeCalls === 1) return null;
-      held.resolve();
+    analyseNeurons: async () => {
+      analyses++;
       await gate;
-      return null;
+      return noFindings();
     },
-    analyseSquashes: async () => {
-      await held.promise;
-      throw new Error("record read failed");
-    },
+    analyseSquashes: noSquashes,
   };
 
   let watchdog: ReturnType<typeof setTimeout> | undefined;
@@ -266,7 +271,7 @@ Deno.test("recordDirectory rejects with the original error when the error-path c
       threads: 1,
       log: 0,
       verbose: true,
-      logger: getLogger(),
+      logger,
       discoveryBaseDirectory: join(tempDir, "discovery"),
       discoveryFocusNeuronUUIDs: ["hidden-1", "hidden-2"],
       discoveryRecordTimeOutMinutes: 1,
@@ -293,11 +298,11 @@ Deno.test("recordDirectory rejects with the original error when the error-path c
     assert(outcome !== "answered", "expected recordDirectory to reject");
     assert(
       outcome.error instanceof Error &&
-        outcome.error.message.includes("record read failed"),
+        outcome.error.message.includes("logger failed"),
       `expected the original error, got: ${String(outcome.error)}`,
     );
     assert(
-      nativeCalls >= 2,
+      analyses > 0,
       "no analysis was left pending, so cleanup had nothing to wait on",
     );
     assert(
@@ -335,7 +340,7 @@ Deno.test("recordDirectory answers when native focus ranking never settles past 
     isRustLibraryAvailable: () => true,
     recordTrainingData: stubRecording(),
     analyseSquashes: noSquashes,
-    analyzeParallel: () => null,
+    analyseNeurons: noGpu,
     readDiscoveryRecords: (): RustReadResult => ({
       success: true,
       records: [],

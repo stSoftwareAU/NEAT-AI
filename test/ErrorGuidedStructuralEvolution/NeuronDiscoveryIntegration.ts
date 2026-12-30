@@ -8,7 +8,6 @@
  * 1. Simple creature - baseline that should always work
  * 2. Complex multi-layer creatures - production-like scenarios
  * 3. Wide creatures - many inputs/neurons
- * 4. Production method (collectRustAnalysisCandidates)
  */
 import { recordSamples } from "./_recordSamples.ts";
 import { assert } from "@std/assert";
@@ -305,9 +304,10 @@ Deno.test({
       discoverStructure.extendTimeoutForAnalysis(5);
       const output0Id = runtimeIdForUuid(crippledCreature, "output-0");
 
-      const candidates = await discoverStructure.analyzeMissingNeurons([
+      const findings = await discoverStructure.analyseSelectedNeurons([
         output0Id,
       ]);
+      const candidates = findings?.helpfulNeurons;
 
       if (candidates && candidates.length > 0) {
         const improved = addNeurons(
@@ -348,17 +348,18 @@ Deno.test({
         discoverStructure.extendTimeoutForAnalysis(5);
         const outputId = runtimeIdForUuid(crippledCreature, outputUUID);
         // deno-lint-ignore no-await-in-loop
-        await discoverStructure.analyzeMissingNeurons([outputId]);
+        await discoverStructure.analyseSelectedNeurons([outputId]);
       }
 
       // Combined analysis
       discoverStructure.extendTimeoutForAnalysis(5);
       const output0Id = runtimeIdForUuid(crippledCreature, "output-0");
       const output1Id = runtimeIdForUuid(crippledCreature, "output-1");
-      const allCandidates = await discoverStructure.analyzeMissingNeurons([
+      const findings = await discoverStructure.analyseSelectedNeurons([
         output0Id,
         output1Id,
       ]);
+      const allCandidates = findings?.helpfulNeurons;
 
       if (allCandidates && allCandidates.length > 0) {
         const improved = addNeurons(
@@ -399,48 +400,7 @@ Deno.test({
       const focusNeurons = ["output-0", "output-1", "output-2"].map((uuid) =>
         runtimeIdForUuid(crippledCreature, uuid)
       );
-      await discoverStructure.analyzeMissingNeurons(focusNeurons);
-    } finally {
-      await discoverStructure.cleanUp();
-    }
-  },
-});
-
-Deno.test({
-  name:
-    "Neuron discovery: collectRustAnalysisCandidates returns analysis bundle",
-  ignore: shouldSkipRustDiscoveryTests(),
-  sanitizeResources: false,
-  sanitizeOps: false,
-  fn: async () => {
-    await initWasmForTests();
-    const { crippledCreature, trainingData } = makeMultiLayerScenario();
-
-    const discoverStructure = new DiscoverStructure(
-      crippledCreature,
-      120,
-      DEFAULT_RUST_FLUSH_RECORDS,
-    );
-
-    try {
-      discoverStructure.initialize();
-      await recordSamples(discoverStructure, trainingData);
-
-      discoverStructure.extendTimeoutForAnalysis(10);
-      const output0Id = runtimeIdForUuid(crippledCreature, "output-0");
-      const output1Id = runtimeIdForUuid(crippledCreature, "output-1");
-
-      // This is what DiscoverDirectory uses in production
-      const bundle = await discoverStructure.collectRustAnalysisCandidates(
-        [output0Id, output1Id],
-      );
-
-      if (bundle && bundle.helpfulNeurons && bundle.helpfulNeurons.length > 0) {
-        assert(
-          bundle.helpfulNeurons[0].squash,
-          "Helpful neuron candidate should have a squash function",
-        );
-      }
+      await discoverStructure.analyseSelectedNeurons(focusNeurons);
     } finally {
       await discoverStructure.cleanUp();
     }

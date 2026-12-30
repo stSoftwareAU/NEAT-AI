@@ -1,6 +1,6 @@
 /**
  * Pure mapping from a configured cost name to the {@link TaskDescriptor} that
- * NEAT-AI sends to Discovery (Issue #2786).
+ * discovery goes by (Issue #2786).
  *
  * The descriptor captures only the *structural shape* a cost imposes on the
  * output layer — never the cost's implementation. Built-in costs map to their
@@ -12,12 +12,10 @@
  * > name would imply structure Discovery cannot rely on, so unrecognised names
  * > are always reported as `OTHER`.
  *
- * NEAT-AI-core's `cost_facts` holds the table (Issue #4487). The wire shape is
- * in `TaskDescriptorRustWire.ts`.
+ * NEAT-AI-core's `cost_facts` holds the table (Issue #4487).
  */
 
 import type { BuiltInCostName } from "@costs/BuiltInCost.ts";
-import type { RustWireTaskDescriptor } from "@costs/TaskDescriptorRustWire.ts";
 import "@wasm/WasmAutoInit.ts";
 import { wasmCostFacts } from "@wasm/WasmStandaloneFunctions.ts";
 
@@ -110,8 +108,6 @@ export interface CostFacts extends TaskDescriptor {
   readonly rootOfMean: boolean;
   /** The Rust engines can weight this cost per output. */
   readonly acceptsOutputWeights: boolean;
-  /** The same descriptor in the words NEAT-AI-Discovery reads. */
-  readonly discovery: Omit<RustWireTaskDescriptor, "numOutputs">;
 }
 
 /** Core's facts about a cost; the neutral `OTHER` facts for an unknown name. */

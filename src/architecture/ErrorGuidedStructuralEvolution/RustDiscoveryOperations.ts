@@ -1,30 +1,18 @@
-/**
- * Rust discovery FFI operations: analysis and reading.
- *
- * These functions call the Rust library via FFI to perform discovery
- * data operations.
- */
+/** Reads what discovery recorded, through the Rust library. */
 
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import type {
-  RustParallelAnalysisInput,
-  RustParallelAnalysisResult,
   RustReadInput,
   RustReadResult,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryTypes.ts";
-import { discoveryGpuRefusalReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryGpuPolicy.ts";
 import {
-  discoveryNativeLifecycleId,
   enterDiscoveryNativeCall,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 import {
   discoveryLibraryLifetime,
   getRustLibSymbols,
-  isRustGpuAvailable,
   isRustLibraryAvailable,
-  openWorkerDiscoveryGpuLifecycle,
   readCString,
-  type WorkerDiscoveryGpuLifecycle,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 
 /**
@@ -103,127 +91,5 @@ export async function readDiscoveryRecords(
       success: false,
       error: error instanceof Error ? error.message : String(error),
     };
-  }
-}
-
-/**
- * Runs one GPU-backed analysis pass through the `analyze_parallel` FFI symbol.
- *
- * The symbol is non-blocking (Issue #4126), so the native work runs on its own
- * thread and this resolves when it returns. JS cannot cancel that work; the
- * Rust-side deadline and memory budget are the only bounds on it.
- *
- * When `NEAT_AI_DISCOVERY_GPU` disables the GPU, the pass is refused before the
- * FFI call even when `requireGpu` is `false` (Issue #4200): the native pass
- * would create a wgpu instance, which loads the GPU driver in-process. The pass
- * is refused the same way once this worker's teardown has begun.
- *
- * @returns The Discovery result, a structured failure when the GPU guard or
- *          the call refuses the pass, or `null` when the library is unavailable.
- */
-export async function analyzeParallel(
-  input: RustParallelAnalysisInput,
-): Promise<RustParallelAnalysisResult | null> {
-  if (!isRustLibraryAvailable()) {
-    return null;
-  }
-
-  // Issue #4200: the GPU is disabled by policy, or this worker's teardown has
-  // begun, so never call the native pass.
-  const disabledReason = discoveryGpuRefusalReason();
-  if (disabledReason !== undefined) {
-    return {
-      success: false,
-      error: `Rust synapse/neuron analysis unavailable (${disabledReason})`,
-    };
-  }
-
-  // Guard: when GPU is unavailable and the caller has not opted into CPU-only
-  // analysis (requireGpu !== false), bail out gracefully instead of letting
-  // the Rust assert! panic the thread (Issue #2115).
-  if (input.requireGpu !== false && !(await isRustGpuAvailable())) {
-    return {
-      success: false,
-      error:
-        "Rust synapse/neuron analysis unavailable (GPU adapter not available)",
-    };
-  }
-
-  let inputBuffer: Uint8Array | undefined;
-  let directLease: WorkerDiscoveryGpuLifecycle | undefined;
-  try {
-    const workerId = discoveryNativeLifecycleId();
-    if (workerId === undefined) {
-      directLease = openWorkerDiscoveryGpuLifecycle();
-      if (directLease === undefined) {
-        return {
-          success: false,
-          error: "Discovery GPU process unavailable; rebuild NEAT-AI-Discovery",
-        };
-      }
-    }
-    const gpuLifecycleId = workerId ?? directLease?.id;
-    if (gpuLifecycleId === undefined || gpuLifecycleId <= 0) {
-      return {
-        success: false,
-        error: "Discovery GPU process lifecycle unavailable",
-      };
-    }
-    const inputJson = JSON.stringify({ ...input, gpuLifecycleId });
-    const inputBytes = new TextEncoder().encode(inputJson);
-    inputBuffer = new Uint8Array(inputBytes.length + 1);
-    inputBuffer.set(inputBytes);
-    inputBuffer[inputBytes.length] = 0;
-    const inputPtr = Deno.UnsafePointer.of(inputBuffer);
-    return await discoveryLibraryLifetime.run(async () => {
-      // Issue #4200: register the call before re-checking teardown, so the
-      // parent's bounded wait at teardown either sees this call in flight or
-      // this call sees teardown and is refused.
-      const releaseNativeCall = enterDiscoveryNativeCall();
-      if (releaseNativeCall === undefined) {
-        return {
-          success: false,
-          error: `Rust synapse/neuron analysis unavailable (${
-            discoveryGpuRefusalReason() ?? "worker teardown has begun"
-          })`,
-        };
-      }
-      try {
-        const resultPtr = await getRustLibSymbols()["analyze_parallel"](
-          inputPtr,
-        );
-
-        if (resultPtr === null) {
-          return {
-            success: false,
-            error: "Rust function returned null pointer",
-          };
-        }
-
-        let resultJson: string;
-        try {
-          resultJson = readCString(resultPtr);
-        } finally {
-          getRustLibSymbols()["free_discovery_result"](resultPtr);
-        }
-        const result = JSON.parse(resultJson) as RustParallelAnalysisResult;
-        return result;
-      } finally {
-        releaseNativeCall();
-      }
-    });
-  } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : String(error),
-    };
-  } finally {
-    // Keep the input buffer reachable until the non-blocking call has returned,
-    // so the GC cannot free the memory the native thread is still reading.
-    void inputBuffer?.byteLength;
-    if (directLease !== undefined) {
-      const drained = await directLease.closeAdmission(0);
-      directLease.release(drained);
-    }
   }
 }

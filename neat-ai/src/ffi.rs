@@ -12,8 +12,8 @@
 //! laid out like NEAT-AI-Backpropagation's library, so one way of calling suits
 //! both. The creatures of a call can be on lines of their own: see `calls.rs`.
 //! When it returns anything but [`NEAT_AI_OK`], the answer is an object
-//! with a `kind` (`invalid`, `file` or `panic`), a `message` and, for `file`,
-//! the `path`.
+//! with a `kind` (`invalid`, `file`, `option`, `analysis` or `panic`), a
+//! `message` and, for `file`, the `path`.
 
 use std::any::Any;
 use std::ffi::c_char;
@@ -167,6 +167,7 @@ fn describe(error: &Error) -> String {
             let path = path.to_string_lossy();
             failure("file", &error.to_string(), Some(("path", &path)))
         }
+        Error::Analysis(_) => failure("analysis", &error.to_string(), None),
     }
 }
 

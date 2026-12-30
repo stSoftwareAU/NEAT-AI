@@ -1,9 +1,9 @@
 /**
- * Issue #4280: the native path awaits the combined analysis and then loads
- * records per neuron for the squash analysis, so either call never settling
+ * Issue #4280: the loop awaits the neuron analysis and then the squash
+ * analysis, so either call never settling
  * would hold the whole request forever. A discovery past its analysis deadline
- * must still answer. A stuck squash keeps the native candidates already mapped
- * for the chunk; a stuck combined analysis stops the loop before any mapping.
+ * must still answer. A stuck squash keeps the candidates already found
+ * for the chunk; a stuck neuron analysis stops the loop before that.
  * A squash that the deadline stops by itself, inside the race grace, must not
  * be reported as `completed`.
  */
@@ -13,6 +13,7 @@ import { assert, assertEquals, assertFalse, assertRejects } from "@std/assert";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { DiscoverStructure } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import type { DiscoverStructureDeps } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
+import type { NeuronFindings } from "@architecture/ErrorGuidedStructuralEvolution/NeuronAnalysis.ts";
 import type { CandidateSynapse } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { Creature } from "@creature";
@@ -26,6 +27,7 @@ import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 import { noSquashes } from "./_noSquashes.ts";
+import { noFindings } from "./_neuronFindings.ts";
 
 // Hidden neuron uuids are file-unique so the content-derived .discovery/<uuid> directory is not shared with other test files under --parallel (Issue #4280).
 function makeTestCreature(): Creature {
@@ -62,15 +64,13 @@ function makeTrainingData(): DataRecordInterface[] {
 }
 
 type Squashes = DiscoverStructure["analyzeSelectedNeuronsSquashes"];
-type Mapper = DiscoverStructure["mapRustAnalysisCandidates"];
-type Ensure = DiscoverStructure["ensureRustCombinedAnalysis"];
 
-/** The candidate the mapped native bundle carries, recognisable in the result. */
-const MAPPED_CANDIDATE = {
+/** The candidate that the neuron analysis finds, recognisable in the result. */
+const FOUND_CANDIDATE = {
   fromNeuronUuid: "input-0",
   toNeuronUuid: "nad-b",
   weight: 0.125,
-  comment: "native-mapped-candidate-4280",
+  comment: "native-candidate-4280",
 } as unknown as CandidateSynapse;
 
 interface Outcome {
@@ -85,7 +85,7 @@ interface Outcome {
 const WATCHDOG_MS = 10_000;
 
 interface RunHooks {
-  readonly ensure?: () => ReturnType<Ensure>;
+  readonly analyseNeurons?: DiscoverStructureDeps["analyseNeurons"];
   /** Neuron uuids the first focus selection returns; defaults to runtime id 1. */
   readonly focusUuids?: string[];
   readonly analyseSquashes?: DiscoverStructureDeps["analyseSquashes"];
@@ -95,6 +95,8 @@ interface RunHooks {
    */
   readonly analysisSeconds?: number;
   readonly perChunkGraceMs?: number;
+  /** Runs after the loop has answered and before `cleanUp()`. */
+  readonly beforeCleanUp?: () => void;
 }
 
 /** `squash` of `undefined` runs the real squash analysis. */
@@ -113,7 +115,11 @@ async function run(
     isRustLibraryAvailable: () => true,
     recordTrainingData: stubRecording({ recording: tempParquetPath }),
     analyseSquashes: hooks.analyseSquashes ?? noSquashes,
-    analyzeParallel: () => null,
+    analyseNeurons: hooks.analyseNeurons ??
+      (async () => ({
+        ...await noFindings(),
+        helpfulSynapses: [FOUND_CANDIDATE],
+      })),
     readDiscoveryRecords: () => ({ success: true, records: [] }),
   };
   const structure = new DiscoverStructure(creature, 600, 100, deps);
@@ -129,17 +135,6 @@ async function run(
   let selections = 0;
   structure.selectNeuronsWeightedByError = () =>
     Promise.resolve(++selections === 1 ? focus : []);
-  structure.ensureRustCombinedAnalysis =
-    (hooks.ensure ?? (() =>
-      Promise.resolve({
-        success: true,
-        truncated: false,
-      }))) as unknown as Ensure;
-  structure.mapRustAnalysisCandidates = (() => ({
-    helpfulSynapses: [MAPPED_CANDIDATE],
-    helpfulNeurons: [],
-    coordinatedStructuralCandidates: [],
-  })) as unknown as Mapper;
   if (squash) {
     structure.analyzeSelectedNeuronsSquashes = squash as unknown as Squashes;
   }
@@ -213,6 +208,7 @@ async function run(
   } finally {
     clearTimeout(watchdog);
     setLogger(original);
+    hooks.beforeCleanUp?.();
     await structure.cleanUp();
     try {
       await Deno.remove(tempParquetPath);
@@ -236,8 +232,8 @@ Deno.test("runAnalysisLoop answers past the deadline when the native squash anal
     }`,
   );
   assert(
-    outcome.result?.addHelpfulSynapses?.includes(MAPPED_CANDIDATE),
-    "the native candidates already mapped were dropped",
+    outcome.result?.addHelpfulSynapses?.includes(FOUND_CANDIDATE),
+    "the candidates already found were dropped",
   );
 });
 
@@ -266,9 +262,11 @@ Deno.test("runAnalysisLoop still rejects with the squash error when it fails bef
   );
 });
 
-Deno.test("runAnalysisLoop answers past the deadline when the native combined analysis never settles", async () => {
+Deno.test("runAnalysisLoop answers past the deadline when the neuron analysis never settles", async () => {
+  const hung = Promise.withResolvers<NeuronFindings>();
   const outcome = await run(() => Promise.resolve([]), {
-    ensure: () => new Promise(() => {}) as ReturnType<Ensure>,
+    analyseNeurons: () => hung.promise,
+    beforeCleanUp: () => hung.resolve({ cutShort: false, lines: [] }),
   });
   assert(outcome.answered, "runAnalysisLoop never answered");
   assertEquals(outcome.analysisOutcome, "stalled");
@@ -280,8 +278,8 @@ Deno.test("runAnalysisLoop answers past the deadline when the native combined an
       JSON.stringify(outcome.warnings)
     }`,
   );
-  // The abandoned chunk contributes nothing: no mapped native candidate and
-  // no squash candidate.
+  // The abandoned chunk contributes nothing: no candidate of either
+  // analysis.
   assertEquals(outcome.result?.addHelpfulSynapses, undefined);
   assertEquals(outcome.result?.candidateSquashes, undefined);
 });
@@ -313,7 +311,7 @@ Deno.test("runAnalysisLoop reports analysis-timeout when the native-path squash 
     "a squash cut by the deadline must not be reported as completed",
   );
   assert(
-    outcome.result?.addHelpfulSynapses?.includes(MAPPED_CANDIDATE),
-    "the native candidates already mapped were dropped",
+    outcome.result?.addHelpfulSynapses?.includes(FOUND_CANDIDATE),
+    "the candidates already found were dropped",
   );
 });

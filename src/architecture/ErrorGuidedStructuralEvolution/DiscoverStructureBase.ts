@@ -6,12 +6,12 @@
  * methods are added by subclasses.
  */
 
+import type { AnalysisMemoryGuardOptions } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryAnalysisMemory.ts";
 import { assert } from "@std/assert";
 import type { Creature } from "@creature";
 import type { EnvReader } from "@workers/WorkerHeapBudget.ts";
 import type { RequiredMemoryConfig } from "@config/MemoryConfig.ts";
 import {
-  analyzeParallel,
   isRustDiscoveryEnabled,
   isRustLibraryAvailable,
   readDiscoveryRecords,
@@ -40,21 +40,9 @@ import { logDiscoveryDiskUsage } from "@discovery/DiskSpaceMonitor.ts";
 
 import { logDiscovery } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverLogging.ts";
 import { loadNeuronRecords } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverDataLoading.ts";
-import type { CombinedAnalysisCache } from "@architecture/ErrorGuidedStructuralEvolution/RustAnalysisCache.ts";
-import type {
-  RustParallelAnalysisInput,
-  RustParallelAnalysisResult,
-} from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryTypes.ts";
-import type {
-  CandidateNeuron,
-  CandidateSynapse,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
-import {
-  OTHER_TASK_DESCRIPTOR,
-  type TaskDescriptor,
-} from "@costs/CostTaskDescriptor.ts";
 import type { selectFocusNeurons } from "@architecture/ErrorGuidedStructuralEvolution/FocusSelection.ts";
 import type { recordTrainingData } from "@architecture/ErrorGuidedStructuralEvolution/Recording.ts";
+import type { analyseNeurons } from "@architecture/ErrorGuidedStructuralEvolution/NeuronAnalysis.ts";
 import type { analyseSquashes } from "@architecture/ErrorGuidedStructuralEvolution/SquashAnalysis.ts";
 
 /** Data operations are asynchronous in production; synchronous injected operations remain valid. */
@@ -65,20 +53,12 @@ type DiscoveryOperation<F extends (...args: never[]) => unknown> = (
 export interface DiscoverStructureDeps {
   isRustDiscoveryEnabled: typeof isRustDiscoveryEnabled;
   isRustLibraryAvailable: typeof isRustLibraryAvailable;
-  /**
-   * Issue #4126: `analyze_parallel` is a non-blocking FFI call, so the
-   * production implementation returns a promise. Synchronous test doubles
-   * remain valid.
-   */
-  analyzeParallel: (
-    input: RustParallelAnalysisInput,
-  ) =>
-    | RustParallelAnalysisResult
-    | null
-    | Promise<RustParallelAnalysisResult | null>;
   readDiscoveryRecords: DiscoveryOperation<typeof readDiscoveryRecords>;
   recordTrainingData?: typeof recordTrainingData;
   selectFocusNeurons?: typeof selectFocusNeurons;
+  analyseNeurons?: typeof analyseNeurons;
+  /** What the guard of `analyseNeurons` measures memory with, and how often. */
+  analysisMemoryGuard?: AnalysisMemoryGuardOptions;
   analyseSquashes?: typeof analyseSquashes;
   /**
    * GRQ #4241: removal implementation for the discovery temp directory.
@@ -98,7 +78,6 @@ export interface DiscoverStructureDeps {
 const DEFAULT_DISCOVER_STRUCTURE_DEPS: DiscoverStructureDeps = {
   isRustDiscoveryEnabled,
   isRustLibraryAvailable,
-  analyzeParallel,
   readDiscoveryRecords,
 };
 
@@ -138,10 +117,7 @@ export class DiscoverStructureBase {
   protected analysisHardDeadlineTS?: number;
   protected cachedRemovalCandidates?:
     import("./DiscoverResult.ts").RemovalCandidate[];
-  protected combinedRustAnalysis?: CombinedAnalysisCache;
-  /** Tail of the queue that serialises native combined analyses (Issue #4126). */
-  protected combinedAnalysisTail: Promise<void> = Promise.resolve();
-  /** Data reads and their continuations retain creature/Parquet resources. */
+  /** What still uses the creature or the Parquet file. */
   private pendingDataOperations = new Set<Promise<unknown>>();
 
   protected withDataResources<T>(operation: () => Promise<T>): Promise<T> {
@@ -158,23 +134,12 @@ export class DiscoverStructureBase {
   protected disableCleanup = false;
   protected skipRecordPhase = false;
 
-  /**
-   * Structural descriptor of the configured cost (Issue #2785), forwarded to
-   * Discovery on `analyzeParallel`. Defaults to the neutral `OTHER` descriptor
-   * when no cost is supplied.
-   */
-  protected taskDescriptor: TaskDescriptor = OTHER_TASK_DESCRIPTOR;
+  /** The name of the cost. The analyses make their own sense of it. */
+  protected costName: string;
 
-  /**
-   * Analysis-phase memory budget (MB) forwarded to Discovery on
-   * `analyze_parallel` (Issue #3432). `undefined` means no budget is sent, so
-   * Discovery runs unbounded — the pre-#3432 behaviour.
-   */
+  /** How much memory (MB) an analysis may use, if there is a limit. */
   protected maxAnalysisMemoryMb?: number;
   protected memoryConfig?: RequiredMemoryConfig;
-
-  protected discoveries: CandidateSynapse[] = [];
-  protected neuronDiscoveries: CandidateNeuron[] = [];
 
   constructor(
     creature: Creature,
@@ -228,7 +193,7 @@ export class DiscoverStructureBase {
     this.deps = { ...DEFAULT_DISCOVER_STRUCTURE_DEPS, ...deps };
     this.disableCleanup = options.disableCleanup ?? false;
     this.skipRecordPhase = options.skipRecordPhase ?? false;
-    this.taskDescriptor = options.taskDescriptor ?? OTHER_TASK_DESCRIPTOR;
+    this.costName = options.costName ?? "OTHER";
     this.maxAnalysisMemoryMb = options.maxAnalysisMemoryMb !== undefined &&
         options.maxAnalysisMemoryMb > 0
       ? Math.floor(options.maxAnalysisMemoryMb)
@@ -458,7 +423,7 @@ export class DiscoverStructureBase {
     }
   }
 
-  /** True while cleanup is still waiting for in-flight data reads / combined analysis before it releases anything. */
+  /** True while cleanup is still waiting for reads and analyses before it releases anything. */
   public isDrainingForCleanup(): boolean {
     return this.drainingForCleanup;
   }
@@ -472,27 +437,16 @@ export class DiscoverStructureBase {
     // creature, native library and parquet directory. Drain the queue before
     // releasing any of those resources, including after a rejected analysis.
     this.drainingForCleanup = true;
-    while (true) {
-      const combinedTail = this.combinedAnalysisTail;
-      // Ranking can enqueue combined analysis while cleanup is draining data
-      // reads. Recheck both sets until neither can still use the resources.
+    // What it waits for can start another.
+    while (this.pendingDataOperations.size > 0) {
       // deno-lint-ignore no-await-in-loop
-      await Promise.allSettled([combinedTail, ...this.pendingDataOperations]);
-      if (
-        combinedTail === this.combinedAnalysisTail &&
-        this.pendingDataOperations.size === 0
-      ) break;
+      await Promise.allSettled(this.pendingDataOperations);
     }
     this.drainingForCleanup = false;
     this.recorded = false;
     this.creature.dispose();
-    this.discoveries = [];
-    this.neuronDiscoveries = [];
-    this.combinedRustAnalysis = undefined;
 
     clearForGc(this, "creature");
-    clearForGc(this, "discoveries");
-    clearForGc(this, "neuronDiscoveries");
 
     try {
       const { closeRustLibrary } = await import("./RustDiscovery.ts");

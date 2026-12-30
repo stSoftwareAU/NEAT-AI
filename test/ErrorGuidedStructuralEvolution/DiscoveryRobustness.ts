@@ -314,22 +314,14 @@ Deno.test({
       5,
       usualConfig().costOfGrowth,
     );
-    const analysisResult = await discoverStructure.analyzeSelectedNeurons(
-      chosen,
-    );
-    const removalResult = await discoverStructure
-      .analyzeSelectedNeuronsForRemoval(chosen);
+    const findings = await discoverStructure.analyseSelectedNeurons(chosen);
     const squashResult = await discoverStructure
       .analyzeSelectedNeuronsSquashes(chosen);
 
     // Results may be undefined due to timeout, which is correct behaviour
     assert(
-      analysisResult === undefined || Array.isArray(analysisResult),
-      "Analysis should return undefined or array",
-    );
-    assert(
-      removalResult === undefined || typeof removalResult === "object",
-      "Removal should return undefined or object",
+      findings === undefined || Array.isArray(findings.lines),
+      "Analysis should return undefined or findings",
     );
     assert(
       squashResult === undefined || Array.isArray(squashResult),

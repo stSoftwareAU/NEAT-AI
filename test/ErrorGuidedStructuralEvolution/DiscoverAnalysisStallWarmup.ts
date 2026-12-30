@@ -35,9 +35,10 @@ import {
 } from "@architecture/ErrorGuidedStructuralEvolution/DataRecorderAnalysis.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
-import type { RustParallelAnalysisInput } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
+import type { analyseNeurons } from "@architecture/ErrorGuidedStructuralEvolution/NeuronAnalysis.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 import { noSquashes } from "./_noSquashes.ts";
+import { noFindings } from "./_neuronFindings.ts";
 
 function makeTestCreature(): Creature {
   const json: CreatureExport = {
@@ -77,9 +78,7 @@ function makeTrainingData(): DataRecordInterface[] {
 }
 
 interface SpyOptions {
-  readonly analyzeParallel: (
-    input: RustParallelAnalysisInput,
-  ) => ReturnType<DiscoverStructureDeps["analyzeParallel"]>;
+  readonly analyseNeurons: typeof analyseNeurons;
   readonly analysisChunkSize: number;
   readonly perChunkMaxMs: number;
   readonly discoveryMaxNeurons?: number;
@@ -108,9 +107,9 @@ async function runWith(
     isRustLibraryAvailable: () => true,
     recordTrainingData: stubRecording({ recording: tempParquetPath }),
     analyseSquashes: noSquashes,
-    analyzeParallel: (input) => {
-      capturedFocusSizes.push(input.focusNeurons.length);
-      return options.analyzeParallel(input);
+    analyseNeurons: (request) => {
+      capturedFocusSizes.push(request.neurons.length);
+      return options.analyseNeurons(request);
     },
     readDiscoveryRecords: () => ({ success: true, records: [] }),
   };
@@ -169,7 +168,7 @@ Deno.test(
   "warm-up gate: a single slow first chunk does NOT trip iterationStalled",
   async () => {
     // Drive the loop with an explicit mock clock that only advances when
-    // analyzeParallel is invoked. Chunk 1 simulates a slow warm-up call
+    // the native analysis is invoked. Chunk 1 simulates a slow warm-up call
     // within the 5× allowance (GRQ #4067); subsequent chunks return promptly.
     let tick = 1_000_000;
     const fakeNow = () => tick;
@@ -177,15 +176,10 @@ Deno.test(
     let chunkCallIdx = 0;
 
     const { perfStats } = await runWith({
-      analyzeParallel: () => {
+      analyseNeurons: () => {
         const dur = chunkDurationsMs[chunkCallIdx++] ?? 1;
         tick += dur;
-        return {
-          success: true,
-          helpfulNeurons: [],
-          helpfulSynapses: [],
-          harmfulSynapses: [],
-        };
+        return noFindings();
       },
       analysisChunkSize: 1,
       perChunkMaxMs: 100,
@@ -207,15 +201,10 @@ Deno.test(
     const fakeNow = () => tick;
 
     const { perfStats } = await runWith({
-      analyzeParallel: () => {
+      analyseNeurons: () => {
         // 10× of 100ms — beyond STALL_WARMUP_MAX_OVERSHOOT_MULTIPLE.
         tick += 1_000;
-        return {
-          success: true,
-          helpfulNeurons: [],
-          helpfulSynapses: [],
-          harmfulSynapses: [],
-        };
+        return noFindings();
       },
       analysisChunkSize: 1,
       perChunkMaxMs: 100,
@@ -243,12 +232,7 @@ Deno.test(
     };
 
     const { perfStats } = await runWith({
-      analyzeParallel: () => ({
-        success: true,
-        helpfulNeurons: [],
-        helpfulSynapses: [],
-        harmfulSynapses: [],
-      }),
+      analyseNeurons: noFindings,
       analysisChunkSize: 1,
       perChunkMaxMs: 100,
       discoveryMaxNeurons: 6,
@@ -266,12 +250,7 @@ Deno.test(
   "warm-up gate: stall guard never fires when chunks complete within budget",
   async () => {
     const { perfStats } = await runWith({
-      analyzeParallel: () => ({
-        success: true,
-        helpfulNeurons: [],
-        helpfulSynapses: [],
-        harmfulSynapses: [],
-      }),
+      analyseNeurons: noFindings,
       analysisChunkSize: 2,
       perChunkMaxMs: 60_000,
       discoveryMaxNeurons: 6,
@@ -303,15 +282,10 @@ Deno.test(
     let chunkCallIdx = 0;
 
     const { perfStats } = await runWith({
-      analyzeParallel: () => {
+      analyseNeurons: () => {
         const dur = chunkDurationsMs[chunkCallIdx++] ?? 1;
         tick += dur;
-        return {
-          success: true,
-          helpfulNeurons: [],
-          helpfulSynapses: [],
-          harmfulSynapses: [],
-        };
+        return noFindings();
       },
       analysisChunkSize: 1,
       // Use a generous per-chunk budget so the per-chunk stall guard does NOT

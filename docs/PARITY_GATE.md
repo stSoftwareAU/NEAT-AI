@@ -203,6 +203,11 @@ Runs the TypeScript-side tests that cross the native boundary:
   recorded of creatures with every kind of neuron is compared in step 3, by
   `direct_native_recording_analysis_parity`.
 
+The analysis of a recording, which moved to the `neat-ai` crate as well (Issue
+#4471), needs a GPU. So it has no test in this step. Step 3 compares what the
+TypeScript asked for (`asks_what_the_typescript_asked`) and what it made of the
+answers (`an_answer_says_what_the_typescript_said`).
+
 **Expected artefact:** `ok | N passed | 0 failed` in the Deno test summary.
 
 > [!NOTE]

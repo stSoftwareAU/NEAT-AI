@@ -33,11 +33,6 @@ const MAX_C_STRING_BYTES = 128 * 1024 * 1024; // 128 MiB guard for FFI strings
  * FFI symbols for the Rust library.
  */
 type RustDiscoverySymbols = {
-  "analyze_parallel": {
-    parameters: ["pointer"];
-    result: "pointer";
-    nonblocking: true;
-  };
   "read_discovery_records_ffi": {
     parameters: ["pointer"];
     result: "pointer";
@@ -63,20 +58,11 @@ type RustDiscoverySymbols = {
 /**
  * The core Rust discovery FFI symbol table, shared by {@link loadRustLibrary}.
  *
- * `analyze_parallel` is declared `nonblocking: true` (Issue #4126). A
- * synchronous FFI call parks the worker thread inside native code, and when the
- * analysis is abandoned at its deadline `Worker.terminate()` cannot stop that
- * thread, so Deno keeps the whole process alive after `evolveDir` returns. A
- * non-blocking call runs on a native thread and returns a promise, which lets
- * the worker terminate and the process exit. Every other symbol stays
- * blocking.
+ * The read is `nonblocking: true`: a synchronous call would park the worker's
+ * thread inside native code, where `Worker.terminate()` cannot stop it, so Deno
+ * would keep the whole process alive (Issue #4126).
  */
 export const RUST_DISCOVERY_SYMBOLS: RustDiscoverySymbols = {
-  "analyze_parallel": {
-    parameters: ["pointer"],
-    result: "pointer",
-    nonblocking: true,
-  },
   "read_discovery_records_ffi": {
     parameters: ["pointer"],
     result: "pointer",
@@ -740,8 +726,8 @@ export function getDiscoveryVersion(): string | undefined {
  *
  * Returns false (and logs a warning once) when the probe fails or reports that
  * no GPU is available on this worker. Discovery's synapse/neuron analysis is
- * GPU-only (Issue #3692): a false result means `analyzeParallel()` will refuse
- * every analysis pass, so discovery yields no proposals on this host. Evolution
+ * GPU-only (Issue #3692): a false result means that every analysis is
+ * refused, so discovery yields no proposals on this host. Evolution
  * itself is unaffected.
  *
  * When `NEAT_AI_DISCOVERY_GPU` disables the GPU, the probe is skipped

@@ -73,16 +73,6 @@ const STRIPPED_MODULES: readonly StrippedModule[] = [
   },
   {
     specifier:
-      "../../src/architecture/ErrorGuidedStructuralEvolution/DiscoverAnalysis.ts",
-    removed: [
-      "candidateKey",
-      "neuronCandidateKey",
-      "filterTopSynapseCandidates",
-      "tryRustCoordinatedStructuralCandidates",
-    ],
-  },
-  {
-    specifier:
       "../../src/architecture/ErrorGuidedStructuralEvolution/DiscoveryAnalysisMemory.ts",
     removed: ["DEFAULT_DISCOVERY_ANALYSIS_MEMORY_DEPS"],
   },
@@ -126,9 +116,9 @@ Deno.test("Issue #3511 - file-local symbols are absent from the module namespace
     }
   }
 
-  // The 24 symbols listed in Issue #3511, less the four whose modules have
+  // The 24 symbols listed in Issue #3511, less the eight whose modules have
   // since been deleted outright.
-  assertEquals(checked, 20);
+  assertEquals(checked, 16);
 });
 
 Deno.test("Issue #3511 - modules keep the exports their consumers rely on", async () => {

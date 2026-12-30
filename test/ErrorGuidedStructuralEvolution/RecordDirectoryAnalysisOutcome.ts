@@ -14,13 +14,13 @@ import type { NeatOptions } from "@config/NeatOptions.ts";
 import { recordDirectory } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts";
 import type { DiscoverStructureDeps } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import type {
-  RustParallelAnalysisResult,
   RustReadResult,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import { buildDiscoverResponsePayload } from "@multithreading/workers/WorkerProcessor.ts";
 import { chooseDiscoveryCompleteOutcome } from "@neat/DiscoveryOutcome.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 import { noSquashes } from "./_noSquashes.ts";
+import { noFindings } from "./_neuronFindings.ts";
 
 /**
  * Await the recorder's cleanup so no temp-dir removal outlives the test.
@@ -78,12 +78,7 @@ function makeDeps(
     isRustLibraryAvailable: () => true,
     recordTrainingData: stubRecording(),
     analyseSquashes: noSquashes,
-    analyzeParallel: (): RustParallelAnalysisResult => ({
-      success: true,
-      helpfulNeurons: [],
-      helpfulSynapses: [],
-      harmfulSynapses: [],
-    }),
+    analyseNeurons: noFindings,
     readDiscoveryRecords: (): RustReadResult => ({
       success: true,
       records: [],

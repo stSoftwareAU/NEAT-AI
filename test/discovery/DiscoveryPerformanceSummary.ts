@@ -19,9 +19,6 @@ Deno.test("Discovery performance summary omits unrecorded (zero) phase timings",
       retryAttempts: 0,
       focusSelectionTime: 35_000,
       rustCombinedAnalysisTime: 900_000,
-      neuronAnalysisTime: 0, // unrecorded
-      synapseAnalysisTime: 0, // unrecorded
-      harmfulSynapseAnalysisTime: 0, // unrecorded
       squashAnalysisTime: 10_000,
       analysisPhaseTime: 945_000,
 
@@ -91,9 +88,6 @@ Deno.test("Discovery performance summary clamps non-finite total times to zero (
       retryAttempts: 0,
       focusSelectionTime: 0,
       rustCombinedAnalysisTime: 0,
-      neuronAnalysisTime: 0,
-      synapseAnalysisTime: 0,
-      harmfulSynapseAnalysisTime: 0,
       squashAnalysisTime: 0,
       analysisPhaseTime: Number.NaN,
 
