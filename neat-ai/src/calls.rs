@@ -57,6 +57,13 @@ type Answer = Result<Vec<(&'static str, JsonValue)>, Error>;
 pub fn answer(request: &str) -> Result<String, Error> {
     let mut lines = request.split('\n');
     let mut request = parse(lines.next().unwrap_or_default())?;
+    if let Some(fields) = request.as_object()
+        && fields.get("call").and_then(JsonValue::as_str) == Some("checkpoint.add")
+    {
+        // It has a whole population to read, so it reads each creature only once.
+        let answer = checkpoint::add(&Request(fields), lines.collect())?;
+        return Ok(compact(&object(answer)));
+    }
     let creatures = lines.map(parse).collect::<Result<Vec<_>, _>>()?;
     let apart = !creatures.is_empty();
     if apart {
@@ -103,7 +110,6 @@ pub fn answer(request: &str) -> Result<String, Error> {
         "budget.overdue" => budget::overdue(&request)?,
         "budget.generation" => budget::generation(&request)?,
         "checkpoint.begin" => checkpoint::begin(&request)?,
-        "checkpoint.add" => checkpoint::add(&request)?,
         "checkpoint.commit" => checkpoint::commit(&request)?,
         "checkpoint.end" => checkpoint::end(&request)?,
         "species.likeness" => species::likeness(&request)?,
