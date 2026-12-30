@@ -343,8 +343,14 @@ fn a_search_that_is_short_of_memory_makes_one_small_pass() {
     assert_eq!(found.outcome, Outcome::HeapAborted);
     let lines = control.take_log().lines.into_iter();
     let warned = lines.filter(|line| matches!(line.level, Level::Warn));
-    let warned: Vec<_> = warned.map(|line| line.text).collect();
-    let memory = "heap=90MB/95MB rss=0MB external=0MB discovery=0MB";
+    // What discovery holds is that of every search in this process, so the other
+    // tests can add to it.
+    let without_discovery = |text: &str| match text.split_once(" discovery=") {
+        Some((before, after)) => format!("{before}{}", after.trim_start_matches(|c| c != ']')),
+        None => text.to_string(),
+    };
+    let warned: Vec<_> = warned.map(|line| without_discovery(&line.text)).collect();
+    let memory = "heap=90MB/95MB rss=0MB external=0MB";
     for expected in [
         "[Neat] Discovery ID analysis DEGRADED at extension boundary (heap CRITICAL 90%): continuing at minimal footprint: maxNeurons 5->2, chunkSize unbounded->4 (#3296)".to_string(),
         format!("[Neat] Discovery ID heap CRITICAL at degraded analysis start — running one minimal-footprint pass to completion [{memory}] (#3296)"),
