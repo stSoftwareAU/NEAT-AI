@@ -104,7 +104,7 @@ Deno.test("code, test and build-input paths match the retained filter (Issue #40
     const file of [
       "src/architecture/Creature.ts",
       "test/ci/CoveragePathScoping.ts",
-      "bench/BreedCrossoverAllocation.ts",
+      "bench/Activate.ts",
       "wasm_activation/pkg/wasm_activation_bg.wasm",
       "scripts/shard_test_files.ts",
       "scripts/test-timings.json",

@@ -1,6 +1,5 @@
 /**
- * Quality gate test: neuron UUIDs MUST survive generations of mutation and
- * breeding.
+ * Quality gate test: neuron UUIDs MUST survive generations of mutation.
  *
  * In production ~20 machines independently evolve populations, periodically
  * sharing fittest creatures via a GitHub repository. Cross-machine breeding
@@ -8,13 +7,12 @@
  * changes a neuron's UUID, breeding across machines produces garbage.
  *
  * This test enforces the invariant described in AGENTS.md under
- * "Neuron UUID stability (CRITICAL INVARIANT)".
+ * "Neuron UUID stability (CRITICAL INVARIANT)". That a child has only UUIDs of
+ * its parents is tested where children are made, in NEAT-AI-core.
  */
 
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
-import { Offspring } from "@architecture/Offspring.ts";
-import { creatureValidate } from "@architecture/CreatureValidate.ts";
 import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { mutate } from "../mutate/_turns.ts";
 
@@ -223,159 +221,6 @@ Deno.test(
         );
       }
     }
-  },
-);
-
-Deno.test(
-  "UUID stability: breeding preserves neuron UUIDs from parents",
-  () => {
-    const mum = Creature.fromJSON({
-      neurons: [
-        { type: "hidden", squash: "LOGISTIC", bias: 0.1, uuid: "aaaa-1111" },
-        { type: "hidden", squash: "TANH", bias: -0.2, uuid: "bbbb-2222" },
-        { type: "hidden", squash: "RELU", bias: 0.3, uuid: "cccc-3333" },
-        {
-          type: "hidden",
-          squash: "LOGISTIC",
-          bias: 0.4,
-          uuid: "dddd-mum-only",
-        },
-        { type: "output", squash: "IDENTITY", bias: 0.0, uuid: "output-0" },
-      ],
-      synapses: [
-        { fromUUID: "input-0", toUUID: "aaaa-1111", weight: 1.0 },
-        { fromUUID: "input-1", toUUID: "bbbb-2222", weight: 0.8 },
-        { fromUUID: "aaaa-1111", toUUID: "cccc-3333", weight: 0.5 },
-        { fromUUID: "bbbb-2222", toUUID: "cccc-3333", weight: -0.3 },
-        { fromUUID: "cccc-3333", toUUID: "dddd-mum-only", weight: 0.7 },
-        { fromUUID: "dddd-mum-only", toUUID: "output-0", weight: 0.9 },
-      ],
-      input: 2,
-      output: 1,
-      semanticVersion: "4.0.0",
-    });
-    mum.score = -0.5;
-    const mumUuids = collectHiddenUuids(mum);
-
-    const dad = Creature.fromJSON({
-      neurons: [
-        { type: "hidden", squash: "LOGISTIC", bias: 0.2, uuid: "aaaa-1111" },
-        { type: "hidden", squash: "TANH", bias: -0.1, uuid: "bbbb-2222" },
-        {
-          type: "hidden",
-          squash: "TANH",
-          bias: -0.3,
-          uuid: "eeee-dad-only",
-        },
-        { type: "hidden", squash: "RELU", bias: 0.5, uuid: "cccc-3333" },
-        { type: "output", squash: "IDENTITY", bias: 0.0, uuid: "output-0" },
-      ],
-      synapses: [
-        { fromUUID: "input-0", toUUID: "aaaa-1111", weight: 0.6 },
-        { fromUUID: "input-1", toUUID: "bbbb-2222", weight: 0.4 },
-        { fromUUID: "aaaa-1111", toUUID: "eeee-dad-only", weight: 0.3 },
-        { fromUUID: "bbbb-2222", toUUID: "eeee-dad-only", weight: -0.5 },
-        { fromUUID: "eeee-dad-only", toUUID: "cccc-3333", weight: 0.2 },
-        { fromUUID: "cccc-3333", toUUID: "output-0", weight: 0.8 },
-      ],
-      input: 2,
-      output: 1,
-      semanticVersion: "4.0.0",
-    });
-    dad.score = -0.3;
-    const dadUuids = collectHiddenUuids(dad);
-
-    let offspring: Creature | undefined;
-    for (let attempt = 0; attempt < 50; attempt++) {
-      offspring = Offspring.breed(mum, dad, { forwardOnly: true });
-      if (offspring) break;
-    }
-    assert(offspring !== undefined, "Breeding should produce offspring");
-
-    creatureValidate(offspring, { forwardOnly: true });
-    const offspringUuids = collectHiddenUuids(offspring);
-
-    for (const [uuid] of offspringUuids) {
-      const fromMum = mumUuids.has(uuid);
-      const fromDad = dadUuids.has(uuid);
-      assert(
-        fromMum || fromDad,
-        `Offspring neuron UUID ${uuid} came from neither parent — ` +
-          `UUIDs must be inherited, never fabricated`,
-      );
-    }
-  },
-);
-
-Deno.test(
-  "UUID stability: cross-machine breeding scenario — " +
-    "creatures evolved independently share neuron UUIDs for alignment",
-  () => {
-    const shared = buildCreature();
-    shared.forwardOnly = true;
-    const sharedUuids = collectHiddenUuids(shared);
-
-    const machineA = Creature.fromJSON(shared.exportJSON());
-    machineA.forwardOnly = true;
-    const machineB = Creature.fromJSON(shared.exportJSON());
-    machineB.forwardOnly = true;
-
-    for (let i = 0; i < 3; i++) {
-      takeMutationTurn(machineA, [{ operator: "ADD_NODE" }]);
-      machineA.fix({ forwardOnly: true });
-
-      takeMutationTurn(machineA, [{ operator: "ADD_CONN" }]);
-      machineA.fix({ forwardOnly: true });
-    }
-    machineA.score = -0.4;
-
-    for (let i = 0; i < 3; i++) {
-      takeMutationTurn(machineB, [{ operator: "ADD_NODE" }]);
-      machineB.fix({ forwardOnly: true });
-
-      takeMutationTurn(machineB, [{ operator: "MOD_WEIGHT" }]);
-    }
-    machineB.score = -0.3;
-
-    const machineAUuids = collectHiddenUuids(machineA);
-    const machineBUuids = collectHiddenUuids(machineB);
-
-    for (const [uuid] of sharedUuids) {
-      assert(
-        machineAUuids.has(uuid),
-        `Machine A lost shared neuron UUID ${uuid} after AddNeuron`,
-      );
-      assert(
-        machineBUuids.has(uuid),
-        `Machine B lost shared neuron UUID ${uuid} after ModWeight`,
-      );
-    }
-
-    let offspring: Creature | undefined;
-    for (let attempt = 0; attempt < 50; attempt++) {
-      offspring = Offspring.breed(machineA, machineB, { forwardOnly: true });
-      if (offspring) break;
-    }
-    assert(
-      offspring !== undefined,
-      "Cross-machine breeding should produce offspring",
-    );
-    creatureValidate(offspring, { forwardOnly: true });
-
-    const offspringUuids = collectHiddenUuids(offspring);
-    let sharedNeuronCount = 0;
-    for (const [uuid] of sharedUuids) {
-      if (offspringUuids.has(uuid)) {
-        sharedNeuronCount++;
-      }
-    }
-
-    assert(
-      sharedNeuronCount > 0,
-      `Offspring from independently-evolved creatures must inherit at least ` +
-        `some shared neuron UUIDs for cross-machine breeding to work. ` +
-        `Found ${sharedNeuronCount} of ${sharedUuids.size} shared UUIDs.`,
-    );
   },
 );
 

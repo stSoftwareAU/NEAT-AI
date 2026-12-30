@@ -1,12 +1,16 @@
 # Cross-species breeding baseline — Issue #2654
 
+> **A record.** The harness, its two parents and the TypeScript
+> `Offspring.breed` that it measured were deleted with Issue #4507, because
+> NEAT-AI-core makes the children now. The measurements below stay as they were
+> taken.
+
 This is the shared baseline for the cross-species breeding improvement track
 (Issue #2653). Each downstream strategy sub-issue (anchor-derived pseudo-UUIDs
 #2614, structural alignment, subgraph transplant #2177) **must** rerun the
-harness in
-[`bench/CrossSpeciesBreedingProportion.ts`](../../bench/CrossSpeciesBreedingProportion.ts)
-against the **same fixtures** and report a two-sample Mann–Whitney U `p`-value
-against the baseline numbers below.
+harness in `bench/CrossSpeciesBreedingProportion.ts` against the **same
+fixtures** and report a two-sample Mann–Whitney U `p`-value against the baseline
+numbers below.
 
 > **Background (concept-level).** Earlier analysis of a production commit-log
 > showed the cross-species shared-neuron proportion sitting in a
@@ -28,12 +32,10 @@ deno run --allow-read --allow-write \
   --out=docs/evidence/cross-species-baseline.json
 ```
 
-The harness loads
-[`test/fixtures/cross-species/europa.json`](../../test/fixtures/cross-species/europa.json)
-as the mother and
-[`test/fixtures/cross-species/grq-cluster.json`](../../test/fixtures/cross-species/grq-cluster.json)
-as the father. Both fixtures are compact (≈ 6.5 KB each), share the same
-`input=4, output=2` shape, and have **fully disjoint hidden wire UUIDs** so
+The harness loads `test/fixtures/cross-species/europa.json` as the mother and
+`test/fixtures/cross-species/grq-cluster.json` as the father. Both fixtures are
+compact (≈ 6.5 KB each), share the same `input=4, output=2` shape, and have
+**fully disjoint hidden wire UUIDs** so
 `geneticCompatibility(mother, father) = 0` — the exact low-compatibility regime
 the strategy sub-issues target.
 
@@ -66,9 +68,8 @@ baseline distribution.
 
 - **Test**: two-sample Mann–Whitney U / Wilcoxon rank-sum, two-sided, normal
   approximation with tie correction and continuity correction. Implemented in
-  [`src/utils/Statistics.ts`](../../src/utils/Statistics.ts) (function
-  `mannWhitneyU`). Unit tests in
-  [`test/utils/Statistics.ts`](../../test/utils/Statistics.ts).
+  `src/utils/Statistics.ts` (function `mannWhitneyU`). Unit tests in
+  `test/utils/Statistics.ts`.
 - **Sample size**: **N = 200** per parent pair.
 - **Significance level**: **α = 0.05** (two-sided).
 - **Decision rule**: a strategy improves the baseline when both (a) the mean of
@@ -76,20 +77,3 @@ baseline distribution.
   the baseline `min(both)` distribution is `≤ 0.05`. Reporting only mean uplift
   without `p` is not sufficient — the baseline has zero variance, so even tiny
   means will read as "significant" under careless thresholds.
-
-## 3. Reuse from strategy sub-issues
-
-```ts
-import {
-  runBaseline,
-  sharedNeuronProportion,
-} from "../bench/CrossSpeciesBreedingProportion.ts";
-import { mannWhitneyU } from "../src/utils/Statistics.ts";
-
-// 1. Load the same fixtures.
-// 2. Run runBaseline() once for "before".
-// 3. Run the new strategy entry point N=200 times, collecting per-
-//    offspring proportions the same way sharedNeuronProportion() does.
-// 4. Feed both vsMother / vsFather / minOfBoth arrays into
-//    mannWhitneyU() to obtain p against the baseline.
-```

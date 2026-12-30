@@ -77,9 +77,8 @@ WASM activation is mandatory; there is no JavaScript fallback. See
 - **WASM panic during fitness evaluation** — handled gracefully since Issues
   #2207 / #2212; root cause is usually numerical overflow. →
   [WASM panic recovery](troubleshooting/WASM.md#-wasm-panic-recovery).
-- **`[Offspring/breed] dropping offspring from step=… that fails WASM compile`**
-  — the producer gate trapped on a bred topology and wrote a replay-ready dump
-  under `.diagnostics/` (Issue #2672). →
+- **A log line that ends in `that fails WASM compile`** — the producer gate
+  refused a creature that CRISPR, a checkpoint or a seed brought in. →
   [Producer-gate WASM compile rejects](troubleshooting/WASM.md#-producer-gate-wasm-compile-rejects-issue-2672).
 
 ## 🦀 Discovery / Rust FFI — build, load, and GPU backend selection

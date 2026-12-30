@@ -429,61 +429,27 @@ supported workaround.
 
 ## 🧪 Producer-gate WASM compile rejects (Issue #2672)
 
-**Symptoms:**
+**Symptoms:** a log line that begins with the name of a producer and ends in
+`that fails WASM compile`, such as:
 
-- Log lines that begin with
-  `[Offspring] dropping offspring that fails WASM compile`.
-- New files appearing under `.diagnostics/` with the prefix
-  `offspring-wasm-compile-trap-<uuid>-*`.
+```text
+[CRISPR] dropping output from step=… that fails WASM compile (neurons=…): …
+```
 
-**Cause:** the producer-gate
-([`ensureProducerOutputCompiles`](../../src/wasm/ProducerCompileGuard.ts))
-attempted to build a `CompiledNetwork` from a freshly bred creature and the WASM
-constructor trapped (typically `RuntimeError: unreachable`). Rather than letting
-the bad topology contaminate training, `Offspring.breed` drops the offspring and
-writes a diagnostic dump. A mutated creature has no such gate: core checks each
-turn to mutate before it answers (Issue #4506).
+**Cause:** the producer gate
+([`passesProducerCompileGate`](../../src/wasm/ProducerCompileGuard.ts)) tried to
+build a `CompiledNetwork` from a creature that came from outside, and the WASM
+constructor trapped (typically `RuntimeError: unreachable`). Three places ask
+it: CRISPR, the import of a checkpoint and the seeding of a population. Each
+drops the creature rather than letting it into the training.
 
-**Where the dumps land:**
+Evolution has no such gate. Core checks a creature that was mutated or bred
+before it answers (Issues #4506, #4507), so there are no files with the prefix
+`offspring-wasm-compile-trap-` under `.diagnostics/` any more.
 
-- `.diagnostics/offspring-wasm-compile-trap-<childUuid>-*` — written by
-  `src/architecture/Offspring.ts` when the gate rejects an offspring after
-  breeding.
-
-Each dump consists of several files sharing the same timestamp suffix:
-
-- `*-error-*.txt` — the typed error message with stack trace.
-- `*-mother-*.json` / `*-father-*.json` — parent exports.
-- `*-offspring-*.json` — the post-fix creature export.
-- `*-context-*.json` — the replay metadata described below.
-
-**Replay metadata** (`*-context-*.json`):
-
-| Field                       | Meaning                                               |
-| --------------------------- | ----------------------------------------------------- |
-| `motherUuid` / `fatherUuid` | parent stable identifiers                             |
-| `offspringUuid`             | child stable identifier                               |
-| `breedSeed`                 | active PRNG seed at the time of the breed, or `"n/a"` |
-| `prngSeeded`                | whether the active RNG was deterministic              |
-| `trapMessage`               | the `WasmBinaryValidator` trap message                |
-| `neuronCount` etc.          | shape summary at the time of rejection                |
-
-**Replaying offline:**
-
-1. Pull the four files out of `.diagnostics/` for a single timestamp.
-2. Re-seed the RNG (`createSeededRng(breedSeed)`) so any RNG-dependent repair
-   step replays.
-3. Load the parent JSONs with `Creature.fromJSON` and call
-   `Offspring.breed(mother, father, …)`; the same combination of seed + parents
-   reproduces the failure.
-
-> [!TIP]
-> The dump filename prefix is intentionally greppable. To list every
-> producer-gate rejection in a run:
->
-> ```bash
-> ls .diagnostics/ | grep -E '^offspring-wasm-compile-trap-'
-> ```
+**What you should do:** drop the creature, or repair its topology with
+`creature.fix()` before you try again. The line gives its shape and the message
+of the trap.
 
 ## 💥 WASM panic recovery
 

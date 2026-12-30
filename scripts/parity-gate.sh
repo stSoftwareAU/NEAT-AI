@@ -80,7 +80,6 @@ PARITY_TESTS=(
   test/costs/MSE.ts
   test/creature/CreatureRustRoundTrip.ts
   test/mutate/RustMutationParity.ts
-  test/breed/RustCrossoverParity.ts
   test/creature/EvolveRun.ts
   test/NEAT/Genus.ts
   test/breed/FitnessSharing.ts

@@ -3,7 +3,6 @@ import type { CreatureExport } from "../../mod.ts";
 import { Creature } from "@creature";
 import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
 import { tune } from "./tune.ts";
-import { Offspring } from "@architecture/Offspring.ts";
 import type { MemeticInterface } from "@blackbox/MemeticInterface.ts";
 import { convertMemeticExportToWireJson } from "@creature/MemeticWireExport.ts";
 
@@ -245,53 +244,6 @@ Deno.test("fineTuneImprovement should build ancestry history", async () => {
         tunedCreature2.memetic.ancestry.length <= 3,
         "Ancestry should respect max depth (default 3)",
       );
-    }
-  }
-});
-
-Deno.test("ancestry should be preserved during breeding", () => {
-  const mum = makeCreature();
-  const { hidden3Id } = getHiddenIds(mum);
-  const INPUT_0_ID = 0;
-  mum.score = -0.1;
-  mum.memetic = {
-    generation: 2,
-    weights: {
-      [INPUT_0_ID]: [{ toId: hidden3Id, weight: -0.25 }],
-    },
-    biases: {
-      [hidden3Id]: 2.9,
-    },
-    score: -0.15,
-    ancestry: [
-      {
-        generation: 1,
-        weights: {
-          [INPUT_0_ID]: [{ toId: hidden3Id, weight: -0.2 }],
-        },
-        biases: {
-          [hidden3Id]: 2.8,
-        },
-        score: -0.2,
-      },
-    ],
-  };
-
-  const dad = makeCreature();
-  dad.neurons[3].bias = -0.12;
-  dad.synapses[2].weight = 0.456;
-  dad.score = -0.2;
-
-  for (let i = 0; i < 12; i++) {
-    const child = Offspring.breed(mum, dad);
-    if (child !== undefined && child.memetic) {
-      // Ancestry from better parent should be preserved
-      if (child.memetic.ancestry) {
-        assert(
-          child.memetic.ancestry.length >= 0,
-          "Child ancestry should be present",
-        );
-      }
     }
   }
 });

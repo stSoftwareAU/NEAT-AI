@@ -4,8 +4,7 @@
  * transfer-learning import (PopulationSeeding + Checkpoint), and CRISPR
  * injection.
  *
- * `Offspring.breed` had the gate before this change. Each test below installs a stub probe that
- * unconditionally rejects, runs the producer path with a healthy creature
+ * Each test below installs a stub probe that unconditionally rejects, runs the producer path with a healthy creature
  * (so the path executes fully), and asserts the producer drops or reverts
  * its output rather than leaking the topology to the WASM cache where it
  * would log the "WASM compile failed for creature ..." line at activation
