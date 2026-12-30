@@ -17,6 +17,7 @@ const LOOK_EVERY = 250;
 
 interface Look {
   lines: { level: "debug" | "info" | "warn" | "error"; text: string }[];
+  progress?: [done: number, all: number];
   /** Whether a step that the call gave up still runs after its answer. */
   running?: boolean;
 }
@@ -29,16 +30,18 @@ export interface LongCallNews {
   signal?: AbortSignal;
   /** Looked at every so often. It stops the call once it gives a reason. */
   stop?: () => string | undefined;
+  /** Told how much is done and how much there is to do, when that changed. */
+  onProgress?: (done: number, all: number) => void;
 }
 
 /** Makes a call that goes on for a while. `make` gives it the name `run`. */
 export async function longCall<Answer>(
   make: (run: string) => Promise<Answer>,
-  { usage, signal, stop }: LongCallNews = {},
+  { usage, signal, stop, onProgress }: LongCallNews = {},
 ): Promise<Answer> {
   const run = crypto.randomUUID();
   const look = (end: boolean) => {
-    const { lines, running } = callNeatAi<Look>("discovery.look", {
+    const { lines, progress, running } = callNeatAi<Look>("discovery.look", {
       run,
       usage: usage?.(),
       stop: discoveryTeardownReason() ??
@@ -46,6 +49,7 @@ export async function longCall<Answer>(
       end,
     });
     for (const { level, text } of lines) getLogger()[level](text);
+    if (progress) onProgress?.(...progress);
     return running === true;
   };
   const lookNow = () => void look(false);

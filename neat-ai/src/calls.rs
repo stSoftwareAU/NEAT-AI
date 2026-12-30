@@ -35,6 +35,7 @@ use crate::random::{self, SeededRandom};
 mod analysis;
 mod construction;
 mod cycle;
+mod design;
 mod focus;
 mod index;
 mod recording;
@@ -74,6 +75,12 @@ pub fn answer(request: &str) -> Result<String, Error> {
             let count = index::of(&request)?.count();
             vec![("count", JsonValue::Number(count as f64))]
         }
+        "design.scan" => design::scan(&request)?,
+        "design.combine" => design::combine(&request)?,
+        "design.change" => design::change(&request)?,
+        "design.giveSquash" => design::give_squash(&request)?,
+        "design.cleanKnowledge" => design::clean_knowledge(&request)?,
+        "design.neuronsToTest" => design::neurons_to_test(&request)?,
         "tuning.start" => tuning::start(&request)?,
         "tuning.tune" => tuning::tune(&request)?,
         "tuning.result" => tuning::result(&request)?,
@@ -439,6 +446,40 @@ impl<'a> Request<'a> {
     /// False when the field is missing.
     fn flag(&self, name: &str) -> bool {
         self.optional(name).is_some_and(JsonValue::is_truthy)
+    }
+
+    /// A list of objects, each read by `read`.
+    fn list<T>(
+        &self,
+        name: &str,
+        mut read: impl FnMut(&Request) -> Result<T, Error>,
+    ) -> Result<Vec<T>, Error> {
+        let items = self.array(name)?.iter().map(|item| {
+            let item = item.as_object();
+            let item = item
+                .ok_or_else(|| Error::invalid(format!("an item of '{name}' is not an object")))?;
+            read(&Request(item))
+        });
+        items.collect()
+    }
+
+    fn names(&self, name: &str) -> Result<Vec<String>, Error> {
+        let names = self.array(name)?.iter();
+        let names = names.map(|name| name.as_str().map(str::to_string));
+        let names: Option<_> = names.collect();
+        names.ok_or_else(|| Error::invalid(format!("an item of '{name}' is not text")))
+    }
+
+    /// A score. One that is missing is not a number. It may be text, for JSON has no
+    /// word for one that is not finite.
+    fn score(&self, name: &str) -> Result<f64, Error> {
+        if self.optional(name).is_none() {
+            return Ok(f64::NAN);
+        }
+        self.field(name, "a score", |score| match score {
+            JsonValue::String(score) => score.parse().ok(),
+            score => score.as_number(),
+        })
     }
 
     fn text(&self, name: &str) -> Result<&'a str, Error> {

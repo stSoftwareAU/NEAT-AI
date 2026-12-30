@@ -106,8 +106,6 @@ Recorded so a later sweep recognises these as judged rather than missed.
   `await import()` takes a specifier built from a fixed literal relative to
   `import.meta.url`, not from caller input, so the #3685 allowlist does not
   apply to it.
-- **`src/intelligentDesign/workers/deno/worker.ts:20`** — not a finding. The
-  specifier is a hard-coded string literal with no interpolation.
 
 ## 🔗 Sibling docs
 

@@ -39,7 +39,8 @@ pub(super) fn discover(request: &Request) -> Answer {
 }
 
 /// Tells a search what the process holds by now, and answers with what the
-/// search logged since the last look.
+/// search logged since the last look. With `progress`, how much is done and how
+/// much there is to do, when that changed.
 ///
 /// With a reason under `stop` the search ends early. `end` says that the search
 /// has answered. It has to come, also after a search that failed. While the
@@ -59,6 +60,10 @@ pub(super) fn look(request: &Request) -> Answer {
         searches(|searches| searches.remove(run));
     }
     let mut answer = vec![("lines", lines(control.take_log()))];
+    if let Some((done, all)) = control.take_progress() {
+        let progress = [done, all].map(|count| JsonValue::Number(count as f64));
+        answer.push(("progress", JsonValue::Array(progress.to_vec())));
+    }
     if running {
         answer.push(("running", JsonValue::Bool(true)));
     }

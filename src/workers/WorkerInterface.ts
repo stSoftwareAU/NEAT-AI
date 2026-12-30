@@ -13,7 +13,7 @@ import type { WorkerExecutionMessage } from "@workers/WorkerExecution.ts";
 /**
  * Base message shape that all worker request types must satisfy.
  *
- * Domain-specific request types (multithreading, intelligentDesign) extend
+ * Domain-specific request types (training, episodes) extend
  * this with additional operation-specific fields.
  */
 export interface BaseRequestData {

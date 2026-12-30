@@ -18,10 +18,9 @@ tooling.
   `TopologyExportJson`, `TopologyExportNode`, `TopologyExportSynapse`
 - Intelligent Design: `alternativeSquashes`, `cleanKnowledge`,
   `combineImprovements`, `combineKnowledge`, `getNeuronsToTest`,
-  `getValidNeuronSquashes`, `makeModifiedCreature`,
-  `makeModifiedCreatureWithPrevious`, `safeWriteJson`, `safeWriteJsonSync`,
-  `scanForSquashImprovements`, `shuffle`, `IntelligentDesignWorkerHandler`,
-  `BestNeuronSquash`, `TacitKnowledgeMap`
+  `getValidNeuronSquashes`, `makeModifiedCreature`, `safeWriteJson`,
+  `safeWriteJsonSync`, `scanForSquashImprovements`, `BestNeuronSquash`,
+  `TacitKnowledgeMap`
 
 ---
 
@@ -276,13 +275,10 @@ import {
   combineKnowledge,
   getNeuronsToTest,
   getValidNeuronSquashes,
-  IntelligentDesignWorkerHandler,
   makeModifiedCreature,
-  makeModifiedCreatureWithPrevious,
   safeWriteJson,
   safeWriteJsonSync,
   scanForSquashImprovements,
-  shuffle,
 } from "@stsoftware/neat-ai";
 
 import type { BestNeuronSquash, TacitKnowledgeMap } from "@stsoftware/neat-ai";

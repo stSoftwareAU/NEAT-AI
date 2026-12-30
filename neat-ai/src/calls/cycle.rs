@@ -122,7 +122,7 @@ pub(super) fn scorer(name: &str, data: &Path, rules: &Request) -> Result<Scorer,
         let known: Vec<_> = CostKind::ALL.iter().map(|kind| kind.as_str()).collect();
         let known = known.join(", ");
         Error::invalid(format!(
-            "discovery cannot score with the cost '{name}'. It has {known}"
+            "there is no cost named '{name}'. There are {known}"
         ))
     })?;
     let files = find_bin_files(data);

@@ -11,9 +11,10 @@ use crate::discovery::log::{Level, Log};
 /// The line to a search that runs on another thread.
 #[derive(Debug, Default)]
 pub struct Control {
-    pub(in crate::discovery) journal: Journal,
+    pub(crate) journal: Journal,
     usage: Mutex<Usage>,
     stopped: OnceLock<String>,
+    progress: Mutex<Option<(usize, usize)>>,
     remains: Mutex<Option<Remains>>,
 }
 
@@ -31,6 +32,17 @@ impl Control {
     /// What the search said since the last call.
     pub fn take_log(&self) -> Log {
         self.journal.take()
+    }
+
+    /// How much is done and how much there is to do, when that changed since the
+    /// last call.
+    pub fn take_progress(&self) -> Option<(usize, usize)> {
+        let mut progress = self.progress.lock().unwrap_or_else(PoisonError::into_inner);
+        progress.take()
+    }
+
+    pub(crate) fn report_progress(&self, progress: (usize, usize)) {
+        *self.progress.lock().unwrap_or_else(PoisonError::into_inner) = Some(progress);
     }
 
     /// Tells the search what the process holds now. It goes by the last it was
@@ -82,7 +94,7 @@ impl Control {
     }
 
     /// Fails once the search was told to stop.
-    pub(in crate::discovery) fn go_on(&self) -> Result<(), Error> {
+    pub(crate) fn go_on(&self) -> Result<(), Error> {
         match self.stopped.get() {
             Some(reason) => Err(Error::Analysis(reason.clone())),
             None => Ok(()),

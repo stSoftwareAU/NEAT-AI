@@ -2,8 +2,7 @@
  * Shared worker entry point infrastructure.
  *
  * Provides the common message-handling loop, init timeout, and error
- * handling used by both multithreading and intelligentDesign deno/worker.ts
- * entry points.
+ * handling used by the training and episode worker entry points.
  *
  * Issue #1600: Extracted as single source of truth for worker entry points.
  *

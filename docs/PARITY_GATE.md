@@ -25,7 +25,7 @@ flowchart LR
     Pin["deno.json<br/>neatCore.rev (SHA)"] --> S1["Step 1<br/>Core dependency policy<br/>CoreDependencyPolicy.ts"]
     S1 --> S2["Step 2<br/>./build.sh<br/>sync wasm_activation/pkg"]
     S2 --> S3["Step 3<br/>Rust library<br/>cargo build + cargo test"]
-    S3 --> S4["Step 4<br/>TS ↔ Rust parity tests<br/>WasmJsScoreParity + MSE<br/>+ CreatureRustRoundTrip<br/>+ RustMutationParity<br/>+ RustDistanceParity<br/>+ RustAlignmentParity<br/>+ RustCrossoverParity<br/>+ RustParentChoiceParity<br/>+ FineTuneCooperative<br/>+ RecordDirectoryAnalysisOutcome<br/>+ DiscoveryRunner<br/>+ DiscoveryReplayRunner"]
+    S3 --> S4["Step 4<br/>TS ↔ Rust parity tests<br/>WasmJsScoreParity + MSE<br/>+ CreatureRustRoundTrip<br/>+ RustMutationParity<br/>+ RustDistanceParity<br/>+ RustAlignmentParity<br/>+ RustCrossoverParity<br/>+ RustParentChoiceParity<br/>+ FineTuneCooperative<br/>+ ImproveSquashScan<br/>+ ImproveSquashCombine<br/>+ TacitKnowledge<br/>+ RecordDirectoryAnalysisOutcome<br/>+ DiscoveryRunner<br/>+ DiscoveryReplayRunner"]
     S4 --> Pass{"all pass?"}
     Pass -- "yes" --> Sign["Sign-off / release"]
     Pass -- "no" --> Block["Block repin<br/>(see Failure response)"]
@@ -115,6 +115,9 @@ NEAT_AI_LIB_PATH="$PWD/target/release" deno test \
   test/breed/RustCrossoverParity.ts \
   test/breed/RustParentChoiceParity.ts \
   test/NEAT/FineTuneCooperative.ts \
+  test/intelligentDesign/ImproveSquashScan.ts \
+  test/intelligentDesign/ImproveSquashCombine.ts \
+  test/intelligentDesign/TacitKnowledge.ts \
   test/ErrorGuidedStructuralEvolution/RecordDirectoryAnalysisOutcome.ts \
   test/discovery/DiscoveryRunner.ts \
   test/discovery/DiscoveryReplayRunner.ts
@@ -162,6 +165,12 @@ Runs the TypeScript-side tests that cross the native boundary:
   meanwhile, and that a run which is over starts no other pairing and keeps the
   candidates it has. That the candidates are the ones the TypeScript made is
   held by the crate's `tests/tuning.rs`, which step 3 runs.
+- `test/intelligentDesign/ImproveSquashScan.ts`, `ImproveSquashCombine.ts` and
+  `TacitKnowledge.ts` — the search for better squashes, which moved to the
+  `neat-ai` crate (Issue #4492). They assert that what the Rust scans, combines
+  and applies on real data comes back whole, with the scores that the creatures
+  get here. That it is what the TypeScript made is held by the crate's
+  `tests/design.rs`, which step 3 runs.
 - `test/ErrorGuidedStructuralEvolution/RecordDirectoryAnalysisOutcome.ts` — one
   discovery search, from the recording to the last pass of the analysis, which
   moved to the `neat-ai` crate (Issues #4471 and #4472). It asserts how a search
@@ -228,13 +237,15 @@ evaluation or damage an entry.
 > (`RustMutationParity.ts`), genetic distance (`RustDistanceParity.ts`), the
 > alignment of two parents (`RustAlignmentParity.ts`), the making of a child
 > (`RustCrossoverParity.ts`), the choice of parents
-> (`RustParentChoiceParity.ts`), fine tuning (`FineTuneCooperative.ts`), the
-> discovery search (`RecordDirectoryAnalysisOutcome.ts`), and whole discovery
-> cycles and replays (`DiscoveryRunner.ts`, `DiscoveryReplayRunner.ts`) — these
-> are the only TS-side surfaces that cross the native boundary in a way that
-> could drift independently. The removed helpers had no remaining TS
-> implementation to compare against, so excluding them from the gate is correct.
-> The creature row goes when #4458 deletes the TypeScript `Creature`.
+> (`RustParentChoiceParity.ts`), fine tuning (`FineTuneCooperative.ts`),
+> Intelligent Design (`ImproveSquashScan.ts`, `ImproveSquashCombine.ts`,
+> `TacitKnowledge.ts`), the discovery search
+> (`RecordDirectoryAnalysisOutcome.ts`), and whole discovery cycles and replays
+> (`DiscoveryRunner.ts`, `DiscoveryReplayRunner.ts`) — these are the only
+> TS-side surfaces that cross the native boundary in a way that could drift
+> independently. The removed helpers had no remaining TS implementation to
+> compare against, so excluding them from the gate is correct. The creature row
+> goes when #4458 deletes the TypeScript `Creature`.
 
 ## Release checklist
 

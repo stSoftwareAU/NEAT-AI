@@ -41,7 +41,8 @@ Steps (default, all enabled):
   [2/4] Sync WASM package from pinned neatCore.rev (./build.sh)
   [3/4] Build and test the Rust library (neat-ai/)
   [4/4] TypeScript/Deno parity tests (scoring + MSE + creature JSON +
-        mutation + breeding + discovery search, cycle and replay)
+        mutation + breeding + fine tuning + intelligent design +
+        discovery search, cycle and replay)
 
 Exit codes:
   0   All enabled steps passed
@@ -105,7 +106,7 @@ if [ "$DRY_RUN" = true ]; then
   [ "$RUN_POLICY" = true ] && progress "Core dependency policy check"
   [ "$RUN_SYNC" = true ] && progress "WASM package sync from NEAT-AI-core pin"
   [ "$RUN_RUST" = true ] && progress "Rust library build and tests"
-  [ "$RUN_DENO" = true ] && progress "Deno parity tests (WASM/JS scoring + MSE + creature JSON + mutation + breeding + fine tuning + discovery search + discovery cycle + discovery replay)"
+  [ "$RUN_DENO" = true ] && progress "Deno parity tests (WASM/JS scoring + MSE + creature JSON + mutation + breeding + fine tuning + intelligent design + discovery search + discovery cycle + discovery replay)"
   echo ""
   echo "Total: $TOTAL step(s)"
   exit 0
@@ -132,7 +133,7 @@ if [ "$RUN_RUST" = true ]; then
 fi
 
 if [ "$RUN_DENO" = true ]; then
-  progress "Deno parity tests (WASM score parity + MSE cost + creature JSON + mutation + breeding + fine tuning + discovery search + discovery cycle + discovery replay)..."
+  progress "Deno parity tests (WASM score parity + MSE cost + creature JSON + mutation + breeding + fine tuning + intelligent design + discovery search + discovery cycle + discovery replay)..."
   # Discovery asks `df` how much disk space is left.
   NEAT_AI_LIB_PATH="$REPO_ROOT/target/release" deno test --config ./deno.json \
     --allow-read \
@@ -149,6 +150,9 @@ if [ "$RUN_DENO" = true ]; then
     test/breed/RustCrossoverParity.ts \
     test/breed/RustParentChoiceParity.ts \
     test/NEAT/FineTuneCooperative.ts \
+    test/intelligentDesign/ImproveSquashScan.ts \
+    test/intelligentDesign/ImproveSquashCombine.ts \
+    test/intelligentDesign/TacitKnowledge.ts \
     test/ErrorGuidedStructuralEvolution/RecordDirectoryAnalysisOutcome.ts \
     test/discovery/DiscoveryRunner.ts \
     test/discovery/DiscoveryReplayRunner.ts

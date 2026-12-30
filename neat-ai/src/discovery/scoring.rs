@@ -72,15 +72,15 @@ pub struct Score {
 }
 
 /// How to score creatures.
-pub(super) struct Scoring<'a> {
+pub(crate) struct Scoring<'a> {
     /// The name that the log lines start with.
-    pub(super) name: &'a str,
-    pub(super) evaluator: &'a dyn Evaluate,
-    pub(super) control: &'a Control,
+    pub(crate) name: &'a str,
+    pub(crate) evaluator: &'a dyn Evaluate,
+    pub(crate) control: &'a Control,
     /// How many creatures to score at a time.
-    pub(super) threads: usize,
+    pub(crate) threads: usize,
     /// What a neuron or synapse takes off the score.
-    pub(super) cost_of_growth: f64,
+    pub(crate) cost_of_growth: f64,
 }
 
 impl Scoring<'_> {
@@ -128,7 +128,7 @@ impl Scoring<'_> {
     }
 
     /// The error and the score of `creature`, or `None` when it was stopped.
-    fn score(
+    pub(crate) fn score(
         &self,
         creature: &Creature,
         go_on: &mut dyn FnMut() -> bool,

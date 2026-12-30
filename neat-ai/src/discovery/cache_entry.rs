@@ -16,6 +16,9 @@ use crate::js_text::{compact, pretty};
 /// How the name of a file ends while it is still being written.
 pub(super) const UNFINISHED: &str = ".tmp";
 
+/// What an error says a cache was doing when an entry could not be written.
+pub(super) const WRITING: &str = "cannot write the cache entry";
+
 /// A candidate that was tried, with what is worth writing down about it.
 #[derive(Debug, Clone, Copy)]
 pub struct Attempt<'a> {
@@ -98,13 +101,15 @@ pub(super) fn is_current(entry: &JsonObject) -> bool {
 /// Writes `entry` to `path`. The file appears whole or not at all, also when
 /// two processes write it at once.
 pub(super) fn write(path: &Path, entry: &JsonObject) -> Result<(), Error> {
-    write_whole(path, pretty(&JsonValue::Object(entry.clone())).as_bytes())
+    let text = pretty(&JsonValue::Object(entry.clone()));
+    write_whole(path, text.as_bytes(), WRITING)
 }
 
-/// Writes `bytes` beside `path` under another name, then gives it its own.
-pub(super) fn write_whole(path: &Path, bytes: &[u8]) -> Result<(), Error> {
-    let fail = |cause| Error::file(path, "cannot write the cache entry", cause);
-    let folder = path.parent().expect("a cache file is in a folder");
+/// Writes `bytes` beside `path` under another name, then gives it its own. An
+/// error says that it was `doing` something.
+pub(crate) fn write_whole(path: &Path, bytes: &[u8], doing: &str) -> Result<(), Error> {
+    let fail = |cause| Error::file(path, doing, cause);
+    let folder = path.parent().expect("a file is in a folder");
     fs::create_dir_all(folder).map_err(fail)?;
 
     let mut builder = tempfile::Builder::new();

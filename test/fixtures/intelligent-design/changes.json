@@ -1,0 +1,6512 @@
+[
+  {
+    "creature": {
+      "semanticVersion": "4.0.0",
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": 0.4889,
+          "squash": "IF",
+          "id": 104145001
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": -1.8961,
+          "squash": "ABSOLUTE",
+          "id": 104145002
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": 0.2715,
+          "squash": "LOGISTIC",
+          "id": 104145003
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-3",
+          "bias": 1.1685,
+          "squash": "SINE",
+          "id": 104145004
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-4",
+          "bias": 1.4735,
+          "squash": "SINE",
+          "tags": [
+            { "name": "intelligentDesign", "value": "old" },
+            { "name": "kept", "value": "yes" }
+          ],
+          "id": 104145005
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-5",
+          "bias": -0.2889,
+          "squash": "GAUSSIAN",
+          "tags": [
+            { "name": "intelligentDesign", "value": "old" },
+            { "name": "kept", "value": "yes" }
+          ],
+          "id": 104145006
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": -1.9277,
+          "squash": "IDENTITY",
+          "id": -1
+        }
+      ],
+      "synapses": [
+        {
+          "weight": -0.5467,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "type": "condition",
+          "tags": [{ "name": "why", "value": "0" }],
+          "fromId": 0,
+          "toId": 104145001
+        },
+        {
+          "weight": 1.7067,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "type": "negative",
+          "fromId": 0,
+          "toId": 104145001
+        },
+        {
+          "weight": -0.2406,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "type": "positive",
+          "fromId": 0,
+          "toId": 104145001
+        },
+        {
+          "weight": 0.2154,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-2",
+          "fromId": 0,
+          "toId": 104145003
+        },
+        {
+          "weight": 1.0632,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-5",
+          "fromId": 0,
+          "toId": 104145006
+        },
+        {
+          "weight": -1.361,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-1",
+          "fromId": 104145001,
+          "toId": 104145002
+        },
+        {
+          "weight": -0.8354,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-2",
+          "fromId": 104145001,
+          "toId": 104145003
+        },
+        {
+          "weight": 1.3785,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-3",
+          "fromId": 104145001,
+          "toId": 104145004
+        },
+        {
+          "weight": 1.745,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "neuron/hidden-4",
+          "fromId": 104145002,
+          "toId": 104145005
+        },
+        {
+          "weight": 1.3636,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "neuron/hidden-5",
+          "tags": [{ "name": "why", "value": "10" }],
+          "fromId": 104145002,
+          "toId": 104145006
+        },
+        {
+          "weight": 1.1284,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "neuron/hidden-3",
+          "fromId": 104145003,
+          "toId": 104145004
+        },
+        {
+          "weight": -1.6378,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "neuron/hidden-4",
+          "fromId": 104145003,
+          "toId": 104145005
+        },
+        {
+          "weight": -0.3473,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "output-0",
+          "fromId": 104145004,
+          "toId": -1
+        },
+        {
+          "weight": -1.0473,
+          "fromUUID": "neuron/hidden-4",
+          "toUUID": "output-0",
+          "fromId": 104145005,
+          "toId": -1
+        },
+        {
+          "weight": -1.8571,
+          "fromUUID": "neuron/hidden-5",
+          "toUUID": "output-0",
+          "fromId": 104145006,
+          "toId": -1
+        }
+      ],
+      "input": 1,
+      "output": 1,
+      "tags": [
+        { "name": "error", "value": "1" },
+        { "name": "name", "value": "first" },
+        { "name": "score", "value": "-1" }
+      ]
+    },
+    "options": {
+      "costName": "RMSE",
+      "costOfGrowth": 1e-7,
+      "feedbackLoop": true
+    },
+    "rows": [
+      [-0.724, -3.4421],
+      [-0.1458, -2.8686],
+      [-1.6925, -4.3435],
+      [-1.7916, -4.4282],
+      [-0.605, -3.3222],
+      [-1.907, -4.5137],
+      [-1.4409, -4.1187],
+      [-1.4481, -4.1314],
+      [0.6591, -8.99],
+      [0.0048, -2.7404],
+      [1.8357, -6.0098],
+      [0.8211, -10.1986]
+    ],
+    "squashes": [
+      ["neuron/hidden-0", "IDENTITY"],
+      ["neuron/hidden-2", "IDENTITY"]
+    ],
+    "changed": {
+      "semanticVersion": "4.0.0",
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": 0.4889,
+          "squash": "IDENTITY",
+          "tags": [{ "name": "intelligentDesign", "value": "IF -> IDENTITY" }]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": -1.8961,
+          "squash": "ABSOLUTE"
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": 0.2715,
+          "squash": "IDENTITY",
+          "tags": [
+            { "name": "intelligentDesign", "value": "LOGISTIC -> IDENTITY" }
+          ]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-3",
+          "bias": 1.1685,
+          "squash": "SINE"
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-4",
+          "bias": 1.4735,
+          "squash": "SINE",
+          "tags": [
+            { "name": "intelligentDesign", "value": "old" },
+            { "name": "kept", "value": "yes" }
+          ]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-5",
+          "bias": -0.2889,
+          "squash": "GAUSSIAN",
+          "tags": [
+            { "name": "intelligentDesign", "value": "old" },
+            { "name": "kept", "value": "yes" }
+          ]
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": -1.9277,
+          "squash": "IDENTITY"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 0.9194000000000001,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "tags": [{ "name": "why", "value": "0" }]
+        },
+        {
+          "weight": 0.2154,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-2"
+        },
+        {
+          "weight": 1.0632,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-5"
+        },
+        {
+          "weight": -1.361,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-1"
+        },
+        {
+          "weight": -0.8354,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-2"
+        },
+        {
+          "weight": 1.3785,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-3"
+        },
+        {
+          "weight": 1.745,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "neuron/hidden-4"
+        },
+        {
+          "weight": 1.3636,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "neuron/hidden-5",
+          "tags": [{ "name": "why", "value": "10" }]
+        },
+        {
+          "weight": 1.1284,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "neuron/hidden-3"
+        },
+        {
+          "weight": -1.6378,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "neuron/hidden-4"
+        },
+        {
+          "weight": -0.3473,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": -1.0473,
+          "fromUUID": "neuron/hidden-4",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": -1.8571,
+          "fromUUID": "neuron/hidden-5",
+          "toUUID": "output-0"
+        }
+      ],
+      "input": 1,
+      "output": 1,
+      "tags": [
+        { "name": "error", "value": "3.2204501449295115" },
+        { "name": "name", "value": "first" },
+        { "name": "score", "value": "-2.2204509594645656" }
+      ]
+    },
+    "score": -2.2204509594645656,
+    "error": 3.2204501449295115
+  },
+  {
+    "creature": {
+      "semanticVersion": "4.0.0",
+      "forwardOnly": true,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": 1.82,
+          "squash": "TANH",
+          "id": 104145001
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": -1.856,
+          "squash": "Cube",
+          "id": 104145002
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": 0.7424,
+          "squash": "LeakyReLU",
+          "id": 104145003
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": -1.2561,
+          "squash": "IDENTITY",
+          "id": -1
+        }
+      ],
+      "synapses": [
+        {
+          "weight": -1.8797,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "fromId": 0,
+          "toId": 104145001
+        },
+        {
+          "weight": -0.5532,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-1",
+          "fromId": 0,
+          "toId": 104145002
+        },
+        {
+          "weight": 0.5275,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-2",
+          "fromId": 0,
+          "toId": 104145003
+        },
+        {
+          "weight": -0.0778,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-1",
+          "fromId": 1,
+          "toId": 104145002
+        },
+        {
+          "weight": -1.1034,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-1",
+          "fromId": 104145001,
+          "toId": 104145002
+        },
+        {
+          "weight": 0.088,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "output-0",
+          "tags": [{ "name": "why", "value": "6" }],
+          "fromId": 104145002,
+          "toId": -1
+        },
+        {
+          "weight": 0.3323,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-0",
+          "fromId": 104145003,
+          "toId": -1
+        }
+      ],
+      "input": 2,
+      "output": 1
+    },
+    "options": { "costName": "MAE", "costOfGrowth": 0, "feedbackLoop": false },
+    "rows": [
+      [1.675, -1.7263, -0.784],
+      [0.8416, -1.9627, -0.9329],
+      [0.7818, -0.7187, -0.9459],
+      [-0.046, -0.5692, -1.1004],
+      [-0.5623, 1.4534, -1.1867],
+      [-1.9013, 1.5375, -1.4162],
+      [-0.1972, -1.4531, -1.1314],
+      [-0.2774, -1.2637, -1.14],
+      [1.0986, 0.6744, -0.898],
+      [1.8706, -1.2536, -0.7522],
+      [0.5471, -1.5345, -0.9934],
+      [1.7013, -1.6054, -0.7838]
+    ],
+    "squashes": [["neuron/hidden-1", "GAUSSIAN"], ["output-0", "TANH"]],
+    "changed": {
+      "semanticVersion": "4.0.0",
+      "forwardOnly": true,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": 1.82,
+          "squash": "TANH"
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": -1.856,
+          "squash": "GAUSSIAN",
+          "tags": [{ "name": "intelligentDesign", "value": "Cube -> GAUSSIAN" }]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": 0.7424,
+          "squash": "LeakyReLU"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": -1.2561,
+          "squash": "TANH",
+          "tags": [{ "name": "intelligentDesign", "value": "IDENTITY -> TANH" }]
+        }
+      ],
+      "synapses": [
+        {
+          "weight": -1.8797,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0"
+        },
+        {
+          "weight": -0.5532,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-1"
+        },
+        {
+          "weight": 0.5275,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-2"
+        },
+        {
+          "weight": -0.0778,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-1"
+        },
+        {
+          "weight": -1.1034,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-1"
+        },
+        {
+          "weight": 0.088,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "output-0",
+          "tags": [{ "name": "why", "value": "6" }]
+        },
+        {
+          "weight": 0.3323,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-0"
+        }
+      ],
+      "input": 2,
+      "output": 1,
+      "tags": [
+        { "name": "score", "value": "0.7105200439691544" },
+        { "name": "error", "value": "0.28947995603084564" }
+      ]
+    },
+    "score": 0.7105200439691544,
+    "error": 0.28947995603084564
+  },
+  {
+    "creature": {
+      "semanticVersion": "4.0.0",
+      "neurons": [
+        { "type": "constant", "uuid": "c-0", "bias": -1.5872, "id": 1096582 },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": 0.2453,
+          "squash": "TANH",
+          "id": 104145001
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": 1.89,
+          "squash": "LOGISTIC",
+          "id": 104145002
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": 0.9085,
+          "squash": "TANH",
+          "tags": [
+            { "name": "intelligentDesign", "value": "old" },
+            { "name": "kept", "value": "yes" }
+          ],
+          "id": 104145003
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-3",
+          "bias": 0.29,
+          "squash": "ELU",
+          "id": 104145004
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-4",
+          "bias": -0.7648,
+          "squash": "TANH",
+          "id": 104145005
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": -0.4712,
+          "squash": "IDENTITY",
+          "id": -1
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 0.1546,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "tags": [{ "name": "why", "value": "1" }],
+          "fromId": 0,
+          "toId": 104145001
+        },
+        {
+          "weight": 0.1107,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-3",
+          "fromId": 0,
+          "toId": 104145004
+        },
+        {
+          "weight": 1.962,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-4",
+          "fromId": 0,
+          "toId": 104145005
+        },
+        {
+          "weight": -1.0471,
+          "fromUUID": "c-0",
+          "toUUID": "neuron/hidden-0",
+          "fromId": 1096582,
+          "toId": 104145001
+        },
+        {
+          "weight": 1.4918,
+          "fromUUID": "c-0",
+          "toUUID": "neuron/hidden-1",
+          "fromId": 1096582,
+          "toId": 104145002
+        },
+        {
+          "weight": 1.6638,
+          "fromUUID": "c-0",
+          "toUUID": "neuron/hidden-2",
+          "fromId": 1096582,
+          "toId": 104145003
+        },
+        {
+          "weight": 0.0896,
+          "fromUUID": "c-0",
+          "toUUID": "neuron/hidden-4",
+          "fromId": 1096582,
+          "toId": 104145005
+        },
+        {
+          "weight": -1.5996,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-4",
+          "fromId": 104145001,
+          "toId": 104145005
+        },
+        {
+          "weight": 1.4979,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "output-0",
+          "fromId": 104145002,
+          "toId": -1
+        },
+        {
+          "weight": -1.3382,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-0",
+          "fromId": 104145003,
+          "toId": -1
+        },
+        {
+          "weight": -0.5922,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "output-0",
+          "tags": [{ "name": "why", "value": "8" }],
+          "fromId": 104145004,
+          "toId": -1
+        },
+        {
+          "weight": -1.3462,
+          "fromUUID": "neuron/hidden-4",
+          "toUUID": "output-0",
+          "tags": [{ "name": "why", "value": "11" }],
+          "fromId": 104145005,
+          "toId": -1
+        }
+      ],
+      "input": 1,
+      "output": 1
+    },
+    "options": {
+      "costName": "HINGE",
+      "costOfGrowth": 0.001,
+      "feedbackLoop": false
+    },
+    "rows": [
+      [1.3928, 5.4126],
+      [-0.2893, 7.4368],
+      [-0.4317, 7.4609],
+      [1.4225, 5.348],
+      [-0.3818, 7.4552],
+      [1.9588, 4.7149],
+      [-0.9443, 7.4869],
+      [1.3466, 5.5173],
+      [0.2663, 7.3563],
+      [0.4606, 7.2679],
+      [0.4173, 7.2952],
+      [-0.7734, 7.4879]
+    ],
+    "squashes": [
+      ["neuron/hidden-0", "Cube"],
+      ["neuron/hidden-1", "IDENTITY"],
+      ["neuron/hidden-3", "ABSOLUTE"],
+      ["neuron/hidden-4", "LOGISTIC"],
+      ["output-0", "TANH"]
+    ],
+    "changed": {
+      "semanticVersion": "4.0.0",
+      "neurons": [
+        { "type": "constant", "uuid": "c-0", "bias": -1.5872 },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": 0.2453,
+          "squash": "Cube",
+          "tags": [{ "name": "intelligentDesign", "value": "TANH -> Cube" }]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": 1.89,
+          "squash": "IDENTITY",
+          "tags": [
+            { "name": "intelligentDesign", "value": "LOGISTIC -> IDENTITY" }
+          ]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": 0.9085,
+          "squash": "TANH",
+          "tags": [
+            { "name": "intelligentDesign", "value": "old" },
+            { "name": "kept", "value": "yes" }
+          ]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-3",
+          "bias": 0.29,
+          "squash": "ABSOLUTE",
+          "tags": [{ "name": "intelligentDesign", "value": "ELU -> ABSOLUTE" }]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-4",
+          "bias": -0.7648,
+          "squash": "LOGISTIC",
+          "tags": [{ "name": "intelligentDesign", "value": "TANH -> LOGISTIC" }]
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": -0.4712,
+          "squash": "TANH",
+          "tags": [{ "name": "intelligentDesign", "value": "IDENTITY -> TANH" }]
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 0.1546,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "tags": [{ "name": "why", "value": "1" }]
+        },
+        {
+          "weight": 0.1107,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-3"
+        },
+        { "weight": 1.962, "fromUUID": "input-0", "toUUID": "neuron/hidden-4" },
+        { "weight": -1.0471, "fromUUID": "c-0", "toUUID": "neuron/hidden-0" },
+        { "weight": 1.4918, "fromUUID": "c-0", "toUUID": "neuron/hidden-1" },
+        { "weight": 1.6638, "fromUUID": "c-0", "toUUID": "neuron/hidden-2" },
+        { "weight": 0.0896, "fromUUID": "c-0", "toUUID": "neuron/hidden-4" },
+        {
+          "weight": -1.5996,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-4"
+        },
+        {
+          "weight": 1.4979,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": -1.3382,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": -0.5922,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "output-0",
+          "tags": [{ "name": "why", "value": "8" }]
+        },
+        {
+          "weight": -1.3462,
+          "fromUUID": "neuron/hidden-4",
+          "toUUID": "output-0",
+          "tags": [{ "name": "why", "value": "11" }]
+        }
+      ],
+      "input": 1,
+      "output": 1,
+      "tags": [
+        { "name": "score", "value": "-0.7854011726505037" },
+        { "name": "error", "value": "1.77740384920523" }
+      ]
+    },
+    "score": -0.7854011726505037,
+    "error": 1.77740384920523
+  },
+  {
+    "creature": {
+      "semanticVersion": "4.0.0",
+      "forwardOnly": true,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": -0.21,
+          "squash": "IF",
+          "id": 104145001
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": 1.2493,
+          "squash": "IDENTITY",
+          "id": 104145002
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": -1.0522,
+          "squash": "IF",
+          "id": 104145003
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-3",
+          "bias": 0.093,
+          "squash": "SINE",
+          "id": 104145004
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-4",
+          "bias": -0.5636,
+          "squash": "IF",
+          "id": 104145005
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 1.7766,
+          "squash": "IDENTITY",
+          "id": -1
+        },
+        {
+          "type": "output",
+          "uuid": "output-1",
+          "bias": -1.1632,
+          "squash": "IDENTITY",
+          "id": -2
+        }
+      ],
+      "synapses": [
+        {
+          "weight": -0.4269,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "type": "condition",
+          "fromId": 0,
+          "toId": 104145001
+        },
+        {
+          "weight": -0.5747,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "type": "negative",
+          "fromId": 0,
+          "toId": 104145001
+        },
+        {
+          "weight": -1.171,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "type": "positive",
+          "fromId": 0,
+          "toId": 104145001
+        },
+        {
+          "weight": -0.6995,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-1",
+          "fromId": 0,
+          "toId": 104145002
+        },
+        {
+          "weight": 1.1584,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-2",
+          "type": "condition",
+          "fromId": 0,
+          "toId": 104145003
+        },
+        {
+          "weight": 0.5772,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-2",
+          "type": "negative",
+          "fromId": 0,
+          "toId": 104145003
+        },
+        {
+          "weight": 1.024,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-2",
+          "type": "positive",
+          "tags": [{ "name": "why", "value": "5" }],
+          "fromId": 0,
+          "toId": 104145003
+        },
+        {
+          "weight": 0.332,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-4",
+          "type": "positive",
+          "fromId": 0,
+          "toId": 104145005
+        },
+        {
+          "weight": -1.6335,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-4",
+          "type": "negative",
+          "fromId": 104145001,
+          "toId": 104145005
+        },
+        {
+          "weight": 1.6488,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "output-0",
+          "fromId": 104145001,
+          "toId": -1
+        },
+        {
+          "weight": -0.4235,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "neuron/hidden-3",
+          "tags": [{ "name": "why", "value": "8" }],
+          "fromId": 104145002,
+          "toId": 104145004
+        },
+        {
+          "weight": 1.2264,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "neuron/hidden-3",
+          "fromId": 104145003,
+          "toId": 104145004
+        },
+        {
+          "weight": -1.8348,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-1",
+          "fromId": 104145003,
+          "toId": -2
+        },
+        {
+          "weight": -1.0986,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "neuron/hidden-4",
+          "type": "condition",
+          "tags": [{ "name": "why", "value": "9" }],
+          "fromId": 104145004,
+          "toId": 104145005
+        },
+        {
+          "weight": -0.5932,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "output-0",
+          "fromId": 104145004,
+          "toId": -1
+        },
+        {
+          "weight": -0.0682,
+          "fromUUID": "neuron/hidden-4",
+          "toUUID": "output-0",
+          "fromId": 104145005,
+          "toId": -1
+        }
+      ],
+      "input": 1,
+      "output": 2
+    },
+    "options": {
+      "costName": "HINGE",
+      "costOfGrowth": 1e-7,
+      "feedbackLoop": false
+    },
+    "rows": [
+      [-0.0634, 2.174, 0.8284],
+      [-0.1326, 2.3054, 0.8997],
+      [-1.8677, 5.033, 2.7392],
+      [-0.5294, 2.9641, 1.3305],
+      [0.8757, 0.834, -0.8697],
+      [-1.7145, 4.8037, 2.591],
+      [-0.5795, 3.0312, 1.3766],
+      [-0.551, 2.986, 1.3457],
+      [-0.6009, 3.0717, 1.395],
+      [0.1748, 1.8968, 0.4438],
+      [1.929, -1.0658, -2.8542],
+      [1.1021, 0.401, -1.3086]
+    ],
+    "squashes": [["neuron/hidden-1", "GAUSSIAN"], ["neuron/hidden-2", "GELU"]],
+    "changed": {
+      "semanticVersion": "4.0.0",
+      "forwardOnly": true,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": -0.21,
+          "squash": "IF"
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": 1.2493,
+          "squash": "GAUSSIAN",
+          "tags": [
+            { "name": "intelligentDesign", "value": "IDENTITY -> GAUSSIAN" }
+          ]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": -1.0522,
+          "squash": "GELU",
+          "tags": [{ "name": "intelligentDesign", "value": "IF -> GELU" }]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-3",
+          "bias": 0.093,
+          "squash": "SINE"
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-4",
+          "bias": -0.5636,
+          "squash": "IF"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 1.7766,
+          "squash": "IDENTITY"
+        },
+        {
+          "type": "output",
+          "uuid": "output-1",
+          "bias": -1.1632,
+          "squash": "IDENTITY"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": -0.4269,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "type": "condition"
+        },
+        {
+          "weight": -0.5747,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "type": "negative"
+        },
+        {
+          "weight": -1.171,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "type": "positive"
+        },
+        {
+          "weight": -0.6995,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-1"
+        },
+        {
+          "weight": 2.7596000000000003,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-2",
+          "tags": [{ "name": "why", "value": "5" }]
+        },
+        {
+          "weight": 0.332,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-4",
+          "type": "positive"
+        },
+        {
+          "weight": -1.6335,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-4",
+          "type": "negative"
+        },
+        {
+          "weight": 1.6488,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": -0.4235,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "neuron/hidden-3",
+          "tags": [{ "name": "why", "value": "8" }]
+        },
+        {
+          "weight": 1.2264,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "neuron/hidden-3"
+        },
+        {
+          "weight": -1.8348,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-1"
+        },
+        {
+          "weight": -1.0986,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "neuron/hidden-4",
+          "type": "condition",
+          "tags": [{ "name": "why", "value": "9" }]
+        },
+        {
+          "weight": -0.5932,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": -0.0682,
+          "fromUUID": "neuron/hidden-4",
+          "toUUID": "output-0"
+        }
+      ],
+      "input": 1,
+      "output": 2,
+      "tags": [
+        { "name": "score", "value": "-1.2251624432127242" },
+        { "name": "error", "value": "2.2251617271733215" }
+      ]
+    },
+    "score": -1.2251624432127242,
+    "error": 2.2251617271733215
+  },
+  {
+    "creature": {
+      "semanticVersion": "4.0.0",
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": 1.4611,
+          "squash": "LOGISTIC",
+          "id": 104145001
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 1.0759,
+          "squash": "IDENTITY",
+          "id": -1
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1.6748,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "fromId": 0,
+          "toId": 104145001
+        },
+        {
+          "weight": -0.0632,
+          "fromUUID": "input-0",
+          "toUUID": "output-0",
+          "fromId": 0,
+          "toId": -1
+        },
+        {
+          "weight": -0.9609,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "output-0",
+          "fromId": 104145001,
+          "toId": -1
+        }
+      ],
+      "input": 3,
+      "output": 1
+    },
+    "options": {
+      "costName": "MSLE",
+      "costOfGrowth": 0.001,
+      "feedbackLoop": false
+    },
+    "rows": [
+      [1.3049, 0.3692, 0.6294, 0.9994],
+      [-1.3459, 1.7324, -0.5317, 0.6514],
+      [-1.7751, 1.4403, 0.6995, 1.0874],
+      [-1.128, 0.1967, -0.5271, 0.3449],
+      [-1.9493, 0.8929, 0.6328, 1.1652],
+      [-1.8218, 1.7298, 0.3208, 1.1083],
+      [-0.2039, -0.5458, -0.5014, 0.8123],
+      [0.8698, -1.6642, 0.4753, 1.0277],
+      [-0.6975, 1.7031, 0.3962, 0.2393],
+      [-0.6359, -0.85, 0.7729, 0.2974],
+      [1.0042, -0.3658, 0.282, 1.0204],
+      [-1.3153, -0.0607, -1.667, 0.6088]
+    ],
+    "squashes": [["output-0", "TANH"]],
+    "changed": {
+      "semanticVersion": "4.0.0",
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": 1.4611,
+          "squash": "LOGISTIC"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 1.0759,
+          "squash": "TANH",
+          "tags": [{ "name": "intelligentDesign", "value": "IDENTITY -> TANH" }]
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1.6748,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0"
+        },
+        { "weight": -0.0632, "fromUUID": "input-0", "toUUID": "output-0" },
+        {
+          "weight": -0.9609,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "output-0"
+        }
+      ],
+      "input": 3,
+      "output": 1,
+      "tags": [
+        { "name": "score", "value": "0.3832128346658525" },
+        { "name": "error", "value": "0.6147871746913359" }
+      ]
+    },
+    "score": 0.3832128346658525,
+    "error": 0.6147871746913359
+  },
+  {
+    "creature": {
+      "semanticVersion": "4.0.0",
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": -0.6475,
+          "squash": "LeakyReLU",
+          "id": 104145001
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0.6333,
+          "squash": "IDENTITY",
+          "id": -1
+        }
+      ],
+      "synapses": [
+        {
+          "weight": -1.8328,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "tags": [{ "name": "why", "value": "0" }],
+          "fromId": 0,
+          "toId": 104145001
+        },
+        {
+          "weight": -0.5362,
+          "fromUUID": "input-0",
+          "toUUID": "output-0",
+          "fromId": 0,
+          "toId": -1
+        },
+        {
+          "weight": -1.5553,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-0",
+          "fromId": 1,
+          "toId": 104145001
+        },
+        {
+          "weight": 1.5242,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "output-0",
+          "fromId": 104145001,
+          "toId": -1
+        }
+      ],
+      "input": 3,
+      "output": 1
+    },
+    "options": {
+      "costName": "RMSE",
+      "costOfGrowth": 1e-7,
+      "feedbackLoop": false
+    },
+    "rows": [
+      [-0.0143, -1.7955, 0.0422, 3.9566],
+      [1.3796, 1.2029, 1.5564, -0.1747],
+      [-1.9636, -0.0941, -0.116, 6.4062],
+      [-1.0573, -1.8445, -0.0824, 7.5393],
+      [-1.9724, -0.2952, -1.365, 6.9149],
+      [1.0608, -0.6954, 0.6722, 0.0323],
+      [-0.9225, 0.4563, -0.7423, 1.6306],
+      [1.4815, 1.7799, 1.0268, -0.2574],
+      [1.4791, -0.0146, -1.7976, -0.2105],
+      [-0.7855, 1.854, 0.6496, 1.0168],
+      [-0.844, -0.8297, -1.7179, 4.4247],
+      [0.2223, 1.7548, -1.6144, 0.4466]
+    ],
+    "squashes": [["output-0", "LOGISTIC"]],
+    "changed": {
+      "semanticVersion": "4.0.0",
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": -0.6475,
+          "squash": "LeakyReLU"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0.6333,
+          "squash": "LOGISTIC",
+          "tags": [
+            { "name": "intelligentDesign", "value": "IDENTITY -> LOGISTIC" }
+          ]
+        }
+      ],
+      "synapses": [
+        {
+          "weight": -1.8328,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "tags": [{ "name": "why", "value": "0" }]
+        },
+        { "weight": -0.5362, "fromUUID": "input-0", "toUUID": "output-0" },
+        {
+          "weight": -1.5553,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-0"
+        },
+        {
+          "weight": 1.5242,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "output-0"
+        }
+      ],
+      "input": 3,
+      "output": 1,
+      "tags": [
+        { "name": "score", "value": "-2.2907778433856913" },
+        { "name": "error", "value": "3.290777614867187" }
+      ]
+    },
+    "score": -2.2907778433856913,
+    "error": 3.290777614867187
+  },
+  {
+    "creature": {
+      "semanticVersion": "4.0.0",
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": 1.117,
+          "squash": "ELU",
+          "id": 104145001
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": -0.3642,
+          "squash": "LOGISTIC",
+          "tags": [
+            { "name": "intelligentDesign", "value": "old" },
+            { "name": "kept", "value": "yes" }
+          ],
+          "id": 104145002
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": 0.4321,
+          "squash": "GAUSSIAN",
+          "id": 104145003
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-3",
+          "bias": 0.911,
+          "squash": "IF",
+          "id": 104145004
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-4",
+          "bias": -0.1233,
+          "squash": "ELU",
+          "id": 104145005
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-5",
+          "bias": 1.1212,
+          "squash": "LOGISTIC",
+          "id": 104145006
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-6",
+          "bias": -0.1277,
+          "squash": "LOGISTIC",
+          "tags": [
+            { "name": "intelligentDesign", "value": "old" },
+            { "name": "kept", "value": "yes" }
+          ],
+          "id": 104145007
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0.1831,
+          "squash": "IDENTITY",
+          "id": -1
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 0.4633,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "fromId": 0,
+          "toId": 104145001
+        },
+        {
+          "weight": 1.5971,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-1",
+          "fromId": 0,
+          "toId": 104145002
+        },
+        {
+          "weight": 1.1807,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-2",
+          "tags": [{ "name": "why", "value": "3" }],
+          "fromId": 0,
+          "toId": 104145003
+        },
+        {
+          "weight": -0.1265,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-1",
+          "fromId": 1,
+          "toId": 104145002
+        },
+        {
+          "weight": -1.9458,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-3",
+          "type": "condition",
+          "fromId": 1,
+          "toId": 104145004
+        },
+        {
+          "weight": -0.1238,
+          "fromUUID": "input-2",
+          "toUUID": "neuron/hidden-3",
+          "type": "negative",
+          "tags": [{ "name": "why", "value": "6" }],
+          "fromId": 2,
+          "toId": 104145004
+        },
+        {
+          "weight": 0.5099,
+          "fromUUID": "input-2",
+          "toUUID": "neuron/hidden-3",
+          "type": "positive",
+          "fromId": 2,
+          "toId": 104145004
+        },
+        {
+          "weight": -0.4327,
+          "fromUUID": "input-2",
+          "toUUID": "neuron/hidden-4",
+          "tags": [{ "name": "why", "value": "7" }],
+          "fromId": 2,
+          "toId": 104145005
+        },
+        {
+          "weight": -1.3862,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "output-0",
+          "fromId": 104145001,
+          "toId": -1
+        },
+        {
+          "weight": 1.9136,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "neuron/hidden-5",
+          "fromId": 104145002,
+          "toId": 104145006
+        },
+        {
+          "weight": -1.1755,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "neuron/hidden-6",
+          "fromId": 104145002,
+          "toId": 104145007
+        },
+        {
+          "weight": -1.8409,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "neuron/hidden-4",
+          "fromId": 104145003,
+          "toId": 104145005
+        },
+        {
+          "weight": -1.9678,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-0",
+          "fromId": 104145003,
+          "toId": -1
+        },
+        {
+          "weight": -1.0523,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "neuron/hidden-6",
+          "fromId": 104145004,
+          "toId": 104145007
+        },
+        {
+          "weight": 1.0808,
+          "fromUUID": "neuron/hidden-4",
+          "toUUID": "output-0",
+          "fromId": 104145005,
+          "toId": -1
+        },
+        {
+          "weight": 1.3109,
+          "fromUUID": "neuron/hidden-5",
+          "toUUID": "output-0",
+          "fromId": 104145006,
+          "toId": -1
+        },
+        {
+          "weight": -0.8372,
+          "fromUUID": "neuron/hidden-6",
+          "toUUID": "output-0",
+          "fromId": 104145007,
+          "toId": -1
+        }
+      ],
+      "input": 3,
+      "output": 1
+    },
+    "options": {
+      "costName": "RMSE",
+      "costOfGrowth": 1e-7,
+      "feedbackLoop": false
+    },
+    "rows": [
+      [-1.0632, -1.7753, 0.7369, -16.9633],
+      [-1.9602, 0.4547, -1.9903, -239.7343],
+      [1.6351, -0.9755, 0.8867, 232.5714],
+      [-1.8683, -1.11, 0.6742, -164.6461],
+      [1.8297, -1.9754, -1.3863, 355.0406],
+      [-1.1533, 0.2748, 1.5103, -41.4501],
+      [-0.5318, -1.5137, -1.6544, -1.3671],
+      [-0.0535, 0.2293, -1.1865, -2.3129],
+      [0.131, -1.5342, 0.098, -1.2895],
+      [0.6853, 0.4801, 1.7367, 13.9814],
+      [-1.9278, 1.1175, -0.5064, -247.4219],
+      [-1.6852, 1.512, 0.5741, -172.667]
+    ],
+    "squashes": [
+      ["neuron/hidden-0", "GAUSSIAN"],
+      ["neuron/hidden-4", "TANH"],
+      ["neuron/hidden-5", "LOGISTIC"],
+      ["neuron/hidden-6", "GELU"],
+      ["output-0", "IDENTITY"]
+    ],
+    "changed": {
+      "semanticVersion": "4.0.0",
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": 1.117,
+          "squash": "GAUSSIAN",
+          "tags": [{ "name": "intelligentDesign", "value": "ELU -> GAUSSIAN" }]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": -0.3642,
+          "squash": "LOGISTIC",
+          "tags": [
+            { "name": "intelligentDesign", "value": "old" },
+            { "name": "kept", "value": "yes" }
+          ]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": 0.4321,
+          "squash": "GAUSSIAN"
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-3",
+          "bias": 0.911,
+          "squash": "IF"
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-4",
+          "bias": -0.1233,
+          "squash": "TANH",
+          "tags": [{ "name": "intelligentDesign", "value": "ELU -> TANH" }]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-5",
+          "bias": 1.1212,
+          "squash": "LOGISTIC"
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-6",
+          "bias": -0.1277,
+          "squash": "GELU",
+          "tags": [
+            { "name": "intelligentDesign", "value": "LOGISTIC -> GELU" },
+            { "name": "kept", "value": "yes" }
+          ]
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0.1831,
+          "squash": "IDENTITY"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 0.4633,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0"
+        },
+        {
+          "weight": 1.5971,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-1"
+        },
+        {
+          "weight": 1.1807,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-2",
+          "tags": [{ "name": "why", "value": "3" }]
+        },
+        {
+          "weight": -0.1265,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-1"
+        },
+        {
+          "weight": -1.9458,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-3",
+          "type": "condition"
+        },
+        {
+          "weight": -0.1238,
+          "fromUUID": "input-2",
+          "toUUID": "neuron/hidden-3",
+          "type": "negative",
+          "tags": [{ "name": "why", "value": "6" }]
+        },
+        {
+          "weight": 0.5099,
+          "fromUUID": "input-2",
+          "toUUID": "neuron/hidden-3",
+          "type": "positive"
+        },
+        {
+          "weight": -0.4327,
+          "fromUUID": "input-2",
+          "toUUID": "neuron/hidden-4",
+          "tags": [{ "name": "why", "value": "7" }]
+        },
+        {
+          "weight": -1.3862,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": 1.9136,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "neuron/hidden-5"
+        },
+        {
+          "weight": -1.1755,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "neuron/hidden-6"
+        },
+        {
+          "weight": -1.8409,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "neuron/hidden-4"
+        },
+        {
+          "weight": -1.9678,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": -1.0523,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "neuron/hidden-6"
+        },
+        {
+          "weight": 1.0808,
+          "fromUUID": "neuron/hidden-4",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": 1.3109,
+          "fromUUID": "neuron/hidden-5",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": -0.8372,
+          "fromUUID": "neuron/hidden-6",
+          "toUUID": "output-0"
+        }
+      ],
+      "input": 3,
+      "output": 1,
+      "tags": [
+        { "name": "score", "value": "-171.1961125514978" },
+        { "name": "error", "value": "172.19611161560505" }
+      ]
+    },
+    "score": -171.1961125514978,
+    "error": 172.19611161560505
+  },
+  {
+    "creature": {
+      "semanticVersion": "4.0.0",
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": -0.4247,
+          "squash": "SINE",
+          "id": 104145001
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": -0.8693,
+          "squash": "SINE",
+          "id": 104145002
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": 0.9523,
+          "squash": "TANH",
+          "id": 104145003
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-3",
+          "bias": 0.9723,
+          "squash": "LeakyReLU",
+          "id": 104145004
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-4",
+          "bias": -0.8516,
+          "squash": "GAUSSIAN",
+          "id": 104145005
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-5",
+          "bias": -1.2649,
+          "squash": "GAUSSIAN",
+          "id": 104145006
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": -0.6102,
+          "squash": "IDENTITY",
+          "id": -1
+        }
+      ],
+      "synapses": [
+        {
+          "weight": -0.153,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "fromId": 0,
+          "toId": 104145001
+        },
+        {
+          "weight": -1.2812,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-1",
+          "fromId": 0,
+          "toId": 104145002
+        },
+        {
+          "weight": 1.9005,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-2",
+          "fromId": 0,
+          "toId": 104145003
+        },
+        {
+          "weight": -1.5705,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-0",
+          "fromId": 1,
+          "toId": 104145001
+        },
+        {
+          "weight": 0.7916,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-1",
+          "fromId": 1,
+          "toId": 104145002
+        },
+        {
+          "weight": -1.5455,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-2",
+          "fromId": 1,
+          "toId": 104145003
+        },
+        {
+          "weight": 1.6047,
+          "fromUUID": "input-1",
+          "toUUID": "output-0",
+          "fromId": 1,
+          "toId": -1
+        },
+        {
+          "weight": 1.3543,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-1",
+          "fromId": 104145001,
+          "toId": 104145002
+        },
+        {
+          "weight": -1.6797,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "output-0",
+          "fromId": 104145002,
+          "toId": -1
+        },
+        {
+          "weight": 1.3102,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "neuron/hidden-3",
+          "fromId": 104145003,
+          "toId": 104145004
+        },
+        {
+          "weight": 1.87,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "neuron/hidden-4",
+          "fromId": 104145003,
+          "toId": 104145005
+        },
+        {
+          "weight": -0.434,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "neuron/hidden-5",
+          "fromId": 104145003,
+          "toId": 104145006
+        },
+        {
+          "weight": 0.4063,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "output-0",
+          "fromId": 104145004,
+          "toId": -1
+        },
+        {
+          "weight": 1.65,
+          "fromUUID": "neuron/hidden-4",
+          "toUUID": "output-0",
+          "fromId": 104145005,
+          "toId": -1
+        },
+        {
+          "weight": 0.0419,
+          "fromUUID": "neuron/hidden-5",
+          "toUUID": "output-0",
+          "fromId": 104145006,
+          "toId": -1
+        }
+      ],
+      "input": 2,
+      "output": 1,
+      "tags": [
+        { "name": "error", "value": "1" },
+        { "name": "name", "value": "first" },
+        { "name": "score", "value": "-1" }
+      ]
+    },
+    "options": { "costName": "MSE", "costOfGrowth": 0, "feedbackLoop": false },
+    "rows": [
+      [-1.1382, 1.2595, 9.0905],
+      [-1.5113, 0.8709, 8.5561],
+      [1.2073, -1.8407, 18.613],
+      [-1.5439, -1.4973, -6.913],
+      [0.6423, -1.8192, 13.309],
+      [-0.0972, -1.4746, 5.8063],
+      [0.8817, -0.794, 13.7724],
+      [0.3409, -1.4708, 9.897],
+      [-1.5952, 0.307, 5.6531],
+      [0.1739, 0.6035, 2.2739],
+      [-1.6513, -0.2406, 2.2232],
+      [-1.3175, 0.0783, 2.9973]
+    ],
+    "squashes": [
+      ["neuron/hidden-2", "ELU"],
+      ["neuron/hidden-4", "SINE"],
+      ["output-0", "ABSOLUTE"]
+    ],
+    "changed": {
+      "semanticVersion": "4.0.0",
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": -0.4247,
+          "squash": "SINE"
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": -0.8693,
+          "squash": "SINE"
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": 0.9523,
+          "squash": "ELU",
+          "tags": [{ "name": "intelligentDesign", "value": "TANH -> ELU" }]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-3",
+          "bias": 0.9723,
+          "squash": "LeakyReLU"
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-4",
+          "bias": -0.8516,
+          "squash": "SINE",
+          "tags": [{ "name": "intelligentDesign", "value": "GAUSSIAN -> SINE" }]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-5",
+          "bias": -1.2649,
+          "squash": "GAUSSIAN"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": -0.6102,
+          "squash": "ABSOLUTE",
+          "tags": [
+            { "name": "intelligentDesign", "value": "IDENTITY -> ABSOLUTE" }
+          ]
+        }
+      ],
+      "synapses": [
+        {
+          "weight": -0.153,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0"
+        },
+        {
+          "weight": -1.2812,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-1"
+        },
+        {
+          "weight": 1.9005,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-2"
+        },
+        {
+          "weight": -1.5705,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-0"
+        },
+        {
+          "weight": 0.7916,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-1"
+        },
+        {
+          "weight": -1.5455,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-2"
+        },
+        { "weight": 1.6047, "fromUUID": "input-1", "toUUID": "output-0" },
+        {
+          "weight": 1.3543,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-1"
+        },
+        {
+          "weight": -1.6797,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": 1.3102,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "neuron/hidden-3"
+        },
+        {
+          "weight": 1.87,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "neuron/hidden-4"
+        },
+        {
+          "weight": -0.434,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "neuron/hidden-5"
+        },
+        {
+          "weight": 0.4063,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "output-0"
+        },
+        { "weight": 1.65, "fromUUID": "neuron/hidden-4", "toUUID": "output-0" },
+        {
+          "weight": 0.0419,
+          "fromUUID": "neuron/hidden-5",
+          "toUUID": "output-0"
+        }
+      ],
+      "input": 2,
+      "output": 1,
+      "tags": [
+        { "name": "error", "value": "78.5700495728125" },
+        { "name": "name", "value": "first" },
+        { "name": "score", "value": "-77.5700495728125" }
+      ]
+    },
+    "score": -77.5700495728125,
+    "error": 78.5700495728125
+  },
+  {
+    "creature": {
+      "semanticVersion": "4.0.0",
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": -1.1809,
+          "squash": "GELU",
+          "tags": [
+            { "name": "intelligentDesign", "value": "old" },
+            { "name": "kept", "value": "yes" }
+          ],
+          "id": 104145001
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": -1.2791,
+          "squash": "IDENTITY",
+          "id": -1
+        }
+      ],
+      "synapses": [
+        {
+          "weight": -0.6538,
+          "fromUUID": "input-0",
+          "toUUID": "output-0",
+          "tags": [{ "name": "why", "value": "2" }],
+          "fromId": 0,
+          "toId": -1
+        },
+        {
+          "weight": 0.393,
+          "fromUUID": "input-2",
+          "toUUID": "neuron/hidden-0",
+          "fromId": 2,
+          "toId": 104145001
+        },
+        {
+          "weight": -1.6019,
+          "fromUUID": "input-2",
+          "toUUID": "output-0",
+          "fromId": 2,
+          "toId": -1
+        },
+        {
+          "weight": -0.065,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "output-0",
+          "fromId": 104145001,
+          "toId": -1
+        }
+      ],
+      "input": 3,
+      "output": 1
+    },
+    "options": { "costName": "MAE", "costOfGrowth": 0, "feedbackLoop": false },
+    "rows": [
+      [-1.6158, 1.5308, 1.3145, -2.3775],
+      [0.8306, -0.5832, 1.9718, -5.0399],
+      [-1.8072, -1.2215, 0.9862, -1.7153],
+      [0.3844, -0.8762, -0.5688, -0.6285],
+      [1.0717, 1.3701, -0.8931, -0.5635],
+      [0.5633, 0.5529, 0.7731, -2.9098],
+      [0.2467, 0.7519, -1.3355, 0.6976],
+      [-1.0053, 1.105, -1.4322, 1.6676],
+      [0.6772, -1.097, 0.0261, -1.7784],
+      [-1.102, 0.0072, -0.7405, 0.6176],
+      [1.277, -1.1107, 1.041, -3.8096],
+      [-0.8423, -0.1808, -0.9733, 0.8214]
+    ],
+    "squashes": [["neuron/hidden-0", "ABSOLUTE"]],
+    "changed": {
+      "semanticVersion": "4.0.0",
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": -1.1809,
+          "squash": "ABSOLUTE",
+          "tags": [
+            { "name": "intelligentDesign", "value": "GELU -> ABSOLUTE" },
+            { "name": "kept", "value": "yes" }
+          ]
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": -1.2791,
+          "squash": "IDENTITY"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": -0.6538,
+          "fromUUID": "input-0",
+          "toUUID": "output-0",
+          "tags": [{ "name": "why", "value": "2" }]
+        },
+        { "weight": 0.393, "fromUUID": "input-2", "toUUID": "neuron/hidden-0" },
+        { "weight": -1.6019, "fromUUID": "input-2", "toUUID": "output-0" },
+        {
+          "weight": -0.065,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "output-0"
+        }
+      ],
+      "input": 3,
+      "output": 1,
+      "tags": [
+        { "name": "score", "value": "0.9389921824137369" },
+        { "name": "error", "value": "0.06100781758626302" }
+      ]
+    },
+    "score": 0.9389921824137369,
+    "error": 0.06100781758626302
+  },
+  {
+    "creature": {
+      "semanticVersion": "4.0.0",
+      "forwardOnly": true,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": 0.79,
+          "squash": "GELU",
+          "id": 104145001
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": -0.6946,
+          "squash": "IDENTITY",
+          "id": -1
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1.968,
+          "fromUUID": "input-0",
+          "toUUID": "output-0",
+          "fromId": 0,
+          "toId": -1
+        },
+        {
+          "weight": 0.0327,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-0",
+          "tags": [{ "name": "why", "value": "0" }],
+          "fromId": 1,
+          "toId": 104145001
+        },
+        {
+          "weight": 0.4172,
+          "fromUUID": "input-2",
+          "toUUID": "neuron/hidden-0",
+          "tags": [{ "name": "why", "value": "1" }],
+          "fromId": 2,
+          "toId": 104145001
+        },
+        {
+          "weight": 0.4419,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "output-0",
+          "fromId": 104145001,
+          "toId": -1
+        }
+      ],
+      "input": 3,
+      "output": 1,
+      "tags": [
+        { "name": "error", "value": "1" },
+        { "name": "name", "value": "first" },
+        { "name": "score", "value": "-1" }
+      ]
+    },
+    "options": {
+      "costName": "MAE",
+      "costOfGrowth": 0.001,
+      "feedbackLoop": false
+    },
+    "rows": [
+      [-0.4236, -0.149, -0.5372, -1.2114],
+      [0.4394, -0.4088, 0.5934, 0.3153],
+      [-0.5224, -0.989, -0.8403, -1.3412],
+      [1.5872, -1.0534, -0.3833, 2.7331],
+      [0.9142, -1.1105, 0.6304, 1.2685],
+      [-0.8985, -1.5833, -0.2241, -2.18],
+      [1.3887, -0.5803, -0.7257, 2.3917],
+      [-0.8199, 0.7407, 0.7356, -2.1813],
+      [0.7083, 1.8591, -1.4627, 1.1239],
+      [-0.3473, 0.4214, 1.8188, -1.3356],
+      [-0.6996, -1.9474, -1.5172, -1.63],
+      [1.4768, -0.5672, 0.4199, 2.396]
+    ],
+    "squashes": [["neuron/hidden-0", "SINE"], ["output-0", "IDENTITY"]],
+    "changed": {
+      "semanticVersion": "4.0.0",
+      "forwardOnly": true,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": 0.79,
+          "squash": "SINE",
+          "tags": [{ "name": "intelligentDesign", "value": "GELU -> SINE" }]
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": -0.6946,
+          "squash": "IDENTITY"
+        }
+      ],
+      "synapses": [
+        { "weight": 1.968, "fromUUID": "input-0", "toUUID": "output-0" },
+        {
+          "weight": 0.0327,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-0",
+          "tags": [{ "name": "why", "value": "0" }]
+        },
+        {
+          "weight": 0.4172,
+          "fromUUID": "input-2",
+          "toUUID": "neuron/hidden-0",
+          "tags": [{ "name": "why", "value": "1" }]
+        },
+        {
+          "weight": 0.4419,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "output-0"
+        }
+      ],
+      "input": 3,
+      "output": 1,
+      "tags": [
+        { "name": "error", "value": "0.21034211913744608" },
+        { "name": "name", "value": "first" },
+        { "name": "score", "value": "0.7878499210444967" }
+      ]
+    },
+    "score": 0.7878499210444967,
+    "error": 0.21034211913744608
+  },
+  {
+    "creature": {
+      "semanticVersion": "4.0.0",
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": -1.4228,
+          "squash": "GAUSSIAN",
+          "id": 104145001
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": -0.1794,
+          "squash": "GAUSSIAN",
+          "id": 104145002
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": -0.68,
+          "squash": "IDENTITY",
+          "id": -1
+        }
+      ],
+      "synapses": [
+        {
+          "weight": -0.8619,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "fromId": 0,
+          "toId": 104145001
+        },
+        {
+          "weight": 0.091,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-1",
+          "fromId": 0,
+          "toId": 104145002
+        },
+        {
+          "weight": 0.5031,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-1",
+          "fromId": 104145001,
+          "toId": 104145002
+        },
+        {
+          "weight": -0.0103,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "output-0",
+          "fromId": 104145001,
+          "toId": -1
+        },
+        {
+          "weight": 1.0032,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "output-0",
+          "fromId": 104145002,
+          "toId": -1
+        }
+      ],
+      "input": 1,
+      "output": 1
+    },
+    "options": { "costName": "MSE", "costOfGrowth": 0, "feedbackLoop": false },
+    "rows": [
+      [0.199, -0.8005],
+      [0.5418, -0.7996],
+      [0.6709, -0.7977],
+      [-1.0003, -0.5852],
+      [0.343, -0.8054],
+      [1.8907, -0.6792],
+      [0.1676, -0.8062],
+      [-1.2784, -0.5297],
+      [-0.4287, -0.7338],
+      [-0.938, -0.6124],
+      [0.4408, -0.8093],
+      [-0.8879, -0.6165]
+    ],
+    "squashes": [["neuron/hidden-0", "ABSOLUTE"]],
+    "changed": {
+      "semanticVersion": "4.0.0",
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": -1.4228,
+          "squash": "ABSOLUTE",
+          "tags": [
+            { "name": "intelligentDesign", "value": "GAUSSIAN -> ABSOLUTE" }
+          ]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": -0.1794,
+          "squash": "GAUSSIAN"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": -0.68,
+          "squash": "IDENTITY"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": -0.8619,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0"
+        },
+        { "weight": 0.091, "fromUUID": "input-0", "toUUID": "neuron/hidden-1" },
+        {
+          "weight": 0.5031,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-1"
+        },
+        {
+          "weight": -0.0103,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": 1.0032,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "output-0"
+        }
+      ],
+      "input": 1,
+      "output": 1,
+      "tags": [
+        { "name": "score", "value": "0.4181737502478574" },
+        { "name": "error", "value": "0.5818262497521426" }
+      ]
+    },
+    "score": 0.4181737502478574,
+    "error": 0.5818262497521426
+  },
+  {
+    "creature": {
+      "semanticVersion": "4.0.0",
+      "forwardOnly": true,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": -0.7959,
+          "squash": "TANH",
+          "id": 104145001
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": 1.3379,
+          "squash": "GELU",
+          "tags": [
+            { "name": "intelligentDesign", "value": "old" },
+            { "name": "kept", "value": "yes" }
+          ],
+          "id": 104145002
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": -0.8232,
+          "squash": "GELU",
+          "id": 104145003
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": -0.9261,
+          "squash": "IDENTITY",
+          "id": -1
+        }
+      ],
+      "synapses": [
+        {
+          "weight": -0.4747,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "fromId": 0,
+          "toId": 104145001
+        },
+        {
+          "weight": -0.1851,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-2",
+          "fromId": 0,
+          "toId": 104145003
+        },
+        {
+          "weight": 1.3256,
+          "fromUUID": "input-0",
+          "toUUID": "output-0",
+          "tags": [{ "name": "why", "value": "5" }],
+          "fromId": 0,
+          "toId": -1
+        },
+        {
+          "weight": -0.6699,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-1",
+          "fromId": 104145001,
+          "toId": 104145002
+        },
+        {
+          "weight": -0.7648,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-2",
+          "fromId": 104145001,
+          "toId": 104145003
+        },
+        {
+          "weight": 1.6208,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "output-0",
+          "fromId": 104145002,
+          "toId": -1
+        },
+        {
+          "weight": -1.6469,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-0",
+          "fromId": 104145003,
+          "toId": -1
+        }
+      ],
+      "input": 1,
+      "output": 1,
+      "tags": [
+        { "name": "error", "value": "1" },
+        { "name": "name", "value": "first" },
+        { "name": "score", "value": "-1" }
+      ]
+    },
+    "options": {
+      "costName": "HINGE",
+      "costOfGrowth": 0.001,
+      "feedbackLoop": false
+    },
+    "rows": [
+      [-1.6299, -0.6028],
+      [-0.0794, 1.54],
+      [-1.933, -1.0334],
+      [1.7642, 4.0505],
+      [-1.7631, -0.7958],
+      [0.0591, 1.7225],
+      [-0.3172, 1.2],
+      [-1.8983, -0.9804],
+      [-1.2059, -0.0206],
+      [-0.3388, 1.171],
+      [1.3661, 3.5138],
+      [-0.9471, 0.3505]
+    ],
+    "squashes": [
+      ["neuron/hidden-0", "ABSOLUTE"],
+      ["neuron/hidden-1", "ABSOLUTE"]
+    ],
+    "changed": {
+      "semanticVersion": "4.0.0",
+      "forwardOnly": true,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": -0.7959,
+          "squash": "ABSOLUTE",
+          "tags": [{ "name": "intelligentDesign", "value": "TANH -> ABSOLUTE" }]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": 1.3379,
+          "squash": "ABSOLUTE",
+          "tags": [
+            { "name": "intelligentDesign", "value": "GELU -> ABSOLUTE" },
+            { "name": "kept", "value": "yes" }
+          ]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": -0.8232,
+          "squash": "GELU"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": -0.9261,
+          "squash": "IDENTITY"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": -0.4747,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0"
+        },
+        {
+          "weight": -0.1851,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-2"
+        },
+        {
+          "weight": 1.3256,
+          "fromUUID": "input-0",
+          "toUUID": "output-0",
+          "tags": [{ "name": "why", "value": "5" }]
+        },
+        {
+          "weight": -0.6699,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-1"
+        },
+        {
+          "weight": -0.7648,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-2"
+        },
+        {
+          "weight": 1.6208,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": -1.6469,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-0"
+        }
+      ],
+      "input": 1,
+      "output": 1,
+      "tags": [
+        { "name": "error", "value": "0.3639592379819249" },
+        { "name": "name", "value": "first" },
+        { "name": "score", "value": "0.6318297335529944" }
+      ]
+    },
+    "score": 0.6318297335529944,
+    "error": 0.3639592379819249
+  },
+  {
+    "creature": {
+      "semanticVersion": "4.0.0",
+      "forwardOnly": true,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": 1.9631,
+          "squash": "Cube",
+          "id": 104145001
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": -0.3454,
+          "squash": "GELU",
+          "id": 104145002
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": -1.4267,
+          "squash": "LeakyReLU",
+          "id": 104145003
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0.8666,
+          "squash": "IDENTITY",
+          "id": -1
+        },
+        {
+          "type": "output",
+          "uuid": "output-1",
+          "bias": -0.7428,
+          "squash": "IDENTITY",
+          "id": -2
+        }
+      ],
+      "synapses": [
+        {
+          "weight": -1.1806,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "fromId": 0,
+          "toId": 104145001
+        },
+        {
+          "weight": 1.4011,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-1",
+          "fromId": 0,
+          "toId": 104145002
+        },
+        {
+          "weight": 0.9067,
+          "fromUUID": "input-0",
+          "toUUID": "output-1",
+          "fromId": 0,
+          "toId": -2
+        },
+        {
+          "weight": 0.7438,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-0",
+          "tags": [{ "name": "why", "value": "1" }],
+          "fromId": 1,
+          "toId": 104145001
+        },
+        {
+          "weight": -0.7078,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-2",
+          "fromId": 104145001,
+          "toId": 104145003
+        },
+        {
+          "weight": 0.5759,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "output-0",
+          "fromId": 104145001,
+          "toId": -1
+        },
+        {
+          "weight": 1.0767,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "output-0",
+          "fromId": 104145002,
+          "toId": -1
+        },
+        {
+          "weight": -1.6962,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-1",
+          "fromId": 104145003,
+          "toId": -2
+        }
+      ],
+      "input": 2,
+      "output": 2,
+      "tags": [
+        { "name": "error", "value": "1" },
+        { "name": "name", "value": "first" },
+        { "name": "score", "value": "-1" }
+      ]
+    },
+    "options": {
+      "costName": "HINGE",
+      "costOfGrowth": 1e-7,
+      "feedbackLoop": false
+    },
+    "rows": [
+      [0.3612, -1.983, 1.0741, -0.3806],
+      [-1.2057, 1.4453, 5.6337, -1.7644],
+      [-0.3167, -0.0648, 3.0322, -0.9833],
+      [1.4776, 0.436, 3.0273, 0.6372],
+      [-0.4422, -1.7252, 2.5974, -1.1068],
+      [1.9818, -1.3056, 4.2619, 1.0856],
+      [0.0021, 0.0262, 2.3729, -0.7019],
+      [-0.9589, 0.9329, 4.8647, -1.5328],
+      [1.0801, -1.4801, 2.3681, 0.2708],
+      [0.2953, -0.5533, 1.6282, -0.432],
+      [-1.8227, -0.8638, 5.9879, -2.333],
+      [-1.2242, -1.4908, 4.4195, -1.7977]
+    ],
+    "squashes": [["neuron/hidden-1", "ABSOLUTE"], ["output-0", "GAUSSIAN"]],
+    "changed": {
+      "semanticVersion": "4.0.0",
+      "forwardOnly": true,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": 1.9631,
+          "squash": "Cube"
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": -0.3454,
+          "squash": "ABSOLUTE",
+          "tags": [{ "name": "intelligentDesign", "value": "GELU -> ABSOLUTE" }]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": -1.4267,
+          "squash": "LeakyReLU"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0.8666,
+          "squash": "GAUSSIAN",
+          "tags": [
+            { "name": "intelligentDesign", "value": "IDENTITY -> GAUSSIAN" }
+          ]
+        },
+        {
+          "type": "output",
+          "uuid": "output-1",
+          "bias": -0.7428,
+          "squash": "IDENTITY"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": -1.1806,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0"
+        },
+        {
+          "weight": 1.4011,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-1"
+        },
+        { "weight": 0.9067, "fromUUID": "input-0", "toUUID": "output-1" },
+        {
+          "weight": 0.7438,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-0",
+          "tags": [{ "name": "why", "value": "1" }]
+        },
+        {
+          "weight": -0.7078,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-2"
+        },
+        {
+          "weight": 0.5759,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": 1.0767,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": -1.6962,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-1"
+        }
+      ],
+      "input": 2,
+      "output": 2,
+      "tags": [
+        { "name": "error", "value": "1.3200135215324158" },
+        { "name": "name", "value": "first" },
+        { "name": "score", "value": "-0.3200139609228869" }
+      ]
+    },
+    "score": -0.3200139609228869,
+    "error": 1.3200135215324158
+  },
+  {
+    "creature": {
+      "semanticVersion": "4.0.0",
+      "neurons": [
+        { "type": "constant", "uuid": "c-0", "bias": -1.531, "id": 1096582 },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": -1.3687,
+          "squash": "IF",
+          "tags": [
+            { "name": "intelligentDesign", "value": "old" },
+            { "name": "kept", "value": "yes" }
+          ],
+          "id": 104145001
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0.9674,
+          "squash": "IDENTITY",
+          "id": -1
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 0.3498,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "type": "positive",
+          "fromId": 0,
+          "toId": 104145001
+        },
+        {
+          "weight": 1.6473,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-0",
+          "type": "condition",
+          "fromId": 1,
+          "toId": 104145001
+        },
+        {
+          "weight": -0.8725,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-0",
+          "type": "positive",
+          "fromId": 1,
+          "toId": 104145001
+        },
+        {
+          "weight": -0.925,
+          "fromUUID": "input-1",
+          "toUUID": "output-0",
+          "fromId": 1,
+          "toId": -1
+        },
+        {
+          "weight": -1.2343,
+          "fromUUID": "c-0",
+          "toUUID": "neuron/hidden-0",
+          "type": "negative",
+          "tags": [{ "name": "why", "value": "2" }],
+          "fromId": 1096582,
+          "toId": 104145001
+        },
+        {
+          "weight": 1.59,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "output-0",
+          "fromId": 104145001,
+          "toId": -1
+        }
+      ],
+      "input": 2,
+      "output": 1
+    },
+    "options": {
+      "costName": "RMSE",
+      "costOfGrowth": 1e-7,
+      "feedbackLoop": false
+    },
+    "rows": [
+      [-0.3956, 0.779, -3.2269],
+      [-0.1986, 0.1466, -1.6629],
+      [-1.7229, -1.0431, 2.7543],
+      [0.2796, -0.6642, 2.4192],
+      [-0.139, -1.4035, 3.0895],
+      [1.8723, 1.97, -4.7325],
+      [1.8086, -1.6335, 3.3048],
+      [1.5555, -0.2875, 2.055],
+      [1.698, -0.3385, 2.1036],
+      [0.9878, 0.3704, -1.5156],
+      [-0.7932, -1.5628, 3.2328],
+      [-0.2461, -1.6776, 3.3533]
+    ],
+    "squashes": [["neuron/hidden-0", "ELU"], ["output-0", "TANH"]],
+    "changed": {
+      "semanticVersion": "4.0.0",
+      "neurons": [
+        { "type": "constant", "uuid": "c-0", "bias": -1.531 },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": -1.3687,
+          "squash": "ELU",
+          "tags": [
+            { "name": "intelligentDesign", "value": "IF -> ELU" },
+            { "name": "kept", "value": "yes" }
+          ]
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0.9674,
+          "squash": "TANH",
+          "tags": [{ "name": "intelligentDesign", "value": "IDENTITY -> TANH" }]
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 0.3498,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0"
+        },
+        {
+          "weight": 0.7747999999999999,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-0"
+        },
+        { "weight": -0.925, "fromUUID": "input-1", "toUUID": "output-0" },
+        {
+          "weight": -1.2343,
+          "fromUUID": "c-0",
+          "toUUID": "neuron/hidden-0",
+          "tags": [{ "name": "why", "value": "2" }]
+        },
+        { "weight": 1.59, "fromUUID": "neuron/hidden-0", "toUUID": "output-0" }
+      ],
+      "input": 2,
+      "output": 1,
+      "tags": [
+        { "name": "score", "value": "-1.7895982232790946" },
+        { "name": "error", "value": "2.789597909374177" }
+      ]
+    },
+    "score": -1.7895982232790946,
+    "error": 2.789597909374177
+  },
+  {
+    "creature": {
+      "semanticVersion": "4.0.0",
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": 1.5128,
+          "squash": "GELU",
+          "id": 104145001
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": -1.7663,
+          "squash": "SINE",
+          "id": 104145002
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0.9468,
+          "squash": "IDENTITY",
+          "id": -1
+        },
+        {
+          "type": "output",
+          "uuid": "output-1",
+          "bias": -0.9701,
+          "squash": "IDENTITY",
+          "id": -2
+        }
+      ],
+      "synapses": [
+        {
+          "weight": -0.7857,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "fromId": 0,
+          "toId": 104145001
+        },
+        {
+          "weight": 1.4689,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-1",
+          "fromId": 0,
+          "toId": 104145002
+        },
+        {
+          "weight": -0.7672,
+          "fromUUID": "input-0",
+          "toUUID": "output-0",
+          "fromId": 0,
+          "toId": -1
+        },
+        {
+          "weight": 1.8164,
+          "fromUUID": "input-0",
+          "toUUID": "output-1",
+          "fromId": 0,
+          "toId": -2
+        },
+        {
+          "weight": 1.7084,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-0",
+          "tags": [{ "name": "why", "value": "0" }],
+          "fromId": 1,
+          "toId": 104145001
+        },
+        {
+          "weight": -1.9421,
+          "fromUUID": "input-1",
+          "toUUID": "output-0",
+          "tags": [{ "name": "why", "value": "6" }],
+          "fromId": 1,
+          "toId": -1
+        },
+        {
+          "weight": -1.7563,
+          "fromUUID": "input-1",
+          "toUUID": "output-1",
+          "fromId": 1,
+          "toId": -2
+        },
+        {
+          "weight": -1.3603,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-1",
+          "fromId": 104145001,
+          "toId": 104145002
+        },
+        {
+          "weight": 1.7975,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "output-0",
+          "fromId": 104145001,
+          "toId": -1
+        },
+        {
+          "weight": -1.5093,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "output-0",
+          "fromId": 104145002,
+          "toId": -1
+        }
+      ],
+      "input": 2,
+      "output": 2
+    },
+    "options": { "costName": "MSE", "costOfGrowth": 0, "feedbackLoop": true },
+    "rows": [
+      [-0.5439, 0.5379, 5.7207, -2.8953],
+      [1.0584, -0.7381, 3.8775, 2.2456],
+      [1.2689, 1.9583, 1.7509, -2.1117],
+      [-0.2576, -0.3819, 3.1329, -0.7645],
+      [-1.7965, -1.6472, 4.2313, -1.346],
+      [1.399, 0.3103, 2.2348, 1.0357],
+      [1.0421, -1.5046, 6.9599, 3.5622],
+      [-1.6812, 1.817, 9.0002, -7.2167],
+      [-1.4834, -0.4414, 6.8125, -2.893],
+      [0.235, -0.1081, 3.2833, -0.3575],
+      [-1.6718, -1.1955, 4.6936, -1.9051],
+      [0.2905, -0.6842, 3.7742, 0.7668]
+    ],
+    "squashes": [["neuron/hidden-0", "LeakyReLU"], ["output-1", "GAUSSIAN"]],
+    "changed": {
+      "semanticVersion": "4.0.0",
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": 1.5128,
+          "squash": "LeakyReLU",
+          "tags": [
+            { "name": "intelligentDesign", "value": "GELU -> LeakyReLU" }
+          ]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": -1.7663,
+          "squash": "SINE"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0.9468,
+          "squash": "IDENTITY"
+        },
+        {
+          "type": "output",
+          "uuid": "output-1",
+          "bias": -0.9701,
+          "squash": "GAUSSIAN",
+          "tags": [
+            { "name": "intelligentDesign", "value": "IDENTITY -> GAUSSIAN" }
+          ]
+        }
+      ],
+      "synapses": [
+        {
+          "weight": -0.7857,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0"
+        },
+        {
+          "weight": 1.4689,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-1"
+        },
+        { "weight": -0.7672, "fromUUID": "input-0", "toUUID": "output-0" },
+        { "weight": 1.8164, "fromUUID": "input-0", "toUUID": "output-1" },
+        {
+          "weight": 1.7084,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-0",
+          "tags": [{ "name": "why", "value": "0" }]
+        },
+        {
+          "weight": -1.9421,
+          "fromUUID": "input-1",
+          "toUUID": "output-0",
+          "tags": [{ "name": "why", "value": "6" }]
+        },
+        { "weight": -1.7563, "fromUUID": "input-1", "toUUID": "output-1" },
+        {
+          "weight": -1.3603,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-1"
+        },
+        {
+          "weight": 1.7975,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": -1.5093,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "output-0"
+        }
+      ],
+      "input": 2,
+      "output": 2,
+      "tags": [
+        { "name": "score", "value": "-3.9143445384875664" },
+        { "name": "error", "value": "4.914344538487566" }
+      ]
+    },
+    "score": -3.9143445384875664,
+    "error": 4.914344538487566
+  },
+  {
+    "creature": {
+      "semanticVersion": "4.0.0",
+      "forwardOnly": true,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": -1.5518,
+          "squash": "LeakyReLU",
+          "id": 104145001
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": -0.2264,
+          "squash": "GELU",
+          "id": 104145002
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": -0.6521,
+          "squash": "IDENTITY",
+          "id": 104145003
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-3",
+          "bias": -0.7683,
+          "squash": "IF",
+          "id": 104145004
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-4",
+          "bias": -1.6669,
+          "squash": "TANH",
+          "id": 104145005
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-5",
+          "bias": 0.6186,
+          "squash": "Cube",
+          "id": 104145006
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": -0.6527,
+          "squash": "IDENTITY",
+          "id": -1
+        },
+        {
+          "type": "output",
+          "uuid": "output-1",
+          "bias": 1.9207,
+          "squash": "IDENTITY",
+          "id": -2
+        }
+      ],
+      "synapses": [
+        {
+          "weight": -0.3489,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "fromId": 0,
+          "toId": 104145001
+        },
+        {
+          "weight": -1.8372,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-1",
+          "fromId": 0,
+          "toId": 104145002
+        },
+        {
+          "weight": 0.2792,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-5",
+          "fromId": 0,
+          "toId": 104145006
+        },
+        {
+          "weight": 0.5816,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-0",
+          "fromId": 1,
+          "toId": 104145001
+        },
+        {
+          "weight": 1.1096,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-1",
+          "fromId": 1,
+          "toId": 104145002
+        },
+        {
+          "weight": 0.639,
+          "fromUUID": "input-1",
+          "toUUID": "output-1",
+          "fromId": 1,
+          "toId": -2
+        },
+        {
+          "weight": -1.8929,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-2",
+          "fromId": 104145001,
+          "toId": 104145003
+        },
+        {
+          "weight": -0.8469,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-3",
+          "type": "condition",
+          "fromId": 104145001,
+          "toId": 104145004
+        },
+        {
+          "weight": 1.1368,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-3",
+          "type": "positive",
+          "tags": [{ "name": "why", "value": "6" }],
+          "fromId": 104145001,
+          "toId": 104145004
+        },
+        {
+          "weight": 0.4887,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-4",
+          "fromId": 104145001,
+          "toId": 104145005
+        },
+        {
+          "weight": -1.6306,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "neuron/hidden-4",
+          "tags": [{ "name": "why", "value": "10" }],
+          "fromId": 104145002,
+          "toId": 104145005
+        },
+        {
+          "weight": 1.3522,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "output-0",
+          "fromId": 104145002,
+          "toId": -1
+        },
+        {
+          "weight": -0.6168,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "neuron/hidden-3",
+          "type": "negative",
+          "fromId": 104145003,
+          "toId": 104145004
+        },
+        {
+          "weight": -1.7246,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "neuron/hidden-3",
+          "type": "positive",
+          "tags": [{ "name": "why", "value": "8" }],
+          "fromId": 104145003,
+          "toId": 104145004
+        },
+        {
+          "weight": -1.6476,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "neuron/hidden-4",
+          "fromId": 104145003,
+          "toId": 104145005
+        },
+        {
+          "weight": -1.5753,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-0",
+          "tags": [{ "name": "why", "value": "15" }],
+          "fromId": 104145003,
+          "toId": -1
+        },
+        {
+          "weight": 0.3666,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "neuron/hidden-4",
+          "fromId": 104145004,
+          "toId": 104145005
+        },
+        {
+          "weight": 1.0913,
+          "fromUUID": "neuron/hidden-4",
+          "toUUID": "output-1",
+          "fromId": 104145005,
+          "toId": -2
+        },
+        {
+          "weight": -1.4306,
+          "fromUUID": "neuron/hidden-5",
+          "toUUID": "output-1",
+          "fromId": 104145006,
+          "toId": -2
+        }
+      ],
+      "input": 2,
+      "output": 2,
+      "tags": [
+        { "name": "error", "value": "1" },
+        { "name": "name", "value": "first" },
+        { "name": "score", "value": "-1" }
+      ]
+    },
+    "options": {
+      "costName": "HINGE",
+      "costOfGrowth": 1e-7,
+      "feedbackLoop": true
+    },
+    "rows": [
+      [1.7475, -0.367, -0.3553, -0.4634],
+      [0.6915, -1.2779, -0.3178, -0.8802],
+      [1.8391, -1.2712, -0.3749, -1.0637],
+      [-1.8891, 1.5121, 0.9601, 1.6735],
+      [1.8814, -1.4016, -0.3955, -1.145],
+      [0.8819, -1.3032, -0.3486, -0.9305],
+      [1.7046, 1.213, -0.2337, 0.5293],
+      [-0.6084, -1.061, 0.1864, -0.4284],
+      [0.0591, -1.9374, -0.296, -1.1397],
+      [-1.0594, 1.5212, 0.9221, 1.3591],
+      [-1.0957, 0.4189, 0.8425, 0.6786],
+      [0.861, 0.9279, 0.0355, 0.4582]
+    ],
+    "squashes": [
+      ["neuron/hidden-2", "GAUSSIAN"],
+      ["neuron/hidden-4", "LeakyReLU"],
+      ["neuron/hidden-5", "ABSOLUTE"],
+      ["output-0", "TANH"],
+      ["output-1", "LOGISTIC"]
+    ],
+    "changed": {
+      "semanticVersion": "4.0.0",
+      "forwardOnly": true,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": -1.5518,
+          "squash": "LeakyReLU"
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": -0.2264,
+          "squash": "GELU"
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": -0.6521,
+          "squash": "GAUSSIAN",
+          "tags": [
+            { "name": "intelligentDesign", "value": "IDENTITY -> GAUSSIAN" }
+          ]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-3",
+          "bias": -0.7683,
+          "squash": "IF"
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-4",
+          "bias": -1.6669,
+          "squash": "LeakyReLU",
+          "tags": [
+            { "name": "intelligentDesign", "value": "TANH -> LeakyReLU" }
+          ]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-5",
+          "bias": 0.6186,
+          "squash": "ABSOLUTE",
+          "tags": [{ "name": "intelligentDesign", "value": "Cube -> ABSOLUTE" }]
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": -0.6527,
+          "squash": "TANH",
+          "tags": [{ "name": "intelligentDesign", "value": "IDENTITY -> TANH" }]
+        },
+        {
+          "type": "output",
+          "uuid": "output-1",
+          "bias": 1.9207,
+          "squash": "LOGISTIC",
+          "tags": [
+            { "name": "intelligentDesign", "value": "IDENTITY -> LOGISTIC" }
+          ]
+        }
+      ],
+      "synapses": [
+        {
+          "weight": -0.3489,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0"
+        },
+        {
+          "weight": -1.8372,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-1"
+        },
+        {
+          "weight": 0.2792,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-5"
+        },
+        {
+          "weight": 0.5816,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-0"
+        },
+        {
+          "weight": 1.1096,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-1"
+        },
+        { "weight": 0.639, "fromUUID": "input-1", "toUUID": "output-1" },
+        {
+          "weight": -1.8929,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-2"
+        },
+        {
+          "weight": -0.8469,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-3",
+          "type": "condition"
+        },
+        {
+          "weight": 1.1368,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-3",
+          "type": "positive",
+          "tags": [{ "name": "why", "value": "6" }]
+        },
+        {
+          "weight": 0.4887,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-4"
+        },
+        {
+          "weight": -1.6306,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "neuron/hidden-4",
+          "tags": [{ "name": "why", "value": "10" }]
+        },
+        {
+          "weight": 1.3522,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": -0.6168,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "neuron/hidden-3",
+          "type": "negative"
+        },
+        {
+          "weight": -1.7246,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "neuron/hidden-3",
+          "type": "positive",
+          "tags": [{ "name": "why", "value": "8" }]
+        },
+        {
+          "weight": -1.6476,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "neuron/hidden-4"
+        },
+        {
+          "weight": -1.5753,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-0",
+          "tags": [{ "name": "why", "value": "15" }]
+        },
+        {
+          "weight": 0.3666,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "neuron/hidden-4"
+        },
+        {
+          "weight": 1.0913,
+          "fromUUID": "neuron/hidden-4",
+          "toUUID": "output-1"
+        },
+        {
+          "weight": -1.4306,
+          "fromUUID": "neuron/hidden-5",
+          "toUUID": "output-1"
+        }
+      ],
+      "input": 2,
+      "output": 2,
+      "tags": [
+        { "name": "error", "value": "1.5606587846572484" },
+        { "name": "name", "value": "first" },
+        { "name": "score", "value": "-0.5606596555451354" }
+      ]
+    },
+    "score": -0.5606596555451354,
+    "error": 1.5606587846572484
+  },
+  {
+    "creature": {
+      "semanticVersion": "4.0.0",
+      "forwardOnly": true,
+      "neurons": [
+        { "type": "constant", "uuid": "c-0", "bias": -0.8165, "id": 1096582 },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": 0.6983,
+          "squash": "SINE",
+          "id": 104145001
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 1.5743,
+          "squash": "IDENTITY",
+          "id": -1
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1.8674,
+          "fromUUID": "input-0",
+          "toUUID": "output-0",
+          "tags": [{ "name": "why", "value": "2" }],
+          "fromId": 0,
+          "toId": -1
+        },
+        {
+          "weight": 0.2466,
+          "fromUUID": "c-0",
+          "toUUID": "neuron/hidden-0",
+          "fromId": 1096582,
+          "toId": 104145001
+        },
+        {
+          "weight": -1.0141,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "output-0",
+          "fromId": 104145001,
+          "toId": -1
+        }
+      ],
+      "input": 1,
+      "output": 1
+    },
+    "options": {
+      "costName": "MAE",
+      "costOfGrowth": 0.001,
+      "feedbackLoop": true
+    },
+    "rows": [
+      [0.1324, 1.0197],
+      [0.3222, 1.385],
+      [-0.2103, 0.3938],
+      [1.0584, 2.7514],
+      [0.182, 1.1125],
+      [-0.7506, -0.6099],
+      [-0.5028, -0.1566],
+      [1.4172, 3.4329],
+      [0.7257, 2.1287],
+      [-1.8247, -2.6185],
+      [-0.0143, 0.756],
+      [-0.3137, 0.2031]
+    ],
+    "squashes": [["neuron/hidden-0", "LOGISTIC"], ["output-0", "LeakyReLU"]],
+    "changed": {
+      "semanticVersion": "4.0.0",
+      "forwardOnly": true,
+      "neurons": [
+        { "type": "constant", "uuid": "c-0", "bias": -0.8165 },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": 0.6983,
+          "squash": "LOGISTIC",
+          "tags": [{ "name": "intelligentDesign", "value": "SINE -> LOGISTIC" }]
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 1.5743,
+          "squash": "LeakyReLU",
+          "tags": [
+            { "name": "intelligentDesign", "value": "IDENTITY -> LeakyReLU" }
+          ]
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1.8674,
+          "fromUUID": "input-0",
+          "toUUID": "output-0",
+          "tags": [{ "name": "why", "value": "2" }]
+        },
+        { "weight": 0.2466, "fromUUID": "c-0", "toUUID": "neuron/hidden-0" },
+        {
+          "weight": -1.0141,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "output-0"
+        }
+      ],
+      "input": 1,
+      "output": 1,
+      "tags": [
+        { "name": "score", "value": "0.5942635651048195" },
+        { "name": "error", "value": "0.4027781970798969" }
+      ]
+    },
+    "score": 0.5942635651048195,
+    "error": 0.4027781970798969
+  },
+  {
+    "creature": {
+      "semanticVersion": "4.0.0",
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": -0.0315,
+          "squash": "Cube",
+          "id": 104145001
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": 1.2875,
+          "squash": "LeakyReLU",
+          "id": 104145002
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": 0.7058,
+          "squash": "TANH",
+          "id": 104145003
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-3",
+          "bias": -0.2619,
+          "squash": "ABSOLUTE",
+          "id": 104145004
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0.1425,
+          "squash": "IDENTITY",
+          "id": -1
+        },
+        {
+          "type": "output",
+          "uuid": "output-1",
+          "bias": -1.8138,
+          "squash": "IDENTITY",
+          "id": -2
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1.4626,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "fromId": 0,
+          "toId": 104145001
+        },
+        {
+          "weight": -1.7552,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-1",
+          "tags": [{ "name": "why", "value": "2" }],
+          "fromId": 0,
+          "toId": 104145002
+        },
+        {
+          "weight": 0.5426,
+          "fromUUID": "input-0",
+          "toUUID": "output-1",
+          "fromId": 0,
+          "toId": -2
+        },
+        {
+          "weight": 1.4375,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-1",
+          "fromId": 1,
+          "toId": 104145002
+        },
+        {
+          "weight": -1.8759,
+          "fromUUID": "input-2",
+          "toUUID": "neuron/hidden-0",
+          "fromId": 2,
+          "toId": 104145001
+        },
+        {
+          "weight": 0.5719,
+          "fromUUID": "input-2",
+          "toUUID": "neuron/hidden-2",
+          "fromId": 2,
+          "toId": 104145003
+        },
+        {
+          "weight": 1.2468,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-3",
+          "fromId": 104145001,
+          "toId": 104145004
+        },
+        {
+          "weight": 1.5554,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "output-0",
+          "fromId": 104145001,
+          "toId": -1
+        },
+        {
+          "weight": 1.1003,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "output-1",
+          "fromId": 104145002,
+          "toId": -2
+        },
+        {
+          "weight": -1.2987,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-0",
+          "fromId": 104145003,
+          "toId": -1
+        },
+        {
+          "weight": -0.7553,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "output-0",
+          "fromId": 104145004,
+          "toId": -1
+        }
+      ],
+      "input": 3,
+      "output": 2,
+      "tags": [
+        { "name": "error", "value": "1" },
+        { "name": "name", "value": "first" },
+        { "name": "score", "value": "-1" }
+      ]
+    },
+    "options": {
+      "costName": "RMSE",
+      "costOfGrowth": 0.001,
+      "feedbackLoop": false
+    },
+    "rows": [
+      [1.6908, 1.2392, -1.0221, 1.7342, -0.7922],
+      [-0.8917, 0.9558, 0.2055, 0.7449, -1.2071],
+      [-1.4027, -0.6514, 0.5841, 1.8564, -1.4794],
+      [-1.1253, -0.5368, 0.5876, 1.6134, -1.3356],
+      [-0.2761, 1.1938, 1.0074, 1.5222, -0.8627],
+      [-1.9951, -1.5571, 0.867, 2.8444, -1.8181],
+      [-1.8362, 1.3815, -0.5428, 0.2652, -1.7136],
+      [0.8324, 1.8215, 0.3089, 0.1186, -0.2868],
+      [-0.123, -0.9519, -1.2518, 0.3472, -1.7403],
+      [0.6812, 1.414, -1.4408, 1.3021, -0.3677],
+      [-1.6388, -0.4819, -1.7982, -0.2445, -1.6117],
+      [0.9382, 1.8019, 1.1727, 0.6745, -0.2275]
+    ],
+    "squashes": [
+      ["neuron/hidden-1", "GAUSSIAN"],
+      ["neuron/hidden-2", "TANH"],
+      ["neuron/hidden-3", "GAUSSIAN"],
+      ["output-1", "GAUSSIAN"]
+    ],
+    "changed": {
+      "semanticVersion": "4.0.0",
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": -0.0315,
+          "squash": "Cube"
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": 1.2875,
+          "squash": "GAUSSIAN",
+          "tags": [
+            { "name": "intelligentDesign", "value": "LeakyReLU -> GAUSSIAN" }
+          ]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": 0.7058,
+          "squash": "TANH"
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-3",
+          "bias": -0.2619,
+          "squash": "GAUSSIAN",
+          "tags": [
+            { "name": "intelligentDesign", "value": "ABSOLUTE -> GAUSSIAN" }
+          ]
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0.1425,
+          "squash": "IDENTITY"
+        },
+        {
+          "type": "output",
+          "uuid": "output-1",
+          "bias": -1.8138,
+          "squash": "GAUSSIAN",
+          "tags": [
+            { "name": "intelligentDesign", "value": "IDENTITY -> GAUSSIAN" }
+          ]
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1.4626,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0"
+        },
+        {
+          "weight": -1.7552,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-1",
+          "tags": [{ "name": "why", "value": "2" }]
+        },
+        { "weight": 0.5426, "fromUUID": "input-0", "toUUID": "output-1" },
+        {
+          "weight": 1.4375,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-1"
+        },
+        {
+          "weight": -1.8759,
+          "fromUUID": "input-2",
+          "toUUID": "neuron/hidden-0"
+        },
+        {
+          "weight": 0.5719,
+          "fromUUID": "input-2",
+          "toUUID": "neuron/hidden-2"
+        },
+        {
+          "weight": 1.2468,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-3"
+        },
+        {
+          "weight": 1.5554,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": 1.1003,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "output-1"
+        },
+        {
+          "weight": -1.2987,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": -0.7553,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "output-0"
+        }
+      ],
+      "input": 3,
+      "output": 2,
+      "tags": [
+        { "name": "error", "value": "45.73491075874655" },
+        { "name": "name", "value": "first" },
+        { "name": "score", "value": "-44.74081939302492" }
+      ]
+    },
+    "score": -44.74081939302492,
+    "error": 45.73491075874655
+  },
+  {
+    "creature": {
+      "semanticVersion": "4.0.0",
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": -1.4882,
+          "squash": "GAUSSIAN",
+          "tags": [
+            { "name": "intelligentDesign", "value": "old" },
+            { "name": "kept", "value": "yes" }
+          ],
+          "id": 104145001
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": -0.4232,
+          "squash": "TANH",
+          "id": 104145002
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": -0.3763,
+          "squash": "LeakyReLU",
+          "id": 104145003
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-3",
+          "bias": -0.9182,
+          "squash": "LeakyReLU",
+          "tags": [
+            { "name": "intelligentDesign", "value": "old" },
+            { "name": "kept", "value": "yes" }
+          ],
+          "id": 104145004
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-4",
+          "bias": 0.87,
+          "squash": "TANH",
+          "id": 104145005
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-5",
+          "bias": 0.0874,
+          "squash": "IF",
+          "id": 104145006
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-6",
+          "bias": 0.4895,
+          "squash": "LOGISTIC",
+          "id": 104145007
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 1.4085,
+          "squash": "IDENTITY",
+          "id": -1
+        },
+        {
+          "type": "output",
+          "uuid": "output-1",
+          "bias": 0.991,
+          "squash": "IDENTITY",
+          "id": -2
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1.4272,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-1",
+          "fromId": 0,
+          "toId": 104145002
+        },
+        {
+          "weight": -0.1774,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-3",
+          "fromId": 0,
+          "toId": 104145004
+        },
+        {
+          "weight": -0.6314,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-5",
+          "type": "condition",
+          "fromId": 0,
+          "toId": 104145006
+        },
+        {
+          "weight": -0.6576,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-5",
+          "type": "negative",
+          "fromId": 0,
+          "toId": 104145006
+        },
+        {
+          "weight": 0.7185,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-0",
+          "fromId": 1,
+          "toId": 104145001
+        },
+        {
+          "weight": -1.2837,
+          "fromUUID": "input-2",
+          "toUUID": "neuron/hidden-4",
+          "fromId": 2,
+          "toId": 104145005
+        },
+        {
+          "weight": -1.0103,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-2",
+          "fromId": 104145001,
+          "toId": 104145003
+        },
+        {
+          "weight": -0.2443,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-3",
+          "fromId": 104145001,
+          "toId": 104145004
+        },
+        {
+          "weight": -1.3817,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-4",
+          "fromId": 104145001,
+          "toId": 104145005
+        },
+        {
+          "weight": 1.646,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "neuron/hidden-3",
+          "tags": [{ "name": "why", "value": "3" }],
+          "fromId": 104145002,
+          "toId": 104145004
+        },
+        {
+          "weight": 1.58,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "neuron/hidden-5",
+          "type": "positive",
+          "fromId": 104145002,
+          "toId": 104145006
+        },
+        {
+          "weight": 1.805,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-0",
+          "tags": [{ "name": "why", "value": "12" }],
+          "fromId": 104145003,
+          "toId": -1
+        },
+        {
+          "weight": 1.2532,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "neuron/hidden-6",
+          "fromId": 104145004,
+          "toId": 104145007
+        },
+        {
+          "weight": 0.4849,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "output-0",
+          "fromId": 104145004,
+          "toId": -1
+        },
+        {
+          "weight": 1.3623,
+          "fromUUID": "neuron/hidden-4",
+          "toUUID": "output-1",
+          "fromId": 104145005,
+          "toId": -2
+        },
+        {
+          "weight": 0.6988,
+          "fromUUID": "neuron/hidden-5",
+          "toUUID": "output-0",
+          "fromId": 104145006,
+          "toId": -1
+        },
+        {
+          "weight": -0.0512,
+          "fromUUID": "neuron/hidden-6",
+          "toUUID": "output-1",
+          "fromId": 104145007,
+          "toId": -2
+        }
+      ],
+      "input": 3,
+      "output": 2,
+      "tags": [
+        { "name": "error", "value": "1" },
+        { "name": "name", "value": "first" },
+        { "name": "score", "value": "-1" }
+      ]
+    },
+    "options": {
+      "costName": "MSE",
+      "costOfGrowth": 0.001,
+      "feedbackLoop": false
+    },
+    "rows": [
+      [-1.95, 1.852, 1.0911, 0.863, 0.2517],
+      [1.1501, 0.8199, 0.0787, 1.7267, 3.3789],
+      [1.6319, 0.6823, 0.3382, 2.0141, 3.4058],
+      [0.4925, -1.9736, -1.3673, 2.9413, 50.3692],
+      [1.5245, -1.67, 1.0899, 3.8827, 36.4947],
+      [-1.5829, 0.8854, 0.24, 1.9904, 2.8961],
+      [-1.7926, -0.8957, -1.4557, 2.4426, 22.8074],
+      [-0.1182, -1.0903, 0.488, 1.4969, 23.2059],
+      [1.0582, -1.1807, -0.6557, 2.4524, 27.1045],
+      [-1.9815, 1.8416, 0.2005, 0.8609, 1.8202],
+      [1.2627, 0.3481, -0.7166, 2.9966, 6.946],
+      [-1.4627, -0.5855, -0.2232, 2.7675, 15.5582]
+    ],
+    "squashes": [
+      ["neuron/hidden-0", "TANH"],
+      ["neuron/hidden-1", "LeakyReLU"],
+      ["neuron/hidden-2", "ELU"],
+      ["neuron/hidden-4", "Cube"],
+      ["neuron/hidden-6", "GELU"],
+      ["output-0", "IDENTITY"],
+      ["output-1", "IDENTITY"]
+    ],
+    "changed": {
+      "semanticVersion": "4.0.0",
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": -1.4882,
+          "squash": "TANH",
+          "tags": [
+            { "name": "intelligentDesign", "value": "GAUSSIAN -> TANH" },
+            { "name": "kept", "value": "yes" }
+          ]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": -0.4232,
+          "squash": "LeakyReLU",
+          "tags": [
+            { "name": "intelligentDesign", "value": "TANH -> LeakyReLU" }
+          ]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": -0.3763,
+          "squash": "ELU",
+          "tags": [{ "name": "intelligentDesign", "value": "LeakyReLU -> ELU" }]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-3",
+          "bias": -0.9182,
+          "squash": "LeakyReLU",
+          "tags": [
+            { "name": "intelligentDesign", "value": "old" },
+            { "name": "kept", "value": "yes" }
+          ]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-4",
+          "bias": 0.87,
+          "squash": "Cube",
+          "tags": [{ "name": "intelligentDesign", "value": "TANH -> Cube" }]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-5",
+          "bias": 0.0874,
+          "squash": "IF"
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-6",
+          "bias": 0.4895,
+          "squash": "GELU",
+          "tags": [{ "name": "intelligentDesign", "value": "LOGISTIC -> GELU" }]
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 1.4085,
+          "squash": "IDENTITY"
+        },
+        {
+          "type": "output",
+          "uuid": "output-1",
+          "bias": 0.991,
+          "squash": "IDENTITY"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1.4272,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-1"
+        },
+        {
+          "weight": -0.1774,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-3"
+        },
+        {
+          "weight": -0.6314,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-5",
+          "type": "condition"
+        },
+        {
+          "weight": -0.6576,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-5",
+          "type": "negative"
+        },
+        {
+          "weight": 0.7185,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-0"
+        },
+        {
+          "weight": -1.2837,
+          "fromUUID": "input-2",
+          "toUUID": "neuron/hidden-4"
+        },
+        {
+          "weight": -1.0103,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-2"
+        },
+        {
+          "weight": -0.2443,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-3"
+        },
+        {
+          "weight": -1.3817,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-4"
+        },
+        {
+          "weight": 1.646,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "neuron/hidden-3",
+          "tags": [{ "name": "why", "value": "3" }]
+        },
+        {
+          "weight": 1.58,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "neuron/hidden-5",
+          "type": "positive"
+        },
+        {
+          "weight": 1.805,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-0",
+          "tags": [{ "name": "why", "value": "12" }]
+        },
+        {
+          "weight": 1.2532,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "neuron/hidden-6"
+        },
+        {
+          "weight": 0.4849,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": 1.3623,
+          "fromUUID": "neuron/hidden-4",
+          "toUUID": "output-1"
+        },
+        {
+          "weight": 0.6988,
+          "fromUUID": "neuron/hidden-5",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": -0.0512,
+          "fromUUID": "neuron/hidden-6",
+          "toUUID": "output-1"
+        }
+      ],
+      "input": 3,
+      "output": 2,
+      "tags": [
+        { "name": "error", "value": "376.36014543896886" },
+        { "name": "name", "value": "first" },
+        { "name": "score", "value": "-375.3693983411545" }
+      ]
+    },
+    "score": -375.3693983411545,
+    "error": 376.36014543896886
+  },
+  {
+    "creature": {
+      "semanticVersion": "4.0.0",
+      "forwardOnly": true,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": -0.2374,
+          "squash": "Cube",
+          "id": 104145001
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 1.0228,
+          "squash": "IDENTITY",
+          "id": -1
+        }
+      ],
+      "synapses": [
+        {
+          "weight": -1.0646,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-0",
+          "fromId": 1,
+          "toId": 104145001
+        },
+        {
+          "weight": -1.7718,
+          "fromUUID": "input-1",
+          "toUUID": "output-0",
+          "tags": [{ "name": "why", "value": "2" }],
+          "fromId": 1,
+          "toId": -1
+        },
+        {
+          "weight": -1.5189,
+          "fromUUID": "input-2",
+          "toUUID": "neuron/hidden-0",
+          "fromId": 2,
+          "toId": 104145001
+        },
+        {
+          "weight": 1.5205,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "output-0",
+          "fromId": 104145001,
+          "toId": -1
+        }
+      ],
+      "input": 3,
+      "output": 1,
+      "tags": [
+        { "name": "error", "value": "1" },
+        { "name": "name", "value": "first" },
+        { "name": "score", "value": "-1" }
+      ]
+    },
+    "options": {
+      "costName": "MSLE",
+      "costOfGrowth": 1e-7,
+      "feedbackLoop": false
+    },
+    "rows": [
+      [1.1247, -0.8649, -0.2396, 3.8691],
+      [-0.6296, -1.6558, -0.9133, 4.2992],
+      [1.2073, 0.8914, 1.3275, -0.4697],
+      [-1.9287, 1.9346, -0.2407, -3.8205],
+      [0.5155, -0.1181, -0.6062, 2.3268],
+      [-0.4774, -0.5541, 0.7205, 0.9785],
+      [-0.9981, 0.2806, -0.9084, 1.6699],
+      [1.9618, -1.5208, -0.1555, 5.2431],
+      [0.5265, -0.5321, 1.3484, 0.466],
+      [0.9559, 0.664, 1.1742, -0.7735],
+      [1.1479, -0.7597, 1.893, 1.2447],
+      [0.8601, 1.8784, -1.9168, -1.3583]
+    ],
+    "squashes": [["neuron/hidden-0", "TANH"], ["output-0", "ELU"]],
+    "changed": {
+      "semanticVersion": "4.0.0",
+      "forwardOnly": true,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": -0.2374,
+          "squash": "TANH",
+          "tags": [{ "name": "intelligentDesign", "value": "Cube -> TANH" }]
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 1.0228,
+          "squash": "ELU",
+          "tags": [{ "name": "intelligentDesign", "value": "IDENTITY -> ELU" }]
+        }
+      ],
+      "synapses": [
+        {
+          "weight": -1.0646,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-0"
+        },
+        {
+          "weight": -1.7718,
+          "fromUUID": "input-1",
+          "toUUID": "output-0",
+          "tags": [{ "name": "why", "value": "2" }]
+        },
+        {
+          "weight": -1.5189,
+          "fromUUID": "input-2",
+          "toUUID": "neuron/hidden-0"
+        },
+        {
+          "weight": 1.5205,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "output-0"
+        }
+      ],
+      "input": 3,
+      "output": 1,
+      "tags": [
+        { "name": "error", "value": "0.0037889105024594047" },
+        { "name": "name", "value": "first" },
+        { "name": "score", "value": "0.996210859461627" }
+      ]
+    },
+    "score": 0.996210859461627,
+    "error": 0.0037889105024594047
+  },
+  {
+    "creature": {
+      "semanticVersion": "4.0.0",
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": -1.1788,
+          "squash": "GELU",
+          "id": 104145001
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": 1.1119,
+          "squash": "LeakyReLU",
+          "id": 104145002
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": 0.6549,
+          "squash": "LOGISTIC",
+          "tags": [
+            { "name": "intelligentDesign", "value": "old" },
+            { "name": "kept", "value": "yes" }
+          ],
+          "id": 104145003
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-3",
+          "bias": 0.316,
+          "squash": "IF",
+          "id": 104145004
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-4",
+          "bias": 0.9844,
+          "squash": "ABSOLUTE",
+          "tags": [
+            { "name": "intelligentDesign", "value": "old" },
+            { "name": "kept", "value": "yes" }
+          ],
+          "id": 104145005
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-5",
+          "bias": 0.4125,
+          "squash": "GELU",
+          "id": 104145006
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-6",
+          "bias": 0.0313,
+          "squash": "IDENTITY",
+          "id": 104145007
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0.1034,
+          "squash": "IDENTITY",
+          "id": -1
+        },
+        {
+          "type": "output",
+          "uuid": "output-1",
+          "bias": -1.6845,
+          "squash": "IDENTITY",
+          "id": -2
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 0.1172,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "fromId": 0,
+          "toId": 104145001
+        },
+        {
+          "weight": 0.0958,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-3",
+          "type": "positive",
+          "fromId": 0,
+          "toId": 104145004
+        },
+        {
+          "weight": -1.0176,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-4",
+          "fromId": 0,
+          "toId": 104145005
+        },
+        {
+          "weight": -0.0012,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-6",
+          "fromId": 0,
+          "toId": 104145007
+        },
+        {
+          "weight": -1.9118,
+          "fromUUID": "input-0",
+          "toUUID": "output-0",
+          "fromId": 0,
+          "toId": -1
+        },
+        {
+          "weight": 0.9417,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-1",
+          "tags": [{ "name": "why", "value": "1" }],
+          "fromId": 1,
+          "toId": 104145002
+        },
+        {
+          "weight": -1.2468,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-5",
+          "fromId": 1,
+          "toId": 104145006
+        },
+        {
+          "weight": 0.6455,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-6",
+          "fromId": 1,
+          "toId": 104145007
+        },
+        {
+          "weight": -0.6542,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-2",
+          "tags": [{ "name": "why", "value": "2" }],
+          "fromId": 104145001,
+          "toId": 104145003
+        },
+        {
+          "weight": 1.0361,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-3",
+          "type": "positive",
+          "fromId": 104145001,
+          "toId": 104145004
+        },
+        {
+          "weight": 0.8928,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "neuron/hidden-3",
+          "type": "condition",
+          "fromId": 104145002,
+          "toId": 104145004
+        },
+        {
+          "weight": 1.2084,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "neuron/hidden-5",
+          "tags": [{ "name": "why", "value": "11" }],
+          "fromId": 104145002,
+          "toId": 104145006
+        },
+        {
+          "weight": 1.5371,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "neuron/hidden-3",
+          "type": "negative",
+          "fromId": 104145003,
+          "toId": 104145004
+        },
+        {
+          "weight": 1.2505,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-0",
+          "fromId": 104145003,
+          "toId": -1
+        },
+        {
+          "weight": 1.0608,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-1",
+          "fromId": 104145003,
+          "toId": -2
+        },
+        {
+          "weight": -0.5976,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "neuron/hidden-4",
+          "fromId": 104145004,
+          "toId": 104145005
+        },
+        {
+          "weight": -0.4927,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "neuron/hidden-5",
+          "fromId": 104145004,
+          "toId": 104145006
+        },
+        {
+          "weight": 1.6771,
+          "fromUUID": "neuron/hidden-4",
+          "toUUID": "neuron/hidden-6",
+          "fromId": 104145005,
+          "toId": 104145007
+        },
+        {
+          "weight": -1.5605,
+          "fromUUID": "neuron/hidden-5",
+          "toUUID": "output-1",
+          "fromId": 104145006,
+          "toId": -2
+        },
+        {
+          "weight": -1.4789,
+          "fromUUID": "neuron/hidden-6",
+          "toUUID": "output-0",
+          "fromId": 104145007,
+          "toId": -1
+        }
+      ],
+      "input": 2,
+      "output": 2,
+      "tags": [
+        { "name": "error", "value": "1" },
+        { "name": "name", "value": "first" },
+        { "name": "score", "value": "-1" }
+      ]
+    },
+    "options": {
+      "costName": "RMSE",
+      "costOfGrowth": 0.001,
+      "feedbackLoop": false
+    },
+    "rows": [
+      [1.795, -1.7978, -1.1036, -1.2658],
+      [-0.0856, 1.575, -2.2971, -1.1341],
+      [1.5399, -1.4575, -0.6398, -1.2884],
+      [1.5661, 1.881, -2.2536, -1.1815],
+      [1.2404, 0.1097, -0.7457, -1.0858],
+      [-0.3286, 1.1024, -1.6098, -1.1025],
+      [-0.8901, -1.7668, 2.3307, -1.2643],
+      [-1.9494, -1.2304, 3.3881, -1.3161],
+      [1.712, -1.2497, -0.9874, -1.3067],
+      [0.0733, -0.9075, -0.0307, -1.0397],
+      [-0.7458, -1.2057, 1.6722, -1.321],
+      [-1.6515, 1.4797, 0.1919, -1.1066]
+    ],
+    "squashes": [
+      ["neuron/hidden-1", "GAUSSIAN"],
+      ["neuron/hidden-4", "ABSOLUTE"],
+      ["neuron/hidden-6", "IDENTITY"]
+    ],
+    "changed": {
+      "semanticVersion": "4.0.0",
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": -1.1788,
+          "squash": "GELU"
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": 1.1119,
+          "squash": "GAUSSIAN",
+          "tags": [
+            { "name": "intelligentDesign", "value": "LeakyReLU -> GAUSSIAN" }
+          ]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": 0.6549,
+          "squash": "LOGISTIC",
+          "tags": [
+            { "name": "intelligentDesign", "value": "old" },
+            { "name": "kept", "value": "yes" }
+          ]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-3",
+          "bias": 0.316,
+          "squash": "IF"
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-4",
+          "bias": 0.9844,
+          "squash": "ABSOLUTE",
+          "tags": [
+            { "name": "intelligentDesign", "value": "old" },
+            { "name": "kept", "value": "yes" }
+          ]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-5",
+          "bias": 0.4125,
+          "squash": "GELU"
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-6",
+          "bias": 0.0313,
+          "squash": "IDENTITY"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0.1034,
+          "squash": "IDENTITY"
+        },
+        {
+          "type": "output",
+          "uuid": "output-1",
+          "bias": -1.6845,
+          "squash": "IDENTITY"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 0.1172,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0"
+        },
+        {
+          "weight": 0.0958,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-3",
+          "type": "positive"
+        },
+        {
+          "weight": -1.0176,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-4"
+        },
+        {
+          "weight": -0.0012,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-6"
+        },
+        { "weight": -1.9118, "fromUUID": "input-0", "toUUID": "output-0" },
+        {
+          "weight": 0.9417,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-1",
+          "tags": [{ "name": "why", "value": "1" }]
+        },
+        {
+          "weight": -1.2468,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-5"
+        },
+        {
+          "weight": 0.6455,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-6"
+        },
+        {
+          "weight": -0.6542,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-2",
+          "tags": [{ "name": "why", "value": "2" }]
+        },
+        {
+          "weight": 1.0361,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-3",
+          "type": "positive"
+        },
+        {
+          "weight": 0.8928,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "neuron/hidden-3",
+          "type": "condition"
+        },
+        {
+          "weight": 1.2084,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "neuron/hidden-5",
+          "tags": [{ "name": "why", "value": "11" }]
+        },
+        {
+          "weight": 1.5371,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "neuron/hidden-3",
+          "type": "negative"
+        },
+        {
+          "weight": 1.2505,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": 1.0608,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-1"
+        },
+        {
+          "weight": -0.5976,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "neuron/hidden-4"
+        },
+        {
+          "weight": -0.4927,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "neuron/hidden-5"
+        },
+        {
+          "weight": 1.6771,
+          "fromUUID": "neuron/hidden-4",
+          "toUUID": "neuron/hidden-6"
+        },
+        {
+          "weight": -1.5605,
+          "fromUUID": "neuron/hidden-5",
+          "toUUID": "output-1"
+        },
+        {
+          "weight": -1.4789,
+          "fromUUID": "neuron/hidden-6",
+          "toUUID": "output-0"
+        }
+      ],
+      "input": 2,
+      "output": 2,
+      "tags": [
+        { "name": "error", "value": "3.1229470032820235" },
+        { "name": "name", "value": "first" },
+        { "name": "score", "value": "-2.1324717914706164" }
+      ]
+    },
+    "score": -2.1324717914706164,
+    "error": 3.1229470032820235
+  },
+  {
+    "creature": {
+      "semanticVersion": "4.0.0",
+      "forwardOnly": true,
+      "neurons": [
+        { "type": "constant", "uuid": "c-0", "bias": -0.4976, "id": 1096582 },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": 1.1736,
+          "squash": "Cube",
+          "tags": [
+            { "name": "intelligentDesign", "value": "old" },
+            { "name": "kept", "value": "yes" }
+          ],
+          "id": 104145001
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": -0.4008,
+          "squash": "SINE",
+          "id": 104145002
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": -0.4721,
+          "squash": "SINE",
+          "id": 104145003
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-3",
+          "bias": 0.2775,
+          "squash": "TANH",
+          "id": 104145004
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-4",
+          "bias": -0.6633,
+          "squash": "IF",
+          "id": 104145005
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-5",
+          "bias": 1.0085,
+          "squash": "LOGISTIC",
+          "id": 104145006
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-6",
+          "bias": 1.9232,
+          "squash": "Cube",
+          "id": 104145007
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": -1.169,
+          "squash": "IDENTITY",
+          "id": -1
+        },
+        {
+          "type": "output",
+          "uuid": "output-1",
+          "bias": -0.438,
+          "squash": "IDENTITY",
+          "id": -2
+        }
+      ],
+      "synapses": [
+        {
+          "weight": -1.0568,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "fromId": 0,
+          "toId": 104145001
+        },
+        {
+          "weight": -1.8011,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-1",
+          "fromId": 0,
+          "toId": 104145002
+        },
+        {
+          "weight": -0.5016,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-3",
+          "fromId": 0,
+          "toId": 104145004
+        },
+        {
+          "weight": 1.3035,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-4",
+          "type": "negative",
+          "fromId": 0,
+          "toId": 104145005
+        },
+        {
+          "weight": -1.9308,
+          "fromUUID": "input-0",
+          "toUUID": "output-1",
+          "fromId": 0,
+          "toId": -2
+        },
+        {
+          "weight": 1.08,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-0",
+          "fromId": 1,
+          "toId": 104145001
+        },
+        {
+          "weight": 1.1264,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-1",
+          "fromId": 1,
+          "toId": 104145002
+        },
+        {
+          "weight": -0.6664,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-2",
+          "fromId": 1,
+          "toId": 104145003
+        },
+        {
+          "weight": 1.8435,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-4",
+          "type": "condition",
+          "tags": [{ "name": "why", "value": "8" }],
+          "fromId": 1,
+          "toId": 104145005
+        },
+        {
+          "weight": -1.6222,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-4",
+          "type": "positive",
+          "tags": [{ "name": "why", "value": "9" }],
+          "fromId": 1,
+          "toId": 104145005
+        },
+        {
+          "weight": -1.3462,
+          "fromUUID": "input-1",
+          "toUUID": "output-1",
+          "fromId": 1,
+          "toId": -2
+        },
+        {
+          "weight": 1.4932,
+          "fromUUID": "c-0",
+          "toUUID": "neuron/hidden-6",
+          "fromId": 1096582,
+          "toId": 104145007
+        },
+        {
+          "weight": -1.9668,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-1",
+          "tags": [{ "name": "why", "value": "3" }],
+          "fromId": 104145001,
+          "toId": 104145002
+        },
+        {
+          "weight": 1.8415,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-3",
+          "fromId": 104145001,
+          "toId": 104145004
+        },
+        {
+          "weight": -1.7604,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-5",
+          "fromId": 104145001,
+          "toId": 104145006
+        },
+        {
+          "weight": -0.6495,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-6",
+          "tags": [{ "name": "why", "value": "14" }],
+          "fromId": 104145001,
+          "toId": 104145007
+        },
+        {
+          "weight": 1.2858,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "neuron/hidden-5",
+          "fromId": 104145002,
+          "toId": 104145006
+        },
+        {
+          "weight": 1.0654,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "neuron/hidden-4",
+          "type": "positive",
+          "fromId": 104145003,
+          "toId": 104145005
+        },
+        {
+          "weight": -0.7924,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-0",
+          "fromId": 104145003,
+          "toId": -1
+        },
+        {
+          "weight": -0.5199,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "output-1",
+          "fromId": 104145004,
+          "toId": -2
+        },
+        {
+          "weight": 0.735,
+          "fromUUID": "neuron/hidden-4",
+          "toUUID": "output-1",
+          "fromId": 104145005,
+          "toId": -2
+        },
+        {
+          "weight": 0.6624,
+          "fromUUID": "neuron/hidden-5",
+          "toUUID": "output-0",
+          "fromId": 104145006,
+          "toId": -1
+        },
+        {
+          "weight": -0.671,
+          "fromUUID": "neuron/hidden-6",
+          "toUUID": "output-1",
+          "fromId": 104145007,
+          "toId": -2
+        }
+      ],
+      "input": 3,
+      "output": 2,
+      "tags": [
+        { "name": "error", "value": "1" },
+        { "name": "name", "value": "first" },
+        { "name": "score", "value": "-1" }
+      ]
+    },
+    "options": {
+      "costName": "MSE",
+      "costOfGrowth": 1e-7,
+      "feedbackLoop": false
+    },
+    "rows": [
+      [-0.5933, 1.8741, 0.504, -1.9438, -4.2678],
+      [-1.7339, 0.4421, -0.3053, -2.0758, 1.6998],
+      [1.9125, -1.0136, -1.5134, -0.9354, -4.89],
+      [-0.9135, 1.8691, 1.2747, -1.9457, -3.6376],
+      [-1.5596, 0.1466, 1.6975, -2.1273, 2.1477],
+      [0.5695, -1.6812, 1.5875, -1.0268, -0.3234],
+      [-1.1665, 0.6996, 1.0387, -2.0631, -0.0729],
+      [-1.1441, 1.9441, 0.3797, -1.9492, -3.3793],
+      [-0.8793, 1.8326, 1.3022, -1.9588, -3.6036],
+      [-0.2981, 0.4545, -1.4804, -2.0748, -1.1123],
+      [-0.7881, -0.1241, 1.8514, -2.1461, 0.1273],
+      [-1.2614, 0.4667, -1.7782, -2.0719, 0.7243]
+    ],
+    "squashes": [
+      ["neuron/hidden-0", "TANH"],
+      ["neuron/hidden-1", "SINE"],
+      ["neuron/hidden-2", "SINE"],
+      ["neuron/hidden-3", "ELU"],
+      ["neuron/hidden-4", "IF"],
+      ["neuron/hidden-5", "ABSOLUTE"]
+    ],
+    "changed": {
+      "semanticVersion": "4.0.0",
+      "forwardOnly": true,
+      "neurons": [
+        { "type": "constant", "uuid": "c-0", "bias": -0.4976 },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": 1.1736,
+          "squash": "TANH",
+          "tags": [
+            { "name": "intelligentDesign", "value": "Cube -> TANH" },
+            { "name": "kept", "value": "yes" }
+          ]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": -0.4008,
+          "squash": "SINE"
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": -0.4721,
+          "squash": "SINE"
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-3",
+          "bias": 0.2775,
+          "squash": "ELU",
+          "tags": [{ "name": "intelligentDesign", "value": "TANH -> ELU" }]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-4",
+          "bias": -0.6633,
+          "squash": "IF"
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-5",
+          "bias": 1.0085,
+          "squash": "ABSOLUTE",
+          "tags": [
+            { "name": "intelligentDesign", "value": "LOGISTIC -> ABSOLUTE" }
+          ]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-6",
+          "bias": 1.9232,
+          "squash": "Cube"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": -1.169,
+          "squash": "IDENTITY"
+        },
+        {
+          "type": "output",
+          "uuid": "output-1",
+          "bias": -0.438,
+          "squash": "IDENTITY"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": -1.0568,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0"
+        },
+        {
+          "weight": -1.8011,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-1"
+        },
+        {
+          "weight": -0.5016,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-3"
+        },
+        {
+          "weight": 1.3035,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-4",
+          "type": "negative"
+        },
+        { "weight": -1.9308, "fromUUID": "input-0", "toUUID": "output-1" },
+        { "weight": 1.08, "fromUUID": "input-1", "toUUID": "neuron/hidden-0" },
+        {
+          "weight": 1.1264,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-1"
+        },
+        {
+          "weight": -0.6664,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-2"
+        },
+        {
+          "weight": 1.8435,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-4",
+          "type": "condition",
+          "tags": [{ "name": "why", "value": "8" }]
+        },
+        {
+          "weight": -1.6222,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-4",
+          "type": "positive",
+          "tags": [{ "name": "why", "value": "9" }]
+        },
+        { "weight": -1.3462, "fromUUID": "input-1", "toUUID": "output-1" },
+        { "weight": 1.4932, "fromUUID": "c-0", "toUUID": "neuron/hidden-6" },
+        {
+          "weight": -1.9668,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-1",
+          "tags": [{ "name": "why", "value": "3" }]
+        },
+        {
+          "weight": 1.8415,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-3"
+        },
+        {
+          "weight": -1.7604,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-5"
+        },
+        {
+          "weight": -0.6495,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-6",
+          "tags": [{ "name": "why", "value": "14" }]
+        },
+        {
+          "weight": 1.2858,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "neuron/hidden-5"
+        },
+        {
+          "weight": 1.0654,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "neuron/hidden-4",
+          "type": "positive"
+        },
+        {
+          "weight": -0.7924,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": -0.5199,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "output-1"
+        },
+        {
+          "weight": 0.735,
+          "fromUUID": "neuron/hidden-4",
+          "toUUID": "output-1"
+        },
+        {
+          "weight": 0.6624,
+          "fromUUID": "neuron/hidden-5",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": -0.671,
+          "fromUUID": "neuron/hidden-6",
+          "toUUID": "output-1"
+        }
+      ],
+      "input": 3,
+      "output": 2,
+      "tags": [
+        { "name": "error", "value": "4.1505060449087" },
+        { "name": "name", "value": "first" },
+        { "name": "score", "value": "-3.150507151338601" }
+      ]
+    },
+    "score": -3.150507151338601,
+    "error": 4.1505060449087
+  },
+  {
+    "creature": {
+      "semanticVersion": "4.0.0",
+      "forwardOnly": true,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": 1.0684,
+          "squash": "LOGISTIC",
+          "tags": [
+            { "name": "intelligentDesign", "value": "old" },
+            { "name": "kept", "value": "yes" }
+          ],
+          "id": 104145001
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": 1.1333,
+          "squash": "Cube",
+          "tags": [
+            { "name": "intelligentDesign", "value": "old" },
+            { "name": "kept", "value": "yes" }
+          ],
+          "id": 104145002
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": -0.3496,
+          "squash": "SINE",
+          "id": 104145003
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0.5183,
+          "squash": "IDENTITY",
+          "id": -1
+        },
+        {
+          "type": "output",
+          "uuid": "output-1",
+          "bias": -0.6801,
+          "squash": "IDENTITY",
+          "id": -2
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1.9866,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "fromId": 0,
+          "toId": 104145001
+        },
+        {
+          "weight": -0.4617,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-2",
+          "fromId": 0,
+          "toId": 104145003
+        },
+        {
+          "weight": -1.3356,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-1",
+          "fromId": 1,
+          "toId": 104145002
+        },
+        {
+          "weight": -0.8477,
+          "fromUUID": "input-2",
+          "toUUID": "neuron/hidden-0",
+          "fromId": 2,
+          "toId": 104145001
+        },
+        {
+          "weight": -1.2918,
+          "fromUUID": "input-2",
+          "toUUID": "neuron/hidden-1",
+          "tags": [{ "name": "why", "value": "3" }],
+          "fromId": 2,
+          "toId": 104145002
+        },
+        {
+          "weight": 1.2555,
+          "fromUUID": "input-2",
+          "toUUID": "output-0",
+          "fromId": 2,
+          "toId": -1
+        },
+        {
+          "weight": 0.113,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "output-0",
+          "fromId": 104145001,
+          "toId": -1
+        },
+        {
+          "weight": 1.7729,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "output-1",
+          "fromId": 104145002,
+          "toId": -2
+        },
+        {
+          "weight": -1.7556,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-0",
+          "fromId": 104145003,
+          "toId": -1
+        },
+        {
+          "weight": -1.6039,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-1",
+          "fromId": 104145003,
+          "toId": -2
+        }
+      ],
+      "input": 3,
+      "output": 2
+    },
+    "options": {
+      "costName": "MSE",
+      "costOfGrowth": 1e-7,
+      "feedbackLoop": false
+    },
+    "rows": [
+      [0.2649, 1.2265, 1.3694, 2.6006, -2.0216],
+      [1.0193, -0.389, -1.1004, -0.5748, 5.044],
+      [1.1808, 0.166, 0.3122, 1.1998, 0.4863],
+      [0.6536, 0.2297, 1.5965, 2.8631, -1.6623],
+      [-0.9846, -0.1263, 1.1245, 1.8336, -1.014],
+      [-0.3321, 1.6403, 1.501, 2.6001, -2.2291],
+      [-1.5897, -1.585, -0.8955, -1.0245, 6.7313],
+      [1.6803, -0.2738, -1.6204, -1.2625, 5.9148],
+      [-0.093, -0.5438, 1.1557, 2.28, 0.1628],
+      [-1.0767, 1.6081, 0.6367, 1.1897, -2.2967],
+      [-0.251, 0.2072, -0.092, 0.6444, 1.1954],
+      [-1.9901, -1.2686, 1.1012, 1.1764, 1.1547]
+    ],
+    "squashes": [["neuron/hidden-0", "LOGISTIC"], ["output-0", "TANH"]],
+    "changed": {
+      "semanticVersion": "4.0.0",
+      "forwardOnly": true,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": 1.0684,
+          "squash": "LOGISTIC",
+          "tags": [
+            { "name": "intelligentDesign", "value": "old" },
+            { "name": "kept", "value": "yes" }
+          ]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": 1.1333,
+          "squash": "Cube",
+          "tags": [
+            { "name": "intelligentDesign", "value": "old" },
+            { "name": "kept", "value": "yes" }
+          ]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": -0.3496,
+          "squash": "SINE"
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0.5183,
+          "squash": "TANH",
+          "tags": [{ "name": "intelligentDesign", "value": "IDENTITY -> TANH" }]
+        },
+        {
+          "type": "output",
+          "uuid": "output-1",
+          "bias": -0.6801,
+          "squash": "IDENTITY"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1.9866,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0"
+        },
+        {
+          "weight": -0.4617,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-2"
+        },
+        {
+          "weight": -1.3356,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-1"
+        },
+        {
+          "weight": -0.8477,
+          "fromUUID": "input-2",
+          "toUUID": "neuron/hidden-0"
+        },
+        {
+          "weight": -1.2918,
+          "fromUUID": "input-2",
+          "toUUID": "neuron/hidden-1",
+          "tags": [{ "name": "why", "value": "3" }]
+        },
+        { "weight": 1.2555, "fromUUID": "input-2", "toUUID": "output-0" },
+        {
+          "weight": 0.113,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": 1.7729,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "output-1"
+        },
+        {
+          "weight": -1.7556,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": -1.6039,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-1"
+        }
+      ],
+      "input": 3,
+      "output": 2,
+      "tags": [
+        { "name": "score", "value": "-1305.9735886408755" },
+        { "name": "error", "value": "1306.973588162334" }
+      ]
+    },
+    "score": -1305.9735886408755,
+    "error": 1306.973588162334
+  },
+  {
+    "creature": {
+      "semanticVersion": "4.0.0",
+      "forwardOnly": true,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": 0.0863,
+          "squash": "Cube",
+          "id": 104145001
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": 1.6483,
+          "squash": "ELU",
+          "tags": [
+            { "name": "intelligentDesign", "value": "old" },
+            { "name": "kept", "value": "yes" }
+          ],
+          "id": 104145002
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": -1.4324,
+          "squash": "LeakyReLU",
+          "id": 104145003
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-3",
+          "bias": -1.6132,
+          "squash": "IF",
+          "id": 104145004
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-4",
+          "bias": 1.6699,
+          "squash": "IF",
+          "id": 104145005
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-5",
+          "bias": 0.0556,
+          "squash": "SINE",
+          "id": 104145006
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": -1.0884,
+          "squash": "IDENTITY",
+          "id": -1
+        }
+      ],
+      "synapses": [
+        {
+          "weight": -0.577,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "fromId": 0,
+          "toId": 104145001
+        },
+        {
+          "weight": 1.1321,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-2",
+          "fromId": 0,
+          "toId": 104145003
+        },
+        {
+          "weight": 1.7933,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-3",
+          "type": "positive",
+          "fromId": 0,
+          "toId": 104145004
+        },
+        {
+          "weight": -1.4243,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-4",
+          "type": "condition",
+          "fromId": 0,
+          "toId": 104145005
+        },
+        {
+          "weight": 1.9944,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-4",
+          "type": "negative",
+          "tags": [{ "name": "why", "value": "9" }],
+          "fromId": 0,
+          "toId": 104145005
+        },
+        {
+          "weight": -1.2366,
+          "fromUUID": "input-0",
+          "toUUID": "output-0",
+          "fromId": 0,
+          "toId": -1
+        },
+        {
+          "weight": -1.1699,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-1",
+          "fromId": 104145001,
+          "toId": 104145002
+        },
+        {
+          "weight": -1.8446,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-2",
+          "tags": [{ "name": "why", "value": "4" }],
+          "fromId": 104145001,
+          "toId": 104145003
+        },
+        {
+          "weight": -0.9503,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-3",
+          "type": "negative",
+          "fromId": 104145001,
+          "toId": 104145004
+        },
+        {
+          "weight": 0.861,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-5",
+          "fromId": 104145001,
+          "toId": 104145006
+        },
+        {
+          "weight": 1.466,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "neuron/hidden-3",
+          "type": "condition",
+          "fromId": 104145002,
+          "toId": 104145004
+        },
+        {
+          "weight": 1.5574,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "neuron/hidden-5",
+          "fromId": 104145002,
+          "toId": 104145006
+        },
+        {
+          "weight": 0.1226,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "neuron/hidden-4",
+          "type": "positive",
+          "fromId": 104145003,
+          "toId": 104145005
+        },
+        {
+          "weight": -1.6491,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-0",
+          "fromId": 104145003,
+          "toId": -1
+        },
+        {
+          "weight": 0.7137,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "neuron/hidden-4",
+          "type": "positive",
+          "fromId": 104145004,
+          "toId": 104145005
+        },
+        {
+          "weight": -0.777,
+          "fromUUID": "neuron/hidden-4",
+          "toUUID": "output-0",
+          "fromId": 104145005,
+          "toId": -1
+        },
+        {
+          "weight": -1.8613,
+          "fromUUID": "neuron/hidden-5",
+          "toUUID": "output-0",
+          "tags": [{ "name": "why", "value": "16" }],
+          "fromId": 104145006,
+          "toId": -1
+        }
+      ],
+      "input": 1,
+      "output": 1,
+      "tags": [
+        { "name": "error", "value": "1" },
+        { "name": "name", "value": "first" },
+        { "name": "score", "value": "-1" }
+      ]
+    },
+    "options": { "costName": "RMSE", "costOfGrowth": 0, "feedbackLoop": true },
+    "rows": [
+      [-0.8189, -3.7354],
+      [0.8099, -9.7421],
+      [-0.5961, -4.446],
+      [1.9589, -14.7516],
+      [-0.9352, -3.3573],
+      [1.6638, -13.4436],
+      [0.6437, -9.2368],
+      [-0.8094, -3.7669],
+      [1.3844, -12.161],
+      [1.1241, -10.9003],
+      [-1.8623, -0.157],
+      [0.2581, -8.0097]
+    ],
+    "squashes": [
+      ["neuron/hidden-1", "ELU"],
+      ["neuron/hidden-3", "Cube"],
+      ["neuron/hidden-4", "IDENTITY"],
+      ["neuron/hidden-5", "ELU"],
+      ["output-0", "ELU"]
+    ],
+    "changed": {
+      "semanticVersion": "4.0.0",
+      "forwardOnly": true,
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": 0.0863,
+          "squash": "Cube"
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": 1.6483,
+          "squash": "ELU",
+          "tags": [
+            { "name": "intelligentDesign", "value": "old" },
+            { "name": "kept", "value": "yes" }
+          ]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": -1.4324,
+          "squash": "LeakyReLU"
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-3",
+          "bias": -1.6132,
+          "squash": "Cube",
+          "tags": [{ "name": "intelligentDesign", "value": "IF -> Cube" }]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-4",
+          "bias": 1.6699,
+          "squash": "IDENTITY",
+          "tags": [{ "name": "intelligentDesign", "value": "IF -> IDENTITY" }]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-5",
+          "bias": 0.0556,
+          "squash": "ELU",
+          "tags": [{ "name": "intelligentDesign", "value": "SINE -> ELU" }]
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": -1.0884,
+          "squash": "ELU",
+          "tags": [{ "name": "intelligentDesign", "value": "IDENTITY -> ELU" }]
+        }
+      ],
+      "synapses": [
+        {
+          "weight": -0.577,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0"
+        },
+        {
+          "weight": 1.1321,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-2"
+        },
+        {
+          "weight": 1.7933,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-3"
+        },
+        {
+          "weight": 0.5701,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-4",
+          "tags": [{ "name": "why", "value": "9" }]
+        },
+        { "weight": -1.2366, "fromUUID": "input-0", "toUUID": "output-0" },
+        {
+          "weight": -1.1699,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-1"
+        },
+        {
+          "weight": -1.8446,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-2",
+          "tags": [{ "name": "why", "value": "4" }]
+        },
+        {
+          "weight": -0.9503,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-3"
+        },
+        {
+          "weight": 0.861,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-5"
+        },
+        {
+          "weight": 1.466,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "neuron/hidden-3"
+        },
+        {
+          "weight": 1.5574,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "neuron/hidden-5"
+        },
+        {
+          "weight": 0.1226,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "neuron/hidden-4"
+        },
+        {
+          "weight": -1.6491,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": 0.7137,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "neuron/hidden-4"
+        },
+        {
+          "weight": -0.777,
+          "fromUUID": "neuron/hidden-4",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": -1.8613,
+          "fromUUID": "neuron/hidden-5",
+          "toUUID": "output-0",
+          "tags": [{ "name": "why", "value": "16" }]
+        }
+      ],
+      "input": 1,
+      "output": 1,
+      "tags": [
+        { "name": "error", "value": "48.152639145879284" },
+        { "name": "name", "value": "first" },
+        { "name": "score", "value": "-47.152639145879284" }
+      ]
+    },
+    "score": -47.152639145879284,
+    "error": 48.152639145879284
+  },
+  {
+    "creature": {
+      "semanticVersion": "4.0.0",
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": 0.595,
+          "squash": "ABSOLUTE",
+          "id": 104145001
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": 1.837,
+          "squash": "IF",
+          "id": 104145002
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": -0.7637,
+          "squash": "SINE",
+          "id": 104145003
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-3",
+          "bias": 1.4533,
+          "squash": "ELU",
+          "id": 104145004
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-4",
+          "bias": -0.1938,
+          "squash": "LOGISTIC",
+          "id": 104145005
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-5",
+          "bias": -1.4054,
+          "squash": "IF",
+          "id": 104145006
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": -0.6574,
+          "squash": "IDENTITY",
+          "id": -1
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1.4676,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0",
+          "fromId": 0,
+          "toId": 104145001
+        },
+        {
+          "weight": 1.269,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-1",
+          "type": "negative",
+          "fromId": 0,
+          "toId": 104145002
+        },
+        {
+          "weight": 1.4189,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-1",
+          "type": "positive",
+          "fromId": 0,
+          "toId": 104145002
+        },
+        {
+          "weight": -1.981,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-4",
+          "fromId": 0,
+          "toId": 104145005
+        },
+        {
+          "weight": 1.7532,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-0",
+          "fromId": 1,
+          "toId": 104145001
+        },
+        {
+          "weight": 1.6208,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-3",
+          "fromId": 1,
+          "toId": 104145004
+        },
+        {
+          "weight": 1.7834,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-5",
+          "type": "condition",
+          "fromId": 1,
+          "toId": 104145006
+        },
+        {
+          "weight": -0.7598,
+          "fromUUID": "input-2",
+          "toUUID": "neuron/hidden-1",
+          "type": "condition",
+          "fromId": 2,
+          "toId": 104145002
+        },
+        {
+          "weight": 1.9334,
+          "fromUUID": "input-2",
+          "toUUID": "neuron/hidden-2",
+          "fromId": 2,
+          "toId": 104145003
+        },
+        {
+          "weight": 0.5898,
+          "fromUUID": "input-2",
+          "toUUID": "neuron/hidden-3",
+          "fromId": 2,
+          "toId": 104145004
+        },
+        {
+          "weight": -1.8604,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-3",
+          "fromId": 104145001,
+          "toId": 104145004
+        },
+        {
+          "weight": -1.7237,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-4",
+          "fromId": 104145001,
+          "toId": 104145005
+        },
+        {
+          "weight": 0.7281,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-5",
+          "type": "positive",
+          "fromId": 104145001,
+          "toId": 104145006
+        },
+        {
+          "weight": -1.0209,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "neuron/hidden-2",
+          "fromId": 104145002,
+          "toId": 104145003
+        },
+        {
+          "weight": -0.3635,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "neuron/hidden-5",
+          "type": "negative",
+          "fromId": 104145003,
+          "toId": 104145006
+        },
+        {
+          "weight": 1.656,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "output-0",
+          "tags": [{ "name": "why", "value": "16" }],
+          "fromId": 104145004,
+          "toId": -1
+        },
+        {
+          "weight": -0.8288,
+          "fromUUID": "neuron/hidden-4",
+          "toUUID": "output-0",
+          "fromId": 104145005,
+          "toId": -1
+        },
+        {
+          "weight": 0.3845,
+          "fromUUID": "neuron/hidden-5",
+          "toUUID": "output-0",
+          "fromId": 104145006,
+          "toId": -1
+        }
+      ],
+      "input": 3,
+      "output": 1,
+      "tags": [
+        { "name": "error", "value": "1" },
+        { "name": "name", "value": "first" },
+        { "name": "score", "value": "-1" }
+      ]
+    },
+    "options": {
+      "costName": "HINGE",
+      "costOfGrowth": 1e-7,
+      "feedbackLoop": false
+    },
+    "rows": [
+      [0.2967, 1.7747, -1.6584, 4.7499],
+      [0.8592, 0.6305, 0.786, 9.3094],
+      [-1.568, -1.3958, -1.9348, -24.9047],
+      [0.7792, -1.9186, -0.936, 0.266],
+      [1.0892, 1.0467, 0.4524, 15.2281],
+      [0.6369, 1.228, -0.1677, 6.9049],
+      [0.8354, -1.2051, -0.6867, 27.9632],
+      [-0.4199, -1.5494, 0.7481, -2.4111],
+      [-1.5968, -1.4674, 0.9166, -23.6815],
+      [0.4251, -0.8738, -1.7138, 8.9394],
+      [-1.8145, 0.1019, 0.9352, -28.8986],
+      [1.909, -1.6431, 1.0753, 118.622]
+    ],
+    "squashes": [
+      ["neuron/hidden-0", "ABSOLUTE"],
+      ["neuron/hidden-2", "GAUSSIAN"],
+      ["neuron/hidden-3", "IDENTITY"],
+      ["neuron/hidden-4", "LOGISTIC"],
+      ["neuron/hidden-5", "GAUSSIAN"],
+      ["output-0", "ABSOLUTE"]
+    ],
+    "changed": {
+      "semanticVersion": "4.0.0",
+      "neurons": [
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-0",
+          "bias": 0.595,
+          "squash": "ABSOLUTE"
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-1",
+          "bias": 1.837,
+          "squash": "IF"
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-2",
+          "bias": -0.7637,
+          "squash": "GAUSSIAN",
+          "tags": [{ "name": "intelligentDesign", "value": "SINE -> GAUSSIAN" }]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-3",
+          "bias": 1.4533,
+          "squash": "IDENTITY",
+          "tags": [{ "name": "intelligentDesign", "value": "ELU -> IDENTITY" }]
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-4",
+          "bias": -0.1938,
+          "squash": "LOGISTIC"
+        },
+        {
+          "type": "hidden",
+          "uuid": "neuron/hidden-5",
+          "bias": -1.4054,
+          "squash": "GAUSSIAN",
+          "tags": [{ "name": "intelligentDesign", "value": "IF -> GAUSSIAN" }]
+        },
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": -0.6574,
+          "squash": "ABSOLUTE",
+          "tags": [
+            { "name": "intelligentDesign", "value": "IDENTITY -> ABSOLUTE" }
+          ]
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 1.4676,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-0"
+        },
+        {
+          "weight": 1.269,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-1",
+          "type": "negative"
+        },
+        {
+          "weight": 1.4189,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-1",
+          "type": "positive"
+        },
+        {
+          "weight": -1.981,
+          "fromUUID": "input-0",
+          "toUUID": "neuron/hidden-4"
+        },
+        {
+          "weight": 1.7532,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-0"
+        },
+        {
+          "weight": 1.6208,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-3"
+        },
+        {
+          "weight": 1.7834,
+          "fromUUID": "input-1",
+          "toUUID": "neuron/hidden-5"
+        },
+        {
+          "weight": -0.7598,
+          "fromUUID": "input-2",
+          "toUUID": "neuron/hidden-1",
+          "type": "condition"
+        },
+        {
+          "weight": 1.9334,
+          "fromUUID": "input-2",
+          "toUUID": "neuron/hidden-2"
+        },
+        {
+          "weight": 0.5898,
+          "fromUUID": "input-2",
+          "toUUID": "neuron/hidden-3"
+        },
+        {
+          "weight": -1.8604,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-3"
+        },
+        {
+          "weight": -1.7237,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-4"
+        },
+        {
+          "weight": 0.7281,
+          "fromUUID": "neuron/hidden-0",
+          "toUUID": "neuron/hidden-5"
+        },
+        {
+          "weight": -1.0209,
+          "fromUUID": "neuron/hidden-1",
+          "toUUID": "neuron/hidden-2"
+        },
+        {
+          "weight": -0.3635,
+          "fromUUID": "neuron/hidden-2",
+          "toUUID": "neuron/hidden-5"
+        },
+        {
+          "weight": 1.656,
+          "fromUUID": "neuron/hidden-3",
+          "toUUID": "output-0",
+          "tags": [{ "name": "why", "value": "16" }]
+        },
+        {
+          "weight": -0.8288,
+          "fromUUID": "neuron/hidden-4",
+          "toUUID": "output-0"
+        },
+        {
+          "weight": 0.3845,
+          "fromUUID": "neuron/hidden-5",
+          "toUUID": "output-0"
+        }
+      ],
+      "input": 3,
+      "output": 1,
+      "tags": [
+        { "name": "error", "value": "72.28644170319755" },
+        { "name": "name", "value": "first" },
+        { "name": "score", "value": "-71.2864425867107" }
+      ]
+    },
+    "score": -71.2864425867107,
+    "error": 72.28644170319755
+  }
+]

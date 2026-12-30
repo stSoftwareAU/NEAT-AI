@@ -1,9 +1,8 @@
 /**
  * Shared WASM initialisation logic for worker processors.
  *
- * Both the multithreading and intelligentDesign WorkerProcessor classes
- * need identical WASM bootstrap logic. This module provides it as a
- * single source of truth.
+ * The training and episode workers need identical WASM bootstrap logic. This
+ * module provides it as a single source of truth.
  *
  * Issue #1600: Extracted from duplicated code in both worker processors.
  *
