@@ -33,8 +33,11 @@
  * - `traceStore` → CreatureTrace artefacts (NEAT-AI-Backpropagation#78)
  * - `targetError` → the trainer stops after the epoch whose best error meets
  *   it (Issue #4241)
- * - `syntheticSynapses` — TypeScript generates synapses before the call;
- *   Rust trains the resulting topology
+ * - `syntheticSynapses` — Rust adds the synapses, trains them and takes out
+ *   those that stayed untrained (Issue #4502)
+ * - `plankConstant` — a synthetic synapse whose weight stayed smaller than this
+ *   is untrained, and the smaller copy is made with it. A run whose deadline has
+ *   passed by then comes back without that copy (Issues #4394, #4489)
  * - `outputWeights` → `outputWeights` (a weighted MSE / RMSE)
  *
  * **Refused with a `RustTrainDirError` naming the reason** (Issue #4241; each
@@ -57,12 +60,6 @@
  * `batchSize`, `initialLearningRate`, `l1WeightDecay`, `l2WeightDecay`,
  * `l1BiasDecay`, `l2BiasDecay`, `warmRestartPeriod` and
  * `biasWeightCoordinationFactor`.
- *
- * **TypeScript-only orchestration**
- * - `plankConstant` — synthetic synapses smaller than this are pruned, and
- *   the trained creature is compacted with it, after the Rust trainer returns.
- *   A run whose deadline has passed before validation of the compacted copy
- *   starts is returned without that copy (Issues #4394, #4489)
  *
  * **Task deadline (Issue #4119)**: `trainingTimeOutMinutes` and
  * `hardDeadlineTS` feed one effective deadline, the earlier of `hardDeadlineTS`
@@ -164,8 +161,7 @@ export interface TrainArguments extends BackPropagationArguments {
    * backpropagation to discover useful connections that NEAT's
    * evolutionary process may not have found.
    *
-   * Default: false (opt-in). Generation/prune stay in TypeScript; the Rust
-   * trainer then trains the expanded topology.
+   * Default: false (opt-in).
    */
   syntheticSynapses: boolean;
 

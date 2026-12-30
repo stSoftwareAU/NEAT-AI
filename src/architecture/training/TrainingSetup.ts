@@ -1,16 +1,10 @@
 /**
- * TrainingSetup.ts — Pre-training setup phase.
- *
- * Issue #2399: Responsible for option resolution (Rust's `training.settings`)
- * and synthetic synapse injection — everything that must happen once before
- * the Rust trainer is called (Issue #4240: the TypeScript epoch loop and
- * its buffers are gone).
+ * TrainingSetup.ts — The options of a training, resolved once before the Rust
+ * trainer is called (Issues #2399, #4240).
  */
 
 import type { TrainOptions } from "@config/TrainOptions.ts";
-import type { Creature } from "@creature";
 import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { generateSyntheticSynapses } from "@propagate/SyntheticSynapses.ts";
 import { trainingSettings } from "@architecture/training/RustTrainingPolicy.ts";
 
 /**
@@ -31,56 +25,20 @@ export interface TrainingSetupState {
    */
   timeoutTS: number;
   ID: string;
-  syntheticKeys: Set<string> | undefined;
+  /** Whether to try connections that the creature lacks (Issue #1923). */
+  syntheticSynapses: boolean;
 }
 
-/**
- * Runs the pre-training setup phase: resolves options and injects
- * synthetic synapses when enabled.
- *
- * After this returns, the caller is ready to call the Rust trainer.
- */
+/** Resolves the options of the training called `shortId`. */
 export function prepareTraining(
-  creature: Creature,
   options: TrainOptions,
   shortId: string,
 ): TrainingSetupState {
-  const backPropConfig = createBackPropagationConfig(options);
-  // Issue #4119: the one timeout for this run. Resolved here, once, and read
-  // by the native adapter, so transport cannot restart it.
-  const {
-    iterations,
-    targetError,
-    trainingSampleRate,
-    timeoutTS,
-    feedbackLoop,
-    syntheticSynapses,
-  } = trainingSettings(Date.now(), options);
-
-  // Issue #1923: Generate synthetic synapses before backpropagation.
-  let syntheticKeys: Set<string> | undefined;
-  if (syntheticSynapses) {
-    const synResult = generateSyntheticSynapses(creature);
-    syntheticKeys = synResult.syntheticKeys;
-    // Invalidate WASM/state caches after structural change.
-    creature.clearState();
-    // Issue #3843: `generateSyntheticSynapses` ends in `connectBatch` —
-    // potentially thousands of new synapses, every one a hash input. The
-    // creature's uuid was already materialised by `Training.ts` before
-    // `prepareTraining` ran, and neither `clearState()` nor `connectBatch`
-    // touches identity, so shed it here rather than let the stale value live
-    // for the whole run (it reaches disk as a trace filename).
-    delete creature.uuid;
-  }
-
   return {
-    backPropConfig,
-    feedbackLoop,
-    targetError,
-    iterations,
-    trainingSampleRate,
-    timeoutTS,
+    backPropConfig: createBackPropagationConfig(options),
+    // Issue #4119: the one timeout for this run. Resolved here, once, and read
+    // by the native adapter, so transport cannot restart it.
+    ...trainingSettings(Date.now(), options),
     ID: shortId,
-    syntheticKeys,
   };
 }

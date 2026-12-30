@@ -108,22 +108,22 @@ a richer search space to discover useful connections.
 The synthetic synapse lifecycle has three phases, all handled automatically when
 `syntheticSynapses: true` is set in the training options:
 
-1. **Generation** — Before backpropagation begins, `generateSyntheticSynapses()`
-   computes a topological layer assignment for every neuron and adds zero-weight
-   synapses between each pair of adjacent layers. Existing connections, constant
-   neurons, and frozen neurons are skipped.
-2. **Training** — Standard backpropagation runs with the additional synthetic
-   synapses present. Useful connections are trained to non-trivial weights;
-   unhelpful ones remain near zero.
-3. **Pruning** — After training completes, `removeSyntheticSynapses()` removes
-   any synthetic synapse whose absolute weight remains below a threshold
-   (default: `plankConstant`, 1e-7). Synthetic synapses trained to meaningful
-   weights are retained as permanent connections. Orphaned neurons are cleaned
-   up automatically. When the native trainer stops the run at its deadline, or
-   the deadline has passed before finalisation starts, near-zero synthetic
-   synapses are disconnected directly, without the compaction pass (when the
-   trainer stops with no completed epoch and unchanged weights all of them are
-   removed, so the input creature comes back).
+1. **Generation** — before backpropagation, NEAT-AI-core works out the layers of
+   the creature, and a zero-weight synapse is added between neurons of adjacent
+   layers, at most 50 into one neuron from each layer. Existing connections,
+   constant neurons, frozen neurons and aggregate neurons are skipped.
+2. **Training** — backpropagation runs with the additional synapses present.
+   Useful connections are trained to non-trivial weights; unhelpful ones remain
+   near zero.
+3. **Pruning** — a synthetic synapse whose weight is not above `plankConstant`
+   (default 1e-7) in size is taken out. The others stay as permanent
+   connections. This also happens when the run is out of time.
+
+`libneat_ai` does all three
+([`neat-ai/src/training/finish.rs`](../../neat-ai/src/training/finish.rs)). The
+trained creature then loses its synapses of weight exactly 0, and gets a smaller
+copy: without the neuron that the training used least, or else the safe variant
+under [Compaction](#️-compaction). A run that is out of time skips both.
 
 ### Enabling synthetic synapses
 
@@ -178,61 +178,6 @@ Native-enabled `evolveDir` uses a real worker even with `threads: 1` and refuses
 an in-process initialisation fallback, so quarantine can drop the isolate's
 pending native operation.
 
-#### `generateSyntheticSynapses(creature, options?)`
-
-Adds zero-weight synapses between neurons in adjacent topological layers.
-
-| Parameter  | Type                       | Description                               |
-| ---------- | -------------------------- | ----------------------------------------- |
-| `creature` | `Creature`                 | The creature to modify (mutated in place) |
-| `options`  | `SyntheticSynapsesOptions` | Optional generation limits                |
-
-**`SyntheticSynapsesOptions`**:
-
-| Field          | Type     | Default | Description                                                                                                      |
-| -------------- | -------- | ------- | ---------------------------------------------------------------------------------------------------------------- |
-| `maxPerTarget` | `number` | `50`    | Maximum synthetic connections per target neuron per layer pair. Prevents combinatorial explosion on wide layers. |
-
-**Returns:** `SyntheticSynapsesResult`
-
-| Field           | Type          | Description                                         |
-| --------------- | ------------- | --------------------------------------------------- |
-| `addedCount`    | `number`      | Number of synthetic synapses added                  |
-| `syntheticKeys` | `Set<string>` | Set of `"fromIndex-toIndex"` keys for later cleanup |
-| `skippedCount`  | `number`      | Connections skipped due to the per-target cap       |
-
-#### `removeSyntheticSynapses(creature, syntheticKeys, threshold?)`
-
-Prunes near-zero synthetic synapses after training. Synthetic synapses that have
-been trained to non-trivial weights are retained as permanent connections.
-
-| Parameter       | Type          | Default | Description                                     |
-| --------------- | ------------- | ------- | ----------------------------------------------- |
-| `creature`      | `Creature`    |         | The creature to prune (mutated in place)        |
-| `syntheticKeys` | `Set<string>` |         | Keys returned by `generateSyntheticSynapses()`  |
-| `threshold`     | `number`      | `1e-7`  | Maximum absolute weight to consider "near zero" |
-
-**Safety rules:**
-
-- Typed synapses (IF condition/positive/negative) are never removed.
-- Output neurons always retain at least one inward connection.
-- Orphaned neurons are handled by the standard compact function (DRY).
-
-**Returns:** `RemoveSyntheticSynapsesResult`
-
-| Field     | Type     | Description                                              |
-| --------- | -------- | -------------------------------------------------------- |
-| `removed` | `number` | Number of synthetic synapses zeroed (removed by compact) |
-
-#### `dropSyntheticProbes(creature, syntheticKeys, threshold?)`
-
-Disconnects the same near-zero untyped synthetic synapses as
-`removeSyntheticSynapses()`, without compacting or cleaning up orphans. Used
-when the native trainer stopped the run at its deadline, or the deadline has
-passed before finalisation starts (Issues #4394, #4489).
-
-**Returns:** nothing.
-
 #### `depthPerNeuron(creature)`
 
 The depth of every neuron: its longest path from an input. It lives in
@@ -266,19 +211,18 @@ score-based population selection pick the winner:
 - **Aggressive** — the safe folds **plus** a speculative low-impact prune. Built
   by `buildAggressiveCompact()` on top of the safe variant.
 
-`Creature.compactVariants()` returns `{ safe?, aggressive? }`;
-`selectCompactVariant()` (`src/compact/CompactVariants.ts`) chooses one.
-`Creature.compact()` / `compactCreature()` are thin wrappers that return the
-safe variant for back-compat.
+`Creature.compactVariants()` returns `{ safe?, aggressive? }` for the caller to
+score and choose from. `Creature.compact()` / `compactCreature()` are thin
+wrappers that return the safe variant for back-compat. A training makes only the
+safe variant: it has no scores yet, so the safe one would win.
 
 ### The invariant: safe is the floor
 
 > **The safe variant is a guaranteed score floor, so the aggressive gamble can
-> never cost anything.** `selectCompactVariant()` is score-gated: the safe
-> variant wins ties and is the fallback; the aggressive candidate only displaces
-> it when it is a **distinct** creature (different UUID) with a strictly higher
-> finite score. Identical variants dedupe by UUID and the duplicate is never
-> scored.
+> never cost anything.** The choice is score-gated: the safe variant wins ties
+> and is the fallback; the aggressive candidate only displaces it when it is a
+> **distinct** creature (different UUID) with a strictly higher finite score.
+> Identical variants dedupe by UUID and the duplicate is never scored.
 
 This invariant is load-bearing. Because the aggressive prune is **purely
 structural and dataset-free** (it inspects synapse-weight magnitude only — no
@@ -353,7 +297,7 @@ output's last inbound edge are never pruned.
 ```mermaid
 flowchart LR
     O[Trained creature] --> S["buildSafeCompact<br/>exact folds only"]
-    S -->|safe = guaranteed floor| SEL{"selectCompactVariant<br/>(score-gated)"}
+    S -->|safe = guaranteed floor| SEL{"choice<br/>(score-gated)"}
     S --> A["buildAggressiveCompact<br/>safe folds + low-weight prune<br/>(dataset-free)"]
     A -->|distinct candidate| SEL
     SEL -->|aggressive strictly higher score| KEEP[aggressive]

@@ -1,10 +1,8 @@
 /**
  * Training.ts — Public training entry points.
  *
- * Issue #2399 split setup, loop and teardown under
- * `src/architecture/training/`. Issue #4241 made `trainDir` a thin call into
- * the Rust trainer: this module sets the run up and hands it to
- * `RustTrainDirBridge.ts`.
+ * Issue #4241 made `trainDir` a thin call into the Rust trainer: this module
+ * sets the run up and hands it to `training/RustTrainDirBridge.ts`.
  */
 
 import { assert } from "@std/assert";
@@ -111,7 +109,7 @@ function prepareTrainDir(
   const uuid = CreatureUtil.makeUUID(creature);
   const ID = uuid.substring(Math.max(0, uuid.length - 8));
   return {
-    setup: prepareTraining(creature, options, ID),
+    setup: prepareTraining(options, ID),
     records: dataset.records,
   };
 }

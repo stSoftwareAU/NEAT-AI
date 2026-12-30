@@ -1,5 +1,7 @@
 //! One training run, by the trainer of NEAT-AI-Backpropagation in this process.
 
+use std::borrow::Cow;
+use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
 
@@ -8,9 +10,11 @@ use neat_ai_backpropagation::variational::{VariationalMode, VariationalOptions};
 use neat_ai_backpropagation::{TimeoutPhase, TrainCost, ffi};
 use neat_core::{JsonObject, JsonValue};
 
+use super::finish::{self, Finish, Finished};
 use super::outcome::{self, BestMeasure, Finalisation, Outcome, Response, Run};
 use super::refusal::COSTS;
 use super::request::{self, Library, Plan, TrainRequest};
+use super::settings::is_past;
 use super::trace::{Rows, Synapse, align};
 use crate::Error;
 use crate::js_text::compact;
@@ -81,6 +85,50 @@ pub fn train(
         outcome,
         creature: trained,
         trace: trace.transpose()?,
+    })
+}
+
+/// What a run comes to once it is finished.
+#[derive(Debug, Clone)]
+pub struct Complete {
+    /// The error to record, and how the run was finished.
+    pub outcome: Outcome,
+    /// When the trainer was done, in milliseconds since the Unix epoch.
+    pub trained_at: f64,
+    /// What it gives back, or `None` when the creature given is to be kept.
+    pub finished: Option<Finished>,
+}
+
+/// Trains `creature` as [`train`] does, and then finishes the training.
+///
+/// `draw` gives numbers from 0 up to 1.
+pub fn train_and_finish(
+    creature: &JsonObject,
+    plan: Plan,
+    carried_error: Option<f64>,
+    how: &Finish,
+    draw: &mut dyn FnMut() -> f64,
+    now: &dyn Fn() -> f64,
+) -> Result<Complete, Error> {
+    let timeout_ts = plan.settings.timeout_ts;
+    let (given, tried) = if how.try_connections {
+        let (creature, tried) = finish::with_connections(creature)?;
+        (Cow::Owned(creature), tried)
+    } else {
+        (Cow::Borrowed(creature), HashSet::new())
+    };
+    let trained = train(&given, plan, carried_error, now)?;
+    let trained_at = now();
+    let stopped = trained.outcome.finalisation == Finalisation::Stopped;
+    let expired = || stopped || is_past(now(), timeout_ts);
+    let finished = trained.creature.map(|creature| {
+        let trace = trained.trace.as_ref();
+        finish::finish(&creature, trace, &tried, how, draw, &expired)
+    });
+    Ok(Complete {
+        outcome: trained.outcome,
+        trained_at,
+        finished: finished.transpose()?,
     })
 }
 

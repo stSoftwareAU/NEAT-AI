@@ -310,8 +310,8 @@ export interface NeatArguments {
   structuralWeightScale: number;
 
   /**
-   * Compaction passes a newly inserted neuron is exempt from `compactUnused`
-   * removal (Issue #3970). `0` (the default) reproduces the historical
+   * Trainings that a newly inserted neuron is safe from being left out of the
+   * smaller copy (Issue #3970). `0` (the default) reproduces the historical
    * behaviour. A positive value keeps a near-identity newborn alive long
    * enough for a gradient step to give its structure a job.
    */

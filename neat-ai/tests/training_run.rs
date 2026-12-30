@@ -7,11 +7,13 @@ use std::fs;
 use std::path::Path;
 
 use neat_ai::Error;
+use neat_ai::training::finish::Finish;
 use neat_ai::training::outcome::{self, BestMeasure, Finalisation};
 use neat_ai::training::request::{Config, Plan};
-use neat_ai::training::run::{Trained, train};
+use neat_ai::training::run::{Trained, train, train_and_finish};
 use neat_ai::training::settings::{self, SettingsOptions};
-use neat_core::{JsonObject, JsonValue};
+use neat_core::creature_validate::ValidateOptions;
+use neat_core::{Creature, JsonObject, JsonValue};
 use tempfile::TempDir;
 
 use common::{fields, fixture, given, list, number, text};
@@ -60,6 +62,14 @@ fn tag<'a>(creature: &'a JsonObject, name: &str) -> Option<&'a str> {
 
 /// Trains the creature of a case on its own data, after `change` to the plan.
 fn run(case: &JsonObject, change: impl FnOnce(&mut Plan)) -> Result<Trained, Error> {
+    with_plan(case, |creature, mut plan, carried| {
+        change(&mut plan);
+        train(creature, plan, carried, || NOW)
+    })
+}
+
+/// Shows `see` the creature of a case, the plan to train it and its own error.
+fn with_plan<T>(case: &JsonObject, see: impl FnOnce(&JsonObject, Plan, Option<f64>) -> T) -> T {
     let folder = TempDir::new().expect("a folder");
     write_data(folder.path(), case);
     let traces = folder.path().join("traces");
@@ -74,7 +84,7 @@ fn run(case: &JsonObject, change: impl FnOnce(&mut Plan)) -> Result<Trained, Err
         training_time_out_minutes: optional(options, "trainingTimeOutMinutes"),
         hard_deadline_ts: optional(options, "hardDeadlineTS"),
     };
-    let mut plan = Plan {
+    let plan = Plan {
         records: items(case, "dataset").len() as f64,
         settings: settings::resolve(NOW, &settings),
         config: Config {
@@ -100,9 +110,8 @@ fn run(case: &JsonObject, change: impl FnOnce(&mut Plan)) -> Result<Trained, Err
         seed_override: None,
         step_scale_override: None,
     };
-    change(&mut plan);
     let carried = outcome::carried_error(tag(creature, "error"), tag(creature, "untrained-error"));
-    train(creature, plan, carried, || NOW)
+    see(creature, plan, carried)
 }
 
 fn close(found: f64, expected: f64, within: f64, what: &str) {
@@ -250,4 +259,44 @@ fn what_the_trainer_cannot_do_is_an_error_that_says_why() {
     assert_eq!(half, Err(Error::invalid(whole)));
     let cost = run(case, |plan| plan.cost = "MAPE");
     assert_eq!(cost, Err(Error::invalid("the trainer has no cost MAPE")));
+}
+
+/// The ends and the weight of each connection.
+fn connections(creature: &Creature) -> Vec<(String, String, f64)> {
+    let synapses = creature.structure().synapses.iter();
+    let ends = synapses.map(|one| (one.from_uuid.clone(), one.to_uuid.clone(), one.weight));
+    ends.collect()
+}
+
+#[test]
+fn a_finished_training_keeps_the_new_connections_that_it_found_useful() {
+    let recorded = fixture("training/cases.json");
+    let case = named(&recorded, "synthetic_synapses");
+    let creature = &part(case, "creature").clone();
+    let given = Creature::from_json(&JsonValue::Object(creature.clone()).to_string());
+    let given = connections(&given.expect("a creature"));
+    for try_connections in [false, true] {
+        let how = Finish {
+            try_connections,
+            plank_constant: 1e-7,
+            feedback_loop: false,
+        };
+        let complete = with_plan(case, |_, plan, carried| {
+            train_and_finish(creature, plan, carried, &how, &mut || 0.0, &|| NOW)
+        });
+        let complete = complete.expect("trained");
+        assert_eq!(complete.trained_at, NOW);
+        let finished = complete.finished.expect("a creature");
+        let found = connections(&finished.creature);
+        let rules = ValidateOptions::default();
+        finished
+            .creature
+            .validate(&rules)
+            .expect("a sound creature");
+        let new = found
+            .iter()
+            .filter(|(from, to, _)| !given.iter().any(|given| (&given.0, &given.1) == (from, to)));
+        assert_eq!(new.count() > 0, try_connections);
+        assert!(found.iter().all(|(_, _, weight)| *weight != 0.0));
+    }
 }
