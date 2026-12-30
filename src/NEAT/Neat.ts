@@ -36,13 +36,10 @@ import {
   type EvolutionWork,
 } from "@neat/EvolutionWork.ts";
 import { Mutator } from "@neat/Mutator.ts";
-import { MCMCState } from "@neat/MCMCState.ts";
-import { MutationOperatorTelemetry } from "@neat/MutationOperatorTelemetry.ts";
 import { PlateauDetector } from "@neat/PlateauDetector.ts";
 import { SpeciesPlateauDetector } from "@neat/SpeciesPlateauDetector.ts";
 import { TrainingRegressionTracker } from "@neat/TrainingRegressionTracker.ts";
 import type { TrainingTaskHandle } from "@neat/TrainingTaskHandle.ts";
-import { SquashEffectivenessTracker } from "@neat/SquashEffectivenessTracker.ts";
 import {
   type DiscoveryReplayDirResult,
   DiscoveryReplayQueue,
@@ -176,27 +173,9 @@ export class Neat {
    */
   readonly speciesPlateauDetector: SpeciesPlateauDetector;
 
-  /** Issue #2200: MCMC temperature state for Metropolis-Hastings acceptance */
-  readonly mcmcState: MCMCState;
+  /** The random changes of the run, shared with `Fitness` for its timings. */
+  readonly mutator: Mutator;
 
-  /**
-   * Issue #2457: Per-role squash effectiveness tracker.
-   *
-   * Owned by Neat so the histogram (and pending commits) survive across
-   * generations. Passed into each Mutator constructed in `evolve()` so the
-   * same tracker drives ModSquash sampling for the entire run.
-   */
-  readonly squashEffectivenessTracker: SquashEffectivenessTracker;
-
-  /**
-   * Issue #3971: Per-operator mutation outcome telemetry. Owned by Neat so
-   * pending attributions survive the per-generation Mutator rebuild, and
-   * shared with `Fitness` so evaluation wall-clock lands on the operators that
-   * produced the creature being evaluated.
-   */
-  readonly mutationOperatorTelemetry: MutationOperatorTelemetry;
-
-  /**
   /**
    * Whether fine tuning made each of the latest fittest creatures. It decides how
    * many candidates the next generation tunes (Issue #1323).
@@ -472,18 +451,8 @@ export class Neat {
       this.config.speciesStagnation,
     );
 
-    // Issue #2200: Initialise MCMC temperature state
-    this.mcmcState = new MCMCState(this.config.mcmc);
-
-    // Issue #2457: Initialise the per-role squash effectiveness tracker.
-    this.squashEffectivenessTracker = new SquashEffectivenessTracker(
-      this.config.squashEffectiveness,
-    );
-
-    // Issue #3971: Per-operator mutation telemetry, shared with fitness so an
-    // offspring's evaluation cost is attributed to the operators that made it.
-    this.mutationOperatorTelemetry = new MutationOperatorTelemetry();
-    this.fitness.setMutationTelemetry(this.mutationOperatorTelemetry);
+    this.mutator = new Mutator(this.config);
+    this.fitness.setMutator(this.mutator);
 
     this.discoveryReplayQueue = new DiscoveryReplayQueue();
 
@@ -592,6 +561,12 @@ export class Neat {
     }
 
     return Math.max(1, Math.min(maxWaitByIterations, maxWaitByTime));
+  }
+
+  /** Whether creatures are to lose nothing yet when they are changed. */
+  isWarmingUp(): boolean {
+    return this.currentGeneration > 0 &&
+      this.currentGeneration <= this.warmupGenerations;
   }
 
   /**
@@ -1773,15 +1748,10 @@ export class Neat {
       this.warmupLockLiftLogged = !lockActive;
     }
 
-    const mutator = new Mutator(
-      this.config,
-      undefined,
-      undefined,
-      this.squashEffectivenessTracker,
-      // Issue #3971: seed mutations are proposals too — count them.
-      this.mutationOperatorTelemetry,
-    );
-    mutator.setWarmupContext(this.warmupGenerations, this.currentGeneration);
+    const { mutator } = this;
+    mutator.round = {
+      growing: this.isWarmingUp(),
+    };
     while (this.population.length < this.config.populationSize - 1) {
       const clonedCreature = creature.shallowClone();
       const creatures = [clonedCreature];

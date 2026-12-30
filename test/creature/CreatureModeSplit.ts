@@ -65,13 +65,14 @@ Deno.test(
 Deno.test("CreatureModeSplit: forward-only mutator cannot select recurrent ops", () => {
   const config = createNeatConfig({
     populationSize: 4,
+    mutationRate: 1,
     mutation: [Mutation.ADD_SELF_CONN],
     feedbackLoop: true,
   });
   const mutator = new Mutator(config);
   const c = new Creature(2, 1, { layers: [{ count: 2 }] });
   assertThrows(
-    () => mutator.selectMutationMethod(c),
+    () => mutator.mutate([c]),
     ValidationError,
   );
 });
@@ -79,6 +80,7 @@ Deno.test("CreatureModeSplit: forward-only mutator cannot select recurrent ops",
 Deno.test("CreatureModeSplit: feedback creature can select recurrent mutation when configured", () => {
   const config = createNeatConfig({
     populationSize: 4,
+    mutationRate: 1,
     mutation: [Mutation.ADD_SELF_CONN],
     feedbackLoop: true,
   });
@@ -87,8 +89,11 @@ Deno.test("CreatureModeSplit: feedback creature can select recurrent mutation wh
     layers: [{ count: 2 }],
     feedbackEnabled: true,
   });
-  const method = mutator.selectMutationMethod(c);
-  assertEquals(method.name, Mutation.ADD_SELF_CONN.name);
+  mutator.mutate([c]);
+  assertEquals(
+    Object.keys(mutator.finish([]).operators),
+    [Mutation.ADD_SELF_CONN.name],
+  );
 });
 
 Deno.test("CreatureModeSplit: upgrade promotes legacy 2.x JSON with forwardOnly false", () => {

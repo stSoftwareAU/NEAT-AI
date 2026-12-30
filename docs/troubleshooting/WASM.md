@@ -432,70 +432,57 @@ supported workaround.
 **Symptoms:**
 
 - Log lines that begin with
-  `[Offspring] dropping offspring that fails WASM
-  compile` or
-  `[Mutator] reverting mutation that fails WASM compile`.
-- New files appearing under `.diagnostics/` with the prefixes
-  `offspring-wasm-compile-trap-<uuid>-*` or
-  `mutator-wasm-compile-trap-<operator>-<uuid>-*`.
+  `[Offspring] dropping offspring that fails WASM compile`.
+- New files appearing under `.diagnostics/` with the prefix
+  `offspring-wasm-compile-trap-<uuid>-*`.
 
 **Cause:** the producer-gate
 ([`ensureProducerOutputCompiles`](../../src/wasm/ProducerCompileGuard.ts))
-attempted to build a `CompiledNetwork` from a freshly bred or mutated creature
-and the WASM constructor trapped (typically `RuntimeError: unreachable`). Rather
-than letting the bad topology contaminate training, the producers drop the
-offspring (`Offspring.breed`) or revert the creature's whole turn to mutate
-(`Mutator.mutate`) and write a diagnostic dump.
+attempted to build a `CompiledNetwork` from a freshly bred creature and the WASM
+constructor trapped (typically `RuntimeError: unreachable`). Rather than letting
+the bad topology contaminate training, `Offspring.breed` drops the offspring and
+writes a diagnostic dump. A mutated creature has no such gate: core checks each
+turn to mutate before it answers (Issue #4506).
 
 **Where the dumps land:**
 
 - `.diagnostics/offspring-wasm-compile-trap-<childUuid>-*` — written by
   `src/architecture/Offspring.ts` when the gate rejects an offspring after
   breeding.
-- `.diagnostics/mutator-wasm-compile-trap-<mutationOperator>-<creatureUuid>-*` —
-  written by `src/NEAT/Mutator.ts` when the gate rejects a mutated creature.
 
 Each dump consists of several files sharing the same timestamp suffix:
 
 - `*-error-*.txt` — the typed error message with stack trace.
-- `*-mother-*.json` / `*-father-*.json` — parent exports (offspring path only).
-- `*-offspring-*.json` / `*-creature-*.json` — the post-fix creature export.
+- `*-mother-*.json` / `*-father-*.json` — parent exports.
+- `*-offspring-*.json` — the post-fix creature export.
 - `*-context-*.json` — the replay metadata described below.
 
 **Replay metadata** (`*-context-*.json`):
 
-| Field                       | Path      | Meaning                                                        |
-| --------------------------- | --------- | -------------------------------------------------------------- |
-| `motherUuid` / `fatherUuid` | offspring | parent stable identifiers                                      |
-| `offspringUuid`             | offspring | child stable identifier                                        |
-| `breedSeed`                 | offspring | active PRNG seed at the time of the breed, or `"n/a"`          |
-| `mutationName`              | mutator   | the operator that was just applied (e.g. `ADD_NODE`)           |
-| `creatureUuid`              | mutator   | creature stable identifier                                     |
-| `prngSeed`                  | mutator   | active PRNG seed, or `"n/a"` when the RNG was unseeded         |
-| `prngSeeded`                | both      | whether the active RNG was deterministic                       |
-| `trapMessage`               | both      | the `WasmBinaryValidator` trap message                         |
-| `preMutationCreature`       | mutator   | the creature as core was given it, _before_ its turn to mutate |
-| `neuronCount` etc.          | both      | shape summary at the time of rejection                         |
+| Field                       | Meaning                                               |
+| --------------------------- | ----------------------------------------------------- |
+| `motherUuid` / `fatherUuid` | parent stable identifiers                             |
+| `offspringUuid`             | child stable identifier                               |
+| `breedSeed`                 | active PRNG seed at the time of the breed, or `"n/a"` |
+| `prngSeeded`                | whether the active RNG was deterministic              |
+| `trapMessage`               | the `WasmBinaryValidator` trap message                |
+| `neuronCount` etc.          | shape summary at the time of rejection                |
 
 **Replaying offline:**
 
 1. Pull the four files out of `.diagnostics/` for a single timestamp.
-2. Re-seed the RNG (`createSeededRng(breedSeed)` / `createSeededRng(prngSeed)`)
-   so any RNG-dependent repair step replays.
-3. For offspring: load the parent JSONs with `Creature.fromJSON` and call
+2. Re-seed the RNG (`createSeededRng(breedSeed)`) so any RNG-dependent repair
+   step replays.
+3. Load the parent JSONs with `Creature.fromJSON` and call
    `Offspring.breed(mother, father, …)`; the same combination of seed + parents
    reproduces the failure.
-4. For mutator: load `preMutationCreature` with `Creature.fromJSON`, call
-   `mutator.mutateCreature(creature, Mutation[mutationName])`, which repairs it
-   too, then `mutator.repairAfterMutation(creature)` — the gate should reject
-   again, confirming the dump is replay-ready.
 
 > [!TIP]
-> The dump filename prefixes are intentionally greppable. To list every
+> The dump filename prefix is intentionally greppable. To list every
 > producer-gate rejection in a run:
 >
 > ```bash
-> ls .diagnostics/ | grep -E '^(offspring|mutator)-wasm-compile-trap-'
+> ls .diagnostics/ | grep -E '^offspring-wasm-compile-trap-'
 > ```
 
 ## 💥 WASM panic recovery

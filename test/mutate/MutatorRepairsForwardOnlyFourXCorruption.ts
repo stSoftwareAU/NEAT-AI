@@ -15,7 +15,7 @@ import { Mutator } from "@neat/Mutator.ts";
  * feed-forward (fromIndx < toIndx) pairs.
  *
  * Issue #1584: Validation was moved from AddConnection to
- * Mutator.repairAfterMutation(). The Mutator now handles forward-only
+ * the end of the turn. The Mutator now handles forward-only
  * validation and repair after the full mutation batch.
  */
 Deno.test("Mutator: forward-only 4.x repairs recurrent synapses via fix then validate", () => {

@@ -4,7 +4,7 @@ import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { DeDuplicator } from "@architecture/DeDuplicator.ts";
 import { Breed } from "@breed/Breed.ts";
 import { ParallelBreeding } from "@breed/ParallelBreeding.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
+import { createNeatConfig, type NeatConfig } from "@config/NeatConfig.ts";
 import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import type { EvolutionWork } from "@neat/EvolutionWork.ts";
 import { Genus } from "@neat/Genus.ts";
@@ -45,20 +45,20 @@ Deno.test("mutation cancellation stops at the next step", async () => {
     mutationAmount: 20,
     mutation: [Mutation.MOD_BIAS],
   });
-  // `mutation-turn` is reported before the turn, and `mutation-compile` after.
-  for (const last of ["mutation-turn", "mutation-compile"]) {
-    // The last creature goes first.
+  // The last creature goes first.
+  for (const turns of [0, 1]) {
     const [waiting, creature] = parents().population.map((c) =>
       c.shallowClone()
     );
     const before = [waiting, creature].map((c) => c.exportJSON());
-    let abandoned = false;
+    let steps = 0;
     const work: EvolutionWork = {
-      abandoned: () => abandoned,
-      yield: () => Promise.resolve(),
-      report: (operation) => {
-        abandoned ||= operation === last;
+      abandoned: () => steps > turns,
+      yield: () => {
+        steps++;
+        return Promise.resolve();
       },
+      report: () => {},
     };
     // deno-lint-ignore no-await-in-loop
     const complete = await new Mutator(config).mutateAsync(
@@ -67,7 +67,7 @@ Deno.test("mutation cancellation stops at the next step", async () => {
     );
     assertEquals(complete, false);
     assertEquals(waiting.exportJSON(), before[0], "its turn never came");
-    if (last === "mutation-turn") {
+    if (turns === 0) {
       assertEquals(creature.exportJSON(), before[1]);
     } else {
       assertNotEquals(creature.exportJSON(), before[1]);
@@ -75,6 +75,13 @@ Deno.test("mutation cancellation stops at the next step", async () => {
     assertEquals(creature.semanticVersion, "4.2.0");
   }
 });
+
+/** A mutator whose changes chance may take back. */
+function roundOfChance(config: NeatConfig): Mutator {
+  const mutator = new Mutator(config);
+  mutator.round = { byChance: true };
+  return mutator;
+}
 
 Deno.test("cooperative mutation preserves synchronous batch and MCMC results", async () => {
   for (const mcmcEnabled of [false, true]) {
@@ -89,10 +96,10 @@ Deno.test("cooperative mutation preserves synchronous batch and MCMC results", a
     const sync = original.shallowClone();
     const cooperative = original.shallowClone();
     setRandomNumberGenerator(createSeededRng(4219));
-    new Mutator(config, 0.01).mutate([sync]);
+    roundOfChance(config).mutate([sync]);
     setRandomNumberGenerator(createSeededRng(4219));
     // deno-lint-ignore no-await-in-loop
-    const complete = await new Mutator(config, 0.01).mutateAsync(
+    const complete = await roundOfChance(config).mutateAsync(
       [cooperative],
       {
         abandoned: () => false,

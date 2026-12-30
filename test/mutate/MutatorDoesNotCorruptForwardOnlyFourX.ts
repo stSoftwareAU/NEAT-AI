@@ -3,14 +3,14 @@ import { createNeatConfig } from "@config/NeatConfig.ts";
 import { Mutator } from "@neat/Mutator.ts";
 import { assertThrows } from "@std/assert";
 
-Deno.test("Mutator: selectMutationMethod must not infinite-loop when only disallowed mutations are configured", () => {
+Deno.test("Mutator: a creature that no configured mutation suits is refused", () => {
   // Arrange: a forward-only 4.x creature.
   const creature = new Creature(2, 1, { layers: [{ count: 2 }] });
   creature.semanticVersion = "4.0.0";
   creature.forwardOnly = true;
 
   // Configure mutator to only try adding back connections.
-  // This is disallowed for forward-only creatures; selection must fail fast.
+  // This is disallowed for forward-only creatures, so it must fail fast.
   const mutator = new Mutator(
     createNeatConfig({
       feedbackLoop: true,
@@ -21,6 +21,6 @@ Deno.test("Mutator: selectMutationMethod must not infinite-loop when only disall
     }),
   );
 
-  // Act/Assert: selection should throw (not hang).
-  assertThrows(() => mutator.selectMutationMethod(creature));
+  // Act/Assert: it should throw (not hang).
+  assertThrows(() => mutator.mutate([creature]));
 });

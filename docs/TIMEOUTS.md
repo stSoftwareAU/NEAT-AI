@@ -199,14 +199,13 @@ six-minute kill.
 Before instrumented construction operations, `getLogger().debug()` receives an
 `[EvolutionWork]` line with the operation, generation, progress and topology
 size where available. A creature's whole turn to mutate, repair included, is one
-operation, labelled with its operators, such as
-`mutation-operator:SUB_NODE+MOD_BIAS`; compilation, parent selection,
-compatible-father construction, serialisation and hashing have separate labels.
-The latest detail is also stored in shared memory. The watchdog appends
-`activeOperation=` to its breach line, even if the main thread cannot deliver a
-message or finish its timing report. A phase without detail clears the operation
-to `untracked`. The detail is limited to 255 characters and control characters
-are replaced with spaces.
+operation, `mutation-turn`; compilation, parent selection, compatible-father
+construction, serialisation and hashing have separate labels. The latest detail
+is also stored in shared memory. The watchdog appends `activeOperation=` to its
+breach line, even if the main thread cannot deliver a message or finish its
+timing report. A phase without detail clears the operation to `untracked`. The
+detail is limited to 255 characters and control characters are replaced with
+spaces.
 
 For diagnosis, retain the breach line and debug operation lines, the seed
 creature, random seed and mutation configuration.
@@ -897,10 +896,10 @@ measurement that tells the two apart.
   heap limit (MiB, `heap_size_limit` from `node:v8`), read once at arm. Either
   reads `unknown` when it was not measured.
 - **`activeOperation`** is the latest operation detail the run published, such
-  as `operation=mutation-operator:SUB_NODE generation=3 neurons=… synapses=…`,
-  or `untracked` when the run was between phases (including after a generation
-  was cooperatively abandoned). It is the last field, at most 255 characters,
-  and may contain spaces.
+  as `operation=mutation-turn generation=3 neurons=… synapses=…`, or `untracked`
+  when the run was between phases (including after a generation was
+  cooperatively abandoned). It is the last field, at most 255 characters, and
+  may contain spaces.
 
 Read `lastHeartbeatAgeMs` against `heartbeatIntervalMS`:
 

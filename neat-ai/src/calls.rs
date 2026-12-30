@@ -17,6 +17,7 @@ use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use jiff::Timestamp;
+use neat_core::creature_load::{LoadOptions, LoadReport};
 use neat_core::{Creature, JsonObject, JsonValue};
 
 use crate::Error;
@@ -42,6 +43,7 @@ mod design;
 mod focus;
 mod index;
 mod kept;
+mod mutation;
 mod recording;
 mod replay;
 mod scoring;
@@ -137,6 +139,14 @@ fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error
         "checkpoint.begin" => checkpoint::begin(&request)?,
         "checkpoint.commit" => checkpoint::commit(&request)?,
         "checkpoint.end" => checkpoint::end(&request)?,
+        "mutation.start" => mutation::start(&request)?,
+        "mutation.choose" => mutation::choose(&request)?,
+        "mutation.turn" => mutation::turn(&request)?,
+        "mutation.scored" => mutation::scored(&request)?,
+        "mutation.spread" => mutation::spread(&request)?,
+        "mutation.cool" => mutation::cool(&request)?,
+        "mutation.finish" => mutation::finish(&request)?,
+        "mutation.end" => mutation::end(&request)?,
         "species.likeness" => species::likeness(&request)?,
         "species.add" => species::add(&request)?,
         "species.measure" => species::measure(&request)?,
@@ -581,6 +591,16 @@ impl<'a> Request<'a> {
         items.collect()
     }
 
+    /// A list of places, or of other whole numbers from zero.
+    fn places(&self, name: &str) -> Result<Vec<usize>, Error> {
+        let places = self.array(name)?.iter();
+        let places = places.map(|place| place.as_number().filter(|&place| place >= 0.0));
+        let places: Option<Vec<_>> = places.collect();
+        let places =
+            places.ok_or_else(|| Error::invalid(format!("an item of '{name}' is not a place")))?;
+        Ok(places.into_iter().map(|place| place as usize).collect())
+    }
+
     fn names(&self, name: &str) -> Result<Vec<String>, Error> {
         let names = self.array(name)?.iter();
         let names = names.map(|name| name.as_str().map(str::to_string));
@@ -636,8 +656,14 @@ impl<'a> Request<'a> {
     }
 
     fn creature_at(&self, name: &str) -> Result<Creature, Error> {
+        let (creature, _) = self.load(name, &LoadOptions::default())?;
+        Ok(creature)
+    }
+
+    /// A creature, and what had to be put right to read it.
+    fn load(&self, name: &str, options: &LoadOptions<'_>) -> Result<(Creature, LoadReport), Error> {
         let file = JsonValue::Object(self.object(name)?.clone());
-        Creature::from_json(&file.to_string())
+        Creature::load(&file.to_string(), options)
             .map_err(|cause| Error::invalid(format!("the creature cannot be read: {cause}")))
     }
 

@@ -10,10 +10,9 @@ import { Mutator } from "@neat/Mutator.ts";
  * Tests for Issue #1583: Batch fix() and validate() calls.
  *
  * Verifies that:
- * 1. mutateCreature no longer calls fix()/validate() internally.
- * 2. repairAfterMutation() correctly fixes and validates a creature.
- * 3. mutate() produces valid creatures with batched repair.
- * 4. Forward-only constraint is preserved with batched repair.
+ * 1. repairAfterMutation() leaves a valid creature.
+ * 2. mutate() produces valid creatures.
+ * 3. Changes keep a forward-only creature forward-only.
  */
 
 function createConfig(overrides: Record<string, unknown> = {}) {
@@ -83,8 +82,7 @@ Deno.test("MutatorBatchRepair: multiple mutations then single repair produces va
 
     // Apply 5 mutations without repair
     for (let i = 0; i < 5; i++) {
-      const method = mutator.selectMutationMethod(creature);
-      if (mutator.mutateCreature(creature, method)) {
+      if (mutator.mutateCreature(creature, Mutation.FFW[i])) {
         changed = true;
       }
     }
@@ -139,8 +137,7 @@ Deno.test("MutatorBatchRepair: forward-only constraint preserved with batched re
 
     // Apply 5 mutations without repair
     for (let i = 0; i < 5; i++) {
-      const method = mutator.selectMutationMethod(creature);
-      if (mutator.mutateCreature(creature, method)) {
+      if (mutator.mutateCreature(creature, Mutation.FFW[i])) {
         changed = true;
       }
     }
@@ -182,8 +179,7 @@ Deno.test("MutatorBatchRepair: 4.x forward-only enforced with batched repair", (
     let changed = false;
 
     for (let i = 0; i < 5; i++) {
-      const method = mutator.selectMutationMethod(creature);
-      if (mutator.mutateCreature(creature, method)) {
+      if (mutator.mutateCreature(creature, Mutation.FFW[i])) {
         changed = true;
       }
     }

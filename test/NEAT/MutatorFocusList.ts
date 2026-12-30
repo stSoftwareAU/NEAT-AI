@@ -5,12 +5,7 @@ import { createNeatConfig } from "@config/NeatConfig.ts";
 import { Mutator } from "@neat/Mutator.ts";
 
 /**
- * Unit tests for Mutator's focus list handling and the arrayEquals
- * private method (tested indirectly through mutate behaviour).
- *
- * Issue #1397: Verify that focus list caching works correctly
- * during mutation, preserving the cache when the focus list doesn't
- * change between mutation iterations.
+ * Mutations that are kept to a list of neurons (Issue #1397).
  */
 
 function createConfig(overrides: Record<string, unknown> = {}) {

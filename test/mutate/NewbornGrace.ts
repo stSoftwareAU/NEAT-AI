@@ -7,7 +7,9 @@
 import { assert, assertEquals } from "@std/assert";
 import { getTag } from "@stsoftware/tags/mod";
 import { Creature } from "@creature";
-import { takeMutationTurn } from "@mutate/MutationTurn.ts";
+import { createNeatConfig } from "@config/NeatConfig.ts";
+import { Mutation } from "@neat/Mutation.ts";
+import { Mutator } from "@neat/Mutator.ts";
 
 function host(): Creature {
   return Creature.fromJSON({
@@ -29,11 +31,14 @@ Deno.test("AddNeuron - tags the neuron it inserts with the configured grace", ()
   const creature = host();
   const before = new Set(creature.neurons.map((n) => n.uuid));
 
-  const { changed } = takeMutationTurn(creature, [{ operator: "ADD_NODE" }], {
+  const graceful = new Mutator(createNeatConfig({
     structuralWeightScale: 1e-4,
     structuralNewbornGraceRounds: 2,
-  });
-  assert(changed, "AddNeuron should have changed the creature");
+  }));
+  assert(
+    graceful.mutateCreature(creature, Mutation.ADD_NODE),
+    "AddNeuron should have changed the creature",
+  );
 
   const added = creature.neurons.find((n) =>
     n.type === "hidden" && !before.has(n.uuid)
@@ -49,7 +54,7 @@ Deno.test("AddNeuron - tags the neuron it inserts with the configured grace", ()
   const plain = host();
   const plainBefore = new Set(plain.neurons.map((n) => n.uuid));
   assert(
-    takeMutationTurn(plain, [{ operator: "ADD_NODE" }]).changed,
+    new Mutator(createNeatConfig({})).mutateCreature(plain, Mutation.ADD_NODE),
     "AddNeuron should have changed it",
   );
   const plainAdded = plain.neurons.find((n) =>

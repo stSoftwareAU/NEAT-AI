@@ -206,8 +206,8 @@ for (const [index, stage] of BREED_STAGES.entries()) {
 
 const mutator = new Mutator(createNeatConfig({}));
 Deno.bench(
-  "Mutator.repairAfterMutation",
-  { ...options, group: "Mutator.repairAfterMutation" },
+  "repair after a mutation",
+  { ...options, group: "repair after a mutation" },
   (b) => {
     const c = seed.shallowClone();
     takeMutationTurn(c, [{ operator: "ADD_NODE" }]);

@@ -27,7 +27,7 @@ import {
   type AbandonedScore,
   rankAbandonedBelowScored,
 } from "../score/RacingRanking.ts";
-import type { MutationOperatorTelemetry } from "@neat/MutationOperatorTelemetry.ts";
+import type { Mutator } from "@neat/Mutator.ts";
 import { refreshExactScoreFidelity } from "@architecture/ScoreFidelity.ts";
 
 /**
@@ -120,12 +120,12 @@ export class Fitness {
   lastCreaturesPerCreatureScored = 0;
 
   /**
-   * Issue #3971: per-operator mutation telemetry. Set by `Neat` so the
-   * evaluation cost of an offspring lands on the operators that produced it.
+   * Issue #3971: what changed the creatures. Set by `Neat` so the evaluation
+   * cost of an offspring lands on the operators that produced it.
    * A creature the de-duplicator replaced never reaches `calculate()`, so it
    * is never recorded as evaluated.
    */
-  private mutationTelemetry: MutationOperatorTelemetry | undefined;
+  private mutator?: Mutator;
 
   /**
    * Data directory passed to the external `rust_scorer` binary in batch
@@ -235,16 +235,12 @@ export class Fitness {
   }
 
   /**
-   * Issue #3971: Supply the run-wide per-operator mutation telemetry so each
+   * Issue #3971: Supply what changes the creatures of the run, so that each
    * evaluation's wall-clock is charged to the operators that produced the
    * creature being evaluated.
-   *
-   * @param telemetry - The tracker owned by `Neat`, or `undefined` to detach.
    */
-  setMutationTelemetry(
-    telemetry: MutationOperatorTelemetry | undefined,
-  ): void {
-    this.mutationTelemetry = telemetry;
+  setMutator(mutator: Mutator): void {
+    this.mutator = mutator;
   }
 
   /**
@@ -483,7 +479,7 @@ export class Fitness {
                 batchScoredCount++;
               }
               addTag(creature, "score", creature.score.toString());
-              this.mutationTelemetry?.recordEvaluated(creature, perCreatureMs);
+              this.mutator?.recordEvaluated(creature, perCreatureMs);
               // Issue #3931: this is a full-corpus score, so a fidelity tag
               // left over from a generation where the creature was abandoned
               // mid-corpus is now stale. A creature that was never
@@ -654,7 +650,7 @@ export class Fitness {
         workerScoredCount++;
       }
       addTag(creature, "score", creature.score.toString());
-      this.mutationTelemetry?.recordEvaluated(
+      this.mutator?.recordEvaluated(
         creature,
         Date.now() - evaluateStartMs,
       );

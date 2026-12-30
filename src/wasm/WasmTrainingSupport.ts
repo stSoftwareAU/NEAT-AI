@@ -8,7 +8,6 @@
 import type { Creature } from "@creature";
 import { ConfigurationError } from "@errors/ConfigurationError.ts";
 import { WasmError } from "@errors/WasmError.ts";
-import type { LayerBucket } from "@neat/LayerBucket.ts";
 import type { BackPropagationArguments } from "@propagate/BackPropagation.ts";
 import type { GradientDepthBucket } from "@propagate/GradientDepthProbe.ts";
 import "@wasm/WasmAutoInit.ts";
@@ -79,14 +78,6 @@ export function coreSerialChains(creature: Creature): CoreSerialChain[] {
     chains.push({ startDepth, members: [...flat.subarray(at, at += length)] });
   }
   return chains;
-}
-
-/** Where the neuron at `index` sits between the inputs and the outputs. */
-export function coreLayerBucket(
-  creature: Creature,
-  index: number,
-): LayerBucket {
-  return core("layer_bucket")(...wiring(creature), index) as LayerBucket;
 }
 
 /**

@@ -1,23 +1,17 @@
 /**
- * Integration tests for per-operator mutation telemetry (Issue #3971).
- *
- * These drive the real `Mutator`, `DeDuplicator` and evolution loop rather
- * than the tracker in isolation, so the wiring — proposals, no-change vs
- * rejection, depth buckets, the MCMC reconciliation, and the exclusion of
- * de-duplicated offspring — is exercised end to end.
+ * The report on what each mutation operator did (Issue #3971), through the
+ * `Mutator`, the `DeDuplicator` and the evolution loop. How the counting works is
+ * tested in `neat-ai/src/mutation/report.rs`.
  */
 
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
-import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { DeDuplicator } from "@architecture/DeDuplicator.ts";
 import { Breed } from "@breed/Breed.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import type { TrainingEvent } from "@config/TrainingEvent.ts";
 import { Genus } from "@neat/Genus.ts";
-import { MCMCDiagnostics } from "@neat/MCMCDiagnostics.ts";
 import { Mutation } from "@neat/Mutation.ts";
-import { MutationOperatorTelemetry } from "@neat/MutationOperatorTelemetry.ts";
 import { Mutator } from "@neat/Mutator.ts";
 import { Neat } from "@neat/Neat.ts";
 
@@ -27,26 +21,19 @@ function totalDepthBuckets(
   return Object.values(buckets).reduce((sum, count) => sum + count, 0);
 }
 
-// ── Mutator hooks ────────────────────────────────────────────────────
+/** What each operator did in the generation that ends here. */
+function operatorsOf(mutator: Mutator) {
+  return mutator.finish([]).operators;
+}
 
-Deno.test("MutationOperatorTelemetry: the Mutator records a proposal and a depth bucket for ADD_NODE", () => {
-  const telemetry = new MutationOperatorTelemetry();
-  const config = createNeatConfig({ populationSize: 10 });
-  const mutator = new Mutator(
-    config,
-    undefined,
-    undefined,
-    undefined,
-    telemetry,
-  );
+// ── The changes ──────────────────────────────────────────────────────
 
+Deno.test("mutation report: a proposal and a depth bucket for ADD_NODE", () => {
+  const mutator = new Mutator(createNeatConfig({ populationSize: 10 }));
   const creature = new Creature(3, 2, { layers: [{ count: 4 }] });
-  CreatureUtil.makeUUID(creature);
+  assert(mutator.mutateCreature(creature, Mutation.ADD_NODE));
 
-  const changed = mutator.mutateCreature(creature, Mutation.ADD_NODE);
-  assert(changed, "ADD_NODE changed the creature");
-
-  const summary = telemetry.getGenerationReport().operators["ADD_NODE"];
+  const summary = operatorsOf(mutator)["ADD_NODE"];
   assertEquals(summary.proposed, 1);
   assertEquals(summary.applied, 1);
   assertEquals(summary.noChange, 0);
@@ -55,49 +42,13 @@ Deno.test("MutationOperatorTelemetry: the Mutator records a proposal and a depth
   assertEquals(summary.depthBuckets["unknown"], 0);
 });
 
-Deno.test("MutationOperatorTelemetry: a weight mutation is bucketed unknown, not layer-walked", () => {
-  const telemetry = new MutationOperatorTelemetry();
-  const config = createNeatConfig({ populationSize: 10 });
-  const mutator = new Mutator(
-    config,
-    undefined,
-    undefined,
-    undefined,
-    telemetry,
-  );
-
-  const creature = new Creature(3, 2, { layers: [{ count: 4 }] });
-  CreatureUtil.makeUUID(creature);
-  mutator.mutateCreature(creature, Mutation.MOD_WEIGHT);
-
-  const summary = telemetry.getGenerationReport().operators["MOD_WEIGHT"];
-  assertEquals(summary.proposed, 1);
-  assertEquals(
-    summary.depthBuckets["unknown"],
-    summary.applied,
-    "weight mutations are not layer-walked on the hot path",
-  );
-});
-
-Deno.test("MutationOperatorTelemetry: an operator that cannot change anything counts as noChange", () => {
-  const telemetry = new MutationOperatorTelemetry();
-  const config = createNeatConfig({ populationSize: 10 });
-  const mutator = new Mutator(
-    config,
-    undefined,
-    undefined,
-    undefined,
-    telemetry,
-  );
-
-  // No hidden neurons, so SUB_NODE has nothing to remove and returns false.
+Deno.test("mutation report: an operator that cannot change anything counts as noChange", () => {
+  const mutator = new Mutator(createNeatConfig({ populationSize: 10 }));
+  // No hidden neurons, so SUB_NODE has nothing to remove.
   const creature = new Creature(2, 1);
-  CreatureUtil.makeUUID(creature);
+  assertEquals(mutator.mutateCreature(creature, Mutation.SUB_NODE), false);
 
-  const changed = mutator.mutateCreature(creature, Mutation.SUB_NODE);
-  assertEquals(changed, false);
-
-  const summary = telemetry.getGenerationReport().operators["SUB_NODE"];
+  const summary = operatorsOf(mutator)["SUB_NODE"];
   assertEquals(summary.proposed, 1);
   assertEquals(summary.noChange, 1);
   assertEquals(summary.applied, 0);
@@ -106,62 +57,40 @@ Deno.test("MutationOperatorTelemetry: an operator that cannot change anything co
   assertEquals(summary.reverted, 0);
 });
 
-// ── MCMC reconciliation through the real Mutator ─────────────────────
-
-Deno.test("MutationOperatorTelemetry: per-generation M-H totals reconcile with MCMCDiagnostics", () => {
-  const telemetry = new MutationOperatorTelemetry();
-  const config = createNeatConfig({
+Deno.test("mutation report: what chance takes back is reverted, and never made", () => {
+  const mutator = new Mutator(createNeatConfig({
     populationSize: 20,
     mutationRate: 1,
     mutationAmount: 1,
-    // Weight/bias only: topology mutations bypass the M-H gate entirely.
     mutation: [Mutation.MOD_WEIGHT, Mutation.MOD_BIAS],
-    mcmc: { enabled: true, initialTemperature: 0.5 },
-  });
-  const diagnostics = new MCMCDiagnostics(config.mcmc);
-  const mutator = new Mutator(config, 0.5, diagnostics, undefined, telemetry);
+    mcmc: { enabled: true, initialTemperature: 1e-15, minTemperature: 1e-15 },
+  }));
+  mutator.round = { byChance: true };
+  mutator.mutate(
+    Array.from({ length: 40 }, () => {
+      const creature = new Creature(3, 2, { layers: [{ count: 3 }] });
+      // Smaller ones cost a creature nothing.
+      for (const synapse of creature.synapses) synapse.weight = 5;
+      return creature;
+    }),
+  );
 
-  const population: Creature[] = [];
-  for (let i = 0; i < 20; i++) {
-    const creature = new Creature(3, 2, { layers: [{ count: 3 }] });
-    creature.score = -0.1 * (i + 1);
-    CreatureUtil.makeUUID(creature);
-    population.push(creature);
-  }
-
-  mutator.mutate(population);
-
-  const aggregate = diagnostics.getGenerationStats();
-  const report = telemetry.finaliseGeneration(population);
-
-  assert(aggregate.proposedCount > 0, "M-H decisions were taken");
-  assertEquals(report.mcmc.proposed, aggregate.proposedCount);
-  assertEquals(report.mcmc.accepted, aggregate.acceptedCount);
-  assertEquals(report.mcmc.rejected, aggregate.rejectedCount);
-
-  // Every rejected batch is also a revert, so the two views agree.
-  let reverted = 0;
-  let perOperatorRejections = 0;
-  for (const summary of Object.values(report.operators)) {
-    reverted += summary.reverted;
-    perOperatorRejections += summary.mcmcRejected;
-  }
-  assertEquals(reverted, aggregate.rejectedCount);
-  assertEquals(perOperatorRejections, aggregate.rejectedCount);
+  const { mcmc, operators } = mutator.finish([]);
+  assertEquals(mcmc.proposed, 40);
+  assertEquals(mcmc.accepted + mcmc.rejected, 40);
+  assert(mcmc.rejected > 0, "some changes cost more");
+  const reverted = Object.values(operators).reduce(
+    (sum, { reverted }) => sum + reverted,
+    0,
+  );
+  assertEquals(reverted, mcmc.rejected);
 });
 
 // ── De-duplication ───────────────────────────────────────────────────
 
-Deno.test("MutationOperatorTelemetry: de-duplicated offspring are excluded from evaluated and wallClock", async () => {
-  const telemetry = new MutationOperatorTelemetry();
+Deno.test("mutation report: de-duplicated offspring are never evaluated", async () => {
   const neat = new Neat(1, 1, {}, []);
-  const mutator = new Mutator(
-    neat.config,
-    undefined,
-    undefined,
-    undefined,
-    telemetry,
-  );
+  const { mutator } = neat;
 
   // A population of identical creatures forces the de-duplicator down its
   // replacement path, which mutates clones that are then thrown away.
@@ -171,17 +100,12 @@ Deno.test("MutationOperatorTelemetry: de-duplicated offspring are excluded from 
   for (let i = 0; i < neat.config.populationSize * 2; i++) {
     population.push(Creature.fromJSON(template));
   }
-
-  const genus = new Genus();
-  const deDuplicator = new DeDuplicator(
-    new Breed(genus, neat.config),
-    mutator,
-  );
-  await deDuplicator.perform(population);
+  await new DeDuplicator(new Breed(new Genus(), neat.config), mutator)
+    .perform(population);
 
   // Nothing ever reached Fitness.calculate(), so no operator may claim an
   // evaluation or a millisecond of evaluation wall-clock.
-  const first = telemetry.finaliseGeneration(population);
+  const first = mutator.finish(population);
   let applied = 0;
   for (const [name, summary] of Object.entries(first.operators)) {
     applied += summary.applied;
@@ -189,13 +113,11 @@ Deno.test("MutationOperatorTelemetry: de-duplicated offspring are excluded from 
     assertEquals(summary.evaluationMs, 0, `${name} evaluationMs`);
   }
   assert(applied > 0, `the replacement path mutated clones (${applied})`);
-  assertEquals(first.attribution.evaluationMs, 0);
 
   // Once the slack expires the abandoned offspring are reported as discarded
   // rather than quietly vanishing.
-  const second = telemetry.finaliseGeneration(population);
+  const second = mutator.finish(population);
   assertEquals(second.attribution.resolvedOffspring, 0);
-  assertEquals(second.attribution.evaluationMs, 0);
   assert(
     second.attribution.discardedOffspring > 0,
     "offspring that never reached fitness are reported as discarded",
@@ -204,7 +126,7 @@ Deno.test("MutationOperatorTelemetry: de-duplicated offspring are excluded from 
 
 // ── End to end through evolve() ──────────────────────────────────────
 
-Deno.test("MutationOperatorTelemetry: evolution emits a per-operator report on generation_complete", async () => {
+Deno.test("mutation report: evolution emits a per-operator report on generation_complete", async () => {
   const trainingSet = [
     { input: new Float32Array([0, 0]), output: new Float32Array([0]) },
     { input: new Float32Array([0, 1]), output: new Float32Array([1]) },
