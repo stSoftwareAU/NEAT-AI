@@ -676,8 +676,14 @@ impl<'a> Request<'a> {
     fn options(&self) -> Value {
         let mut options = self.optional("options").cloned();
         if let Some(JsonValue::Object(options)) = &mut options {
-            // The settings that `resolve_options` gave can come back as options.
-            if options.get("outputRanges") == Some(&JsonValue::Array(Vec::new())) {
+            // An option that is gone, but asks for nothing here. The settings that
+            // `resolve_options` gave can come back as options, with no ranges.
+            let asks_for_nothing = match options.get("outputRanges").map(Value::from_json) {
+                Some(Value::Undefined | Value::Null) => true,
+                Some(Value::List(ranges)) => ranges.is_empty(),
+                _ => false,
+            };
+            if asks_for_nothing {
                 options.remove("outputRanges");
             }
         }
