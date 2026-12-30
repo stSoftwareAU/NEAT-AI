@@ -16,6 +16,7 @@ pub mod gpu;
 pub mod log;
 pub mod neuron_impact;
 pub mod prediction_trace;
+pub(crate) mod proposals;
 pub mod recording;
 pub mod replay;
 pub mod scoring;

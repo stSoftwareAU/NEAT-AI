@@ -3,24 +3,9 @@ use std::cell::Cell;
 use tempfile::TempDir;
 
 use super::*;
+use crate::evolve::heavy::tests::means;
 use crate::evolve::member::tests::small;
-use crate::evolve::recorded::config;
-
-/// Data in which the output is twice the input, and a trainer with these options.
-fn trainer(folder: &TempDir, options: &str, environment: Environment) -> Trainer {
-    let records = (0..64).flat_map(|at| {
-        let input = f64::from(at) / 32.0 - 1.0;
-        [input as f32, 2.0 * input as f32]
-    });
-    let bytes: Vec<u8> = records.flat_map(f32::to_le_bytes).collect();
-    fs::write(folder.path().join("0.bin"), bytes).unwrap();
-    Trainer {
-        config: Arc::new(config(options)),
-        corpus: Arc::new(Corpus::open(folder.path(), 1, 1).unwrap()),
-        environment: Arc::new(environment),
-        colours: Colours(false),
-    }
-}
+use crate::options::Environment;
 
 /// An order to train a creature whose output is as many times the input as `weight`
 /// says, and whose error was `error`.
@@ -36,7 +21,7 @@ fn order(weight: f64, error: f64) -> Order {
     }
 }
 
-fn train(trainer: &Trainer, order: &Order) -> (Result<Lesson, Error>, Vec<String>) {
+fn train(trainer: &Means, order: &Order) -> (Result<Lesson, Error>, Vec<String>) {
     let mut log = Log::default();
     let lesson = trainer.train(order, &|| {}, &|| false, &mut log);
     (
@@ -50,7 +35,7 @@ const MSE: &str = r#"{"costName":"MSE"}"#;
 #[test]
 fn a_training_gives_a_better_creature_and_others_on_the_way() {
     let folder = TempDir::new().unwrap();
-    let trainer = trainer(&folder, MSE, Environment::default());
+    let trainer = means(&folder, MSE, Environment::default());
     let order = order(1.0, 0.334);
     let is_trained = Cell::new(false);
     let mut log = Log::default();
@@ -83,7 +68,7 @@ fn a_training_gives_a_better_creature_and_others_on_the_way() {
 #[test]
 fn the_same_seed_trains_the_same() {
     let folder = TempDir::new().unwrap();
-    let trainer = trainer(&folder, MSE, Environment::default());
+    let trainer = means(&folder, MSE, Environment::default());
     let made = |seed| {
         let order = Order {
             seed: Some(seed),
@@ -100,7 +85,7 @@ fn the_same_seed_trains_the_same() {
 #[test]
 fn a_run_that_is_over_gets_the_training_without_the_rest() {
     let folder = TempDir::new().unwrap();
-    let trainer = trainer(&folder, MSE, Environment::default());
+    let trainer = means(&folder, MSE, Environment::default());
     let mut order = order(1.0, 1e-9);
     order.end = Some(1.0);
     let (lesson, log) = train(&trainer, &order);
@@ -121,7 +106,7 @@ fn a_run_that_is_over_gets_the_training_without_the_rest() {
 #[test]
 fn a_training_without_time_changes_nothing() {
     let folder = TempDir::new().unwrap();
-    let trainer = trainer(&folder, MSE, Environment::default());
+    let trainer = means(&folder, MSE, Environment::default());
     let mut order = order(1.0, 0.334);
     order.deadline = Some(1.0);
     let (lesson, log) = train(&trainer, &order);
@@ -153,7 +138,7 @@ fn what_cannot_be_trained_says_why() {
             "2 output weights for 1 outputs",
         ),
     ] {
-        let trainer = trainer(&folder, options, Environment::default());
+        let trainer = means(&folder, options, Environment::default());
         let cause = train(&trainer, &order(1.0, 0.334))
             .0
             .unwrap_err()
@@ -171,7 +156,7 @@ fn a_trace_is_kept_where_the_run_keeps_them() {
         r#"{{"costName":"MSE","traceStore":{:?}}}"#,
         store.to_str().unwrap()
     );
-    let trainer = trainer(&folder, &options, Environment::default());
+    let trainer = means(&folder, &options, Environment::default());
     let (lesson, log) = train(&trainer, &order(1.0, 0.334));
     let uuid = identity(&lesson.unwrap().trained.creature);
     let trace = fs::read_to_string(store.join(format!("{uuid}.json"))).unwrap();
@@ -188,7 +173,7 @@ fn a_creature_is_kept_only_while_it_trains() {
         [(CAPTURE_FOLDER.to_owned(), path)].into_iter().collect()
     };
     let order = order(1.0, 0.334);
-    let trainer_of = |path: &Path| trainer(&folder, MSE, environment(path));
+    let trainer_of = |path: &Path| means(&folder, MSE, environment(path));
     let (lesson, log) = train(&trainer_of(kept.path()), &order);
     assert!(lesson.is_ok() && log.is_empty(), "{log:?}");
     assert_eq!(fs::read_dir(kept.path()).unwrap().count(), 0);

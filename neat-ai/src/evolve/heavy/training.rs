@@ -2,24 +2,22 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use neat_ai_backpropagation::system_epoch_ms;
 use neat_core::training_config::{TrainingConfig, TrainingOptions};
 use neat_core::{Creature, JsonObject, JsonValue, LearningRateStrategy as Strategy, Tags};
 
+use super::Means;
 use crate::Error;
-use crate::colour::{Colours, Style};
+use crate::colour::Style;
 use crate::discovery::log::{Level, Log};
 use crate::discovery::scoring::score_of;
-use crate::evolve::corpus::Corpus;
 use crate::evolve::last_eight;
 use crate::evolve::member::Member;
 use crate::evolve::regressions::Effect;
 use crate::evolve::results::Trained;
 use crate::identity::identity;
 use crate::js_text::{indented, number, parse_float};
-use crate::options::{Environment, EvolveConfig};
 use crate::random::Numbers;
 use crate::training::finish::Finish;
 use crate::training::outcome::{BestMeasure, Finalisation, Outcome, carried_error};
@@ -43,15 +41,6 @@ const NOISE: f64 = 1e-6;
 /// that hangs.
 const CAPTURE_FOLDER: &str = "NEAT_AI_TRAINING_TASK_CAPTURE_DIR";
 
-/// How a run trains.
-#[derive(Debug, Clone)]
-pub(super) struct Trainer {
-    pub config: Arc<EvolveConfig>,
-    pub corpus: Arc<Corpus>,
-    pub environment: Arc<Environment>,
-    pub colours: Colours,
-}
-
 /// One training to do.
 #[derive(Debug, Clone)]
 pub(super) struct Order {
@@ -73,13 +62,13 @@ pub(super) struct Lesson {
     pub effect: Option<Effect>,
 }
 
-impl Trainer {
+impl Means {
     /// Whether these creatures can be trained at all.
     ///
     /// # Errors
     ///
     /// When they can't, and why.
-    pub(super) fn check(&self, forward_only: bool, outputs: usize) -> Result<(), Error> {
+    pub(super) fn check_training(&self, forward_only: bool, outputs: usize) -> Result<(), Error> {
         let config = &self.config;
         let refused = refusal::check(&Ask {
             cost: &config.cost_name,
@@ -123,7 +112,7 @@ impl Trainer {
         let started = system_epoch_ms();
         let uuid = order.source.uuid();
         let (source, id) = (order.source.creature(), last_eight(uuid));
-        self.check(source.structure().forward_only, source.structure().output)?;
+        self.check_training(source.structure().forward_only, source.structure().output)?;
 
         let capture = self.capture(id, source, log);
         let numbers = Numbers::new(order.seed);

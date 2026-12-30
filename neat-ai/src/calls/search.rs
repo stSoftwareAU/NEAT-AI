@@ -5,11 +5,12 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use neat_core::JsonValue;
 
-use super::analysis::{better, coordinated, harmful, neuron, synapse, uuids};
+use super::analysis::{better, harmful, uuids};
 use super::focus::removal;
 use super::{Answer, Request, lines, object};
 use crate::Error;
 use crate::discovery::gpu::{self, Gpu};
+use crate::discovery::proposals::{coordinated, neuron, synapse};
 use crate::discovery::recording::ChunkSize;
 use crate::discovery::search::{
     Control, Found, Journal, Leftovers, Limits, Reached, Search, Usage,
