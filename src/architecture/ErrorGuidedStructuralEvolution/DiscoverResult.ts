@@ -51,7 +51,6 @@ export type DiscoveryAnalysisOutcome =
   | "skipped-max-neurons"
   | "native-analysis-unavailable"
   | "native-analysis-partial"
-  | "skipped-discovery-unavailable"
   | "skipped-recording-failed"
   | "skipped-record-coverage"
   | "skipped-heap-critical";

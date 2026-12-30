@@ -128,12 +128,7 @@ function neatAiLibrarySearchPaths(): string[] {
   ].filter((path): path is string => Boolean(path));
 }
 
-/**
- * The first library among `searched`, or undefined when there is none.
- *
- * Discovery's calls are in the same file, so
- * `ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts` finds it here too.
- */
+/** The first library among `searched`, or undefined when there is none. */
 export function findNeatAiLibrary(
   searched: string[] = neatAiLibrarySearchPaths(),
 ): string | undefined {

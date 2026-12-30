@@ -20,7 +20,6 @@ import {
   exportJSONWithRuntimeIds,
   exportJSONWithRuntimeIdsUnchecked,
 } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
-import { isRustDiscoveryEnabled } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import { calculate as calculateScore } from "@architecture/Score.ts";
 import { trainingDeadline } from "@neat/PerTaskTrainingTimeout.ts";
 import { fineTuneBeside } from "@blackbox/FineTune.ts";
@@ -233,11 +232,6 @@ export function scheduleDiscovery(
   if (
     timeOutMinutes <= 0 || neat.config.discoveryRecordTimeOutMinutes <= 0
   ) {
-    return;
-  }
-
-  // Skip discovery if Rust library or GPU is not available
-  if (!isRustDiscoveryEnabled()) {
     return;
   }
 

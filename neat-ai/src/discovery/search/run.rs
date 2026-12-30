@@ -9,7 +9,7 @@ use std::time::Duration;
 use super::budget::Footprint;
 use super::control::Control;
 use super::duration::short;
-use super::folder::Folder;
+use super::folder::{Folder, Leftovers};
 use super::forced::Forced;
 use super::live::Live;
 use super::passes::{Found, Passes};
@@ -76,6 +76,7 @@ impl Search {
         ));
         let folder = Folder::new(&self.folder, &self.id, self.reuse_recording)?;
         folder.log_size("discovery start", &control.journal);
+        Leftovers::OLD.clear(&self.folder, &control.journal);
         let forced = Forced::new(&self.creature, &self.neurons_first, &voice);
         let starting = now() - started;
         voice.progress(format_args!("initialize time {}", short(starting)));
@@ -302,6 +303,8 @@ impl Run<'_> {
         let minutes = number(search.analysis_time / 60_000.0);
         voice.progress(format_args!("analysis timeout extended by {minutes}m"));
 
+        // It ends with the analysis, and with it the steps that were left behind.
+        let gpu = search.gpu.open(voice.journal);
         let mut steps = Live {
             voice,
             control,
@@ -314,7 +317,10 @@ impl Run<'_> {
             memory_budget_mb: search.memory.for_analysis(&usage, voice.journal),
             cost_name: &search.cost_name,
             cost_of_growth: search.cost_of_growth,
-            gpu: &search.gpu,
+            gpu: gpu
+                .as_ref()
+                .map(|gpu| gpu.lifecycle)
+                .map_err(String::as_str),
             deadline,
             last: None,
             removals: vec![],
@@ -419,6 +425,7 @@ mod tests {
 
     use super::super::{Limits, Usage};
     use super::*;
+    use crate::discovery::gpu::Gpu;
     use crate::discovery::recording::ChunkSize;
 
     fn search(folder: &TempDir) -> Search {
@@ -456,7 +463,7 @@ mod tests {
                 critical: 0.85,
                 ..Limits::default()
             },
-            gpu: Err("none here".to_string()),
+            gpu: Gpu::Missing("none here".to_string()),
             verbose: false,
             seed: Some(1),
         }

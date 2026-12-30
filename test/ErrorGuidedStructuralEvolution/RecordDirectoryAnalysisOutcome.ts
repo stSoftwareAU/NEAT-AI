@@ -8,12 +8,12 @@ import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { recordDirectory } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts";
 import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
-import { isRustGpuAvailable } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
 import { buildDiscoverResponsePayload } from "@discovery/DiscoverResponse.ts";
+import { getGpuBackendInfo } from "@discovery/DiscoveryGpu.ts";
 import { chooseDiscoveryCompleteOutcome } from "@neat/DiscoveryOutcome.ts";
 import type { Logger } from "@utils/Logger.ts";
 
@@ -121,15 +121,15 @@ Deno.test(
       const result = await search();
       assertEquals(result.ID, creature.uuid);
       // Only a GPU can look for new synapses and neurons.
-      const gpu = await isRustGpuAvailable();
+      const { available } = await getGpuBackendInfo();
       assertEquals(
         result.analysisOutcome,
-        gpu ? "completed" : "native-analysis-unavailable",
+        available ? "completed" : "native-analysis-unavailable",
       );
       assertEquals(result.recordCoverage, undefined);
       assertEquals(
         toldOutcome(result),
-        gpu ? "no_change" : "analysis_incomplete",
+        available ? "no_change" : "analysis_incomplete",
       );
       // The search says this when all is done, after the last regular look.
       assertStringIncludes(lines.join("\n"), "Discovery Performance Summary");

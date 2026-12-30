@@ -245,7 +245,7 @@ graph TD
     subgraph utils["Utilities"]
         DSM["DiskSpaceMonitor.ts\nPre-flight disk space checks"]:::utilities
         DT["DiscoveryTimeout.ts\nTimeout management"]:::utilities
-        DCL["DiscoveryCleanup.ts\nPost-run cleanup"]:::utilities
+        DCL["DiscoveryCleanup.ts\nClears away old folders"]:::utilities
     end
 
     DR --> DSM
@@ -286,13 +286,8 @@ graph TD
     classDef rust fill:#f39c12,stroke:#e67e22,color:#fff
     classDef logging fill:#34495e,stroke:#2c3e50,color:#fff
 
-    subgraph rustFFI["Rust FFI Layer"]
-        RD["RustDiscovery.ts\nBarrel re-export"]:::ffi
-        RDT["RustDiscoveryTypes.ts\nComplete FFI type definitions"]:::ffi
-        RDL["RustDiscoveryLibrary.ts\nLibrary loading & availability"]:::ffi
-        RDO["RustDiscoveryOperations.ts\nFFI call wrappers"]:::ffi
-
-        RD --> RDT & RDL & RDO
+    subgraph rustFFI["Rust library"]
+        RD["src/utils/NeatAiLibrary.ts\nFinds, opens and calls libneat_ai"]:::ffi
     end
 
     DDR["DiscoverDirectory.ts\nOne call for a whole search"]:::structure
@@ -696,24 +691,17 @@ lines. The search (`search/live.rs`) runs it, for each group of neurons.
 
 ### 📦 Library Management
 
-- `isRustDiscoveryEnabled()` checks library availability only; it does not check
-  for a GPU. Analysis is GPU-only, so this returning `true` does not mean
-  proposals will be produced.
-- `isRustLibraryAvailable()` checks library loading only.
-- `await isRustGpuAvailable()` checks whether a GPU backend (Metal/Vulkan/DX12)
-  is available for acceleration. When `NEAT_AI_DISCOVERY_GPU` disables the GPU
-  it does not probe at all and returns `false` (Issue #4200).
-- `await getGpuBackendInfo()` returns details about the selected GPU backend.
-  The lifecycle GPU probe runs on a native thread; library enablement alone does
-  not start a probe. `getRustGpuBackend()` also returns a promise.
-- `getDiscoveryVersion()` returns the cached Rust library version string.
-- Library loading is dynamic via Deno FFI (`.dylib` / `.so` / `.dll`).
+- A run and a discovery need `libneat_ai`. Where it is missing, they stop with a
+  `DiscoveryError` that names the folders that were searched.
+- A search opens its own GPU process, through the program `neat_ai` that is
+  installed with the library, and ends it when it is done.
+- `await getGpuBackendInfo()` says whether there is a GPU, and what reaches it
+  or why there is none.
 
 > [!NOTE]
-> `isRustDiscoveryEnabled()` requires the native library to be loadable. Backend
-> selection is automatic via wgpu (Metal on macOS, Vulkan on Linux, DX12 on
-> Windows), but an adapter **is** required: without one, the analysis refuses
-> every pass and discovery yields no proposals.
+> The library alone does not mean that discovery finds anything. The analysis
+> runs on a GPU only (Metal on macOS, Vulkan on Linux, DX12 on Windows). Without
+> one it refuses every pass, and discovery has no proposals.
 
 ### Discoveries and trainings
 

@@ -10,6 +10,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use common::{fields, given, list, number, text};
+use neat_ai::discovery::gpu::Gpu;
 use neat_ai::discovery::log::Level;
 use neat_ai::discovery::recording::ChunkSize;
 use neat_ai::discovery::search::{Control, Found, Limits, Outcome, Search, Usage};
@@ -88,7 +89,7 @@ fn setting(recorded: &JsonValue, files: usize) -> (TempDir, Search) {
         cost_of_growth: 1e-7,
         cost_name: "MSE".to_string(),
         memory: Limits::default(),
-        gpu: Err(NO_GPU.to_string()),
+        gpu: Gpu::Missing(NO_GPU.to_string()),
         verbose: true,
         // One that chooses as the TypeScript happened to.
         seed: Some(8),

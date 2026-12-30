@@ -1,8 +1,9 @@
 /**
  * `NEAT_AI_DISCOVERY_GPU=off` must keep NEAT-AI away from the GPU (Issue #4200).
  *
- * Both the GPU probe and the analysis of neurons create a Vulkan wgpu instance, which loads Mesa and libLLVM into the process and can abort it
- * (SIGABRT). The variable is read in-process, so each case runs the real
+ * Both the GPU probe and the analysis of neurons create a Vulkan wgpu instance,
+ * which loads Mesa and libLLVM into the process and can abort it (SIGABRT), so a
+ * process of its own does both. The variable is read in-process, so each case runs the real
  * library path in a child process whose environment starts cleared. The
  * parent then checks what the child reports and which GPU driver libraries
  * it has mapped.
@@ -18,11 +19,13 @@
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl } from "@std/path/from-file-url";
-import { DISCOVERY_GPU_ENV } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryGpuPolicy.ts";
 import {
   currentGpuLibraries,
   mappedGpuLibraries,
 } from "./_discoveryGpuLibs.ts";
+
+/** The variable that keeps discovery off the GPU. */
+const DISCOVERY_GPU_ENV = "NEAT_AI_DISCOVERY_GPU";
 
 /** Whether this run must exercise a real Discovery library. */
 const REQUIRE_LIB = Deno.env.get("NEAT_AI_DISCOVERY_REQUIRE_LIB") === "1";
@@ -33,11 +36,6 @@ interface ChildReport {
   libraryAvailable: boolean;
   /** `getGpuBackendInfo()` in the child. */
   info: { available: boolean; reason?: string };
-  /**
-   * Why an analysis of neurons failed in the child, or null when the child was
-   * not started with `boundaryOnly`.
-   */
-  failure: string | null;
   /**
    * One full `recordDirectory` discovery pass in the child (Issue #4200
    * criterion 1), or null when the child was started with `runAnalysis` false.
@@ -51,12 +49,6 @@ interface ChildReport {
   gpuLibs: string[];
 }
 
-const LIBRARY_URL = new URL(
-  "../../src/architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts",
-  import.meta.url,
-).href;
-const NEAT_AI_URL =
-  new URL("../../src/utils/NeatAiLibrary.ts", import.meta.url).href;
 const GPU_LIBS_URL = new URL("./_discoveryGpuLibs.ts", import.meta.url).href;
 const CONFIG_PATH = fromFileUrl(new URL("../../deno.json", import.meta.url));
 
@@ -71,34 +63,12 @@ const CONFIG_PATH = fromFileUrl(new URL("../../deno.json", import.meta.url));
 async function runChild(
   env: Record<string, string>,
   runAnalysis: boolean,
-  boundaryOnly = false,
 ): Promise<ChildReport> {
-  // `boundaryOnly` sends one deliberately unreadable request to the native
-  // analysis boundary: it is admitted (or refused for configuration) before the
-  // missing dataset fails it, and no discovery pass is run.
-  const analysisCode = boundaryOnly
-    ? `await failureOf(callNeatAiAsync("discovery.analyseNeurons", {
-        recording: "/nonexistent/gpu-on.parquet",
-        creature: {
-          neurons: [{ uuid: "output-0", type: "output", squash: "IDENTITY", bias: 0 }],
-          synapses: [{ fromUUID: "input-0", toUUID: "output-0", weight: 0.4 }],
-          input: 1,
-          output: 1,
-        },
-        neurons: ["output-0"],
-        costName: "MSE",
-        gpuLifecycle: lib.openDiscoveryGpuLifecycle().id,
-      }))`
-    : "null";
-  const discoveryPassCode = runAnalysis && !boundaryOnly
-    ? "await runDiscoveryPass()"
-    : "null";
+  const discoveryPassCode = runAnalysis ? "await runDiscoveryPass()" : "null";
   const code = `
 (async () => {
-  const lib = await import(${JSON.stringify(LIBRARY_URL)});
-  const { callNeatAiAsync } = await import(${JSON.stringify(NEAT_AI_URL)});
-  const failureOf = (analysis) =>
-    analysis.then(() => null, (error) => error.message);
+  const { getGpuBackendInfo } = await import("@discovery/DiscoveryGpu.ts");
+  const { findNeatAiLibrary } = await import("@utils/NeatAiLibrary.ts");
   const gpu = await import(${JSON.stringify(GPU_LIBS_URL)});
   const { recordDirectory } = await import(
     "@architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts"
@@ -152,13 +122,12 @@ async function runChild(
     }
   }
 
-  const libraryAvailable = lib.isRustDiscoveryEnabled();
-  const info = await lib.getGpuBackendInfo();
-  const failure = ${analysisCode};
+  const libraryAvailable = findNeatAiLibrary() !== undefined;
+  const info = await getGpuBackendInfo();
   const discoveryPass = ${discoveryPassCode};
   const gpuLibs = gpu.currentGpuLibraries();
   console.log(
-    JSON.stringify({ libraryAvailable, info, failure, discoveryPass, gpuLibs }),
+    JSON.stringify({ libraryAvailable, info, discoveryPass, gpuLibs }),
   );
 })();
 `;
@@ -198,8 +167,8 @@ const gpuOff = await runChild(
   true,
 );
 const gpuUnset = await runChild({}, false);
-// The supported explicit on-values, through the real probe and the analysis
-// boundary. A GPU need not exist: the point is that none is refused as invalid
+// The supported explicit on-values, through the real probe and a full discovery
+// pass. A GPU need not exist: the point is that none is refused as invalid
 // configuration, which is how Discovery treats any value it does not parse.
 const GPU_ON_VALUES = ["on", "auto", " ON "] as const;
 const gpuOn = new Map<string, ChildReport>(
@@ -207,7 +176,7 @@ const gpuOn = new Map<string, ChildReport>(
     GPU_ON_VALUES.map(async (value) =>
       [
         value,
-        await runChild({ [DISCOVERY_GPU_ENV]: value }, true, true),
+        await runChild({ [DISCOVERY_GPU_ENV]: value }, true),
       ] as const
     ),
   ),
@@ -336,33 +305,27 @@ for (const value of GPU_ON_VALUES) {
       !(report.info.reason ?? "").includes(DISCOVERY_GPU_ENV),
       `probe reason must not blame ${DISCOVERY_GPU_ENV}: ${report.info.reason}`,
     );
-    // The deliberately unreadable dataset makes the call fail, so the failure
-    // text must be about that and never about configuration.
-    assert(report.failure !== null, "there is nothing to analyse");
-    const error = report.failure;
+    // Without a GPU the pass says so, and never that the value is wrong or that
+    // the process with the GPU cannot start.
+    assert(report.discoveryPass?.completed, "the child runs one pass");
+    const said = report.discoveryPass.lines.join("\n");
+    assert(
+      !said.includes(DISCOVERY_GPU_ENV) &&
+        !/invalid.{0,20}(gpu|config)|gpu.{0,20}invalid|configuration/i.test(
+          said,
+        ),
+      `the search must not be refused for configuration: ${said}`,
+    );
     if (REQUIRE_LIB) {
-      assert(
-        !/GPU process unavailable|executable missing|version does not match/i
-          .test(report.info.reason ?? ""),
-        report.info.reason,
-      );
-      assert(
-        !/GPU process unavailable|executable missing|version does not match/i
-          .test(error),
-        error,
-      );
+      const broken =
+        /GPU process unavailable|executable missing|version does not match/i;
+      assert(!broken.test(report.info.reason ?? ""), report.info.reason);
+      assert(!broken.test(said), said);
       assertEquals(
         report.gpuLibs,
         [],
         "GPU-enabled work must not map a driver into the evolution process",
       );
     }
-    assert(
-      !error.includes(DISCOVERY_GPU_ENV) &&
-        !/invalid.{0,20}(gpu|config)|gpu.{0,20}invalid|configuration/i.test(
-          error,
-        ),
-      `analysis must not be refused for configuration: ${error}`,
-    );
   });
 }
