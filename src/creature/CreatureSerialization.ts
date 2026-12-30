@@ -221,10 +221,6 @@ export function exportSnapshotJSON(creature: Creature): CreatureExport {
  *
  *  - `compactCreature(...)`: the input may carry backward synapses on
  *    purpose so compaction can strip them (Issue #956).
- *  - `applyChangeToCreature(...)` (discovery): candidate creatures may
- *    intentionally carry illegal hints that the combiner is meant to
- *    filter; serialising the candidate is part of the filtering work,
- *    not a save.
  *  - Diagnostic write paths after a validation failure: we are already
  *    on an error path and want to capture the offending creature for
  *    triage; throwing again here would replace the upstream error.
@@ -549,8 +545,7 @@ function forwardOnlyHiddenLacksInbound(creature: Creature): boolean {
  *    creatures legitimately carry such edges.
  *  - `"never"`: legacy strip-and-warn. Reserved for repair tools and
  *    diagnostic paths that intentionally process corrupt input
- *    (`compactCreature`, `applyChangeToCreature`, `Upgrade`,
- *    Diagnostics).
+ *    (`compactCreature`, `Upgrade`, Diagnostics).
  */
 export type ThrowOnRecurrent = "always" | "forwardOnly" | "never";
 
@@ -859,8 +854,7 @@ export function loadFrom(
       }
       // throwOnRecurrent === "never": legacy strip + warn path,
       // reserved for repair tools that intentionally ingest corrupt
-      // input (compactCreature, applyChangeToCreature, Upgrade,
-      // Diagnostics).
+      // input (compactCreature, Upgrade, Diagnostics).
       getLogger().error(
         `🚨 [loadFrom] Stripping recurrent synapse ${from}->${to} ` +
           `(fromUUID=${fromIdLabel}, toUUID=${toIdLabel}, depth=${depth}) ` +

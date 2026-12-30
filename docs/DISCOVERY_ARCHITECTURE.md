@@ -220,24 +220,13 @@ graph TD
 
     subgraph candidates["Candidate Building"]
         DC["DiscoveryCandidates.ts\nCandidate building coordinator"]:::candidates
-        CC["CandidateCreation.ts\nSingle-step builders"]:::candidates
-        CAO["CandidateApplicationOps.ts\nLow-level structural ops"]:::candidates
-        CMB["CombinedCandidates.ts\nMulti-step combination builders"]:::candidates
-        CMBB["CombinedCandidateBuilders.ts\nPer-category combination logic"]:::candidates
-        CFS["CombinedFromSuccessful.ts\nPhase 2 combination orchestrator"]:::candidates
-        CIR["CacheInformedRemovalCandidates.ts\nMulti-removal from cache"]:::candidates
-        SFC["SupplementFromCache.ts\nHistorical success supplementation"]:::candidates
-        CA["CandidateApplication.ts\nValidate-then-fix strategy"]:::candidates
+        NC["neat-ai crate (Rust), construction/\nSingles, combinations, additions from\nthe success cache, descriptions, replay"]:::candidates
 
-        DC --> CC --> CAO
-        DC --> CMB --> CMBB
-        DC --> CFS & CIR & SFC & CA
+        DC --> NC
     end
 
-    subgraph filtering["Candidate Filtering & Scoring"]
+    subgraph filtering["Candidate Filtering"]
         CF["CandidateFiltering.ts\nFailure-cache lookups, then the choice in Rust"]:::filtering
-        CS["CandidateScoring.ts\nExpected improvement calculations"]:::filtering
-        CD["CandidateDescriptions.ts\nHuman-readable descriptions"]:::filtering
     end
 
     subgraph caching["Cache Layer"]
@@ -259,13 +248,14 @@ graph TD
     end
 
     subgraph replayGroup["Replay System"]
-        REA["ReplayEntryApplication.ts\nReconstruct candidates from cache"]:::replay
         RH["ReplayHelpers.ts\nCache replay utilities"]:::replay
         DRR["DiscoveryReplayRunner.ts\nReplay orchestration"]:::replay
         DRRT["DiscoveryReplayRunnerTypes.ts\nReplay type definitions"]:::replay
 
-        DRR --> REA & RH & DRRT
+        DRR --> RH & DRRT
     end
+
+    DRR --> DC
 
     subgraph utils["Utilities"]
         PDQ["PriorityDiscoveryQueue.ts\nTask queue management"]:::utilities
@@ -278,7 +268,7 @@ graph TD
     end
 
     DR --> DC
-    DR --> CF & CS & CD
+    DR --> CF
     DR --> SC & FC & DCE
     DR --> DD & DES & DF & DPV
     DR --> DRR
@@ -341,7 +331,6 @@ waits past the 60 s barrier bound had the same exposure before.
 graph TD
     classDef ffi fill:#e07b53,stroke:#c0392b,color:#fff
     classDef structure fill:#3498db,stroke:#2980b9,color:#fff
-    classDef application fill:#2ecc71,stroke:#27ae60,color:#fff
     classDef recording fill:#f39c12,stroke:#e67e22,color:#fff
     classDef focus fill:#9b59b6,stroke:#8e44ad,color:#fff
     classDef perf fill:#1abc9c,stroke:#16a085,color:#fff
@@ -367,17 +356,6 @@ graph TD
         DS --> DSA & DSR & DSB & DST
     end
 
-    subgraph appOps["Application Operations"]
-        DAP["DiscoveryApplication.ts\nBarrel re-export"]:::application
-        DSO["DiscoverySynapseOps.ts\nSynapse add/remove"]:::application
-        DNA["DiscoveryNeuronAddition.ts\nNeuron insertion & squash changes"]:::application
-        DNR["DiscoveryNeuronRemoval.ts\nCandidate policy over core prune_neuron"]:::application
-        DV["DiscoveryValidation.ts\nValidation & issue recording"]:::application
-
-        DAP --> DSO & DNA & DNR & DV
-    end
-
-    ACSC["ApplyCoordinatedStructuralCandidate.ts\nEpistatic group application"]:::structure
     CSC["CoordinatedStructuralCandidate.ts\nCoordinated operation types"]:::structure
     DRS["DiscoverResult.ts\nFFI result wrapper"]:::structure
 
@@ -417,7 +395,7 @@ graph TD
         DLG --> DLC
     end
 
-    DS --> DAP & ACSC & CSC & DRS
+    DS --> CSC & DRS
     DS --> DRC & FS
     DS --> RAC & RFD & SDB & DP
     DS --> DDF & DLG & PD & CON
@@ -436,20 +414,18 @@ flowchart TD
         RDO["RustDiscoveryOperations.ts"]:::arch
         PQ["recordDiscovery() &rarr; Parquet files on disk"]:::data
         AP["analyzeParallel() &rarr; DiscoverResult (suggestions)"]:::data
-        DST["DiscoverStructure.ts\naddHelpfulSynapses(), addHelpfulNeurons()\nchangeSquash(), removeLowImpactNeuron()\nremoveHarmfulNeuron()"]:::arch
 
         RDO --> PQ & AP
-        AP --> DST
     end
 
     subgraph discDir["src/discovery/"]
-        DCB["DiscoveryCandidates.ts\nbuildDiscoveryCandidates(creature, discoveryResult)"]:::disc
+        DCB["DiscoveryCandidates.ts\nbuildDiscoveryCandidates(creature, discoveryResult),\nmade by the neat-ai crate (Rust)"]:::disc
         CFL["CandidateFiltering.ts\nfilterCandidatesForEvaluation(candidates, threadCount, config, deps)"]:::disc
         DRE["DiscoveryRunnerEvaluation.ts\nevaluateDiscoveryTasks(candidates, workers)"]:::disc
         CER["SuccessCache.ts / FailureCache.ts\ncacheEvaluationResults(results)"]:::cache
     end
 
-    DST --> DCB --> CFL --> DRE --> CER
+    AP --> DCB --> CFL --> DRE --> CER
 ```
 
 ## 🔁 Candidate Lifecycle
@@ -517,15 +493,13 @@ stateDiagram-v2
 
 ### ✂️ Hidden-neuron removal is NEAT-AI-core's (Issue #3975)
 
-`remove-neuron` and `remove-low-impact` no longer carry a TypeScript rewrite.
-`removeHarmfulNeuron` / `removeLowImpactNeuron` hand the creature to
-NEAT-AI-core's `prune_neuron` through `src/wasm/WasmPruneNeuron.ts`, and core
-owns the whole rewrite: the mean bias fold, cutting the neuron and every edge
-naming it, pruning the memetic entries that stop naming live structure, the
-cleanup cascade, canonicalisation, and validating the stable result. There is no
-fallback rewrite behind it — a refusal (`PROTECTED_NEURON`, `UNKNOWN_NEURON`, …)
-is read as "no change", exactly as a candidate that failed validation always
-was.
+For `remove-neuron` and `remove-low-impact`, the `neat-ai` crate hands the
+creature to NEAT-AI-core's `prune_neuron`, and core owns the whole rewrite: the
+mean bias fold, cutting the neuron and every edge naming it, pruning the memetic
+entries that stop naming live structure, the cleanup cascade, canonicalisation,
+and validating the stable result. There is no fallback rewrite behind it — a
+refusal (`PROTECTED_NEURON`, `UNKNOWN_NEURON`, …) is read as "no change",
+exactly as a candidate that failed validation always was.
 
 Discovery keeps what core deliberately does not own — candidate selection, the
 Discovery-emitted compensation payload (applied before the rewrite, because it
@@ -533,31 +507,27 @@ is the caller's own measurement), the `IF`-routing behaviour guard, the overflow
 clamp over what core hands back, and the accept/reject decision.
 
 **Where the boundary stops.** Core owns the _single-neuron_ rewrite only. Two
-neighbouring paths currently run in TypeScript, pending the
-[discovery-cycle migration](TS_RUST_MIGRATION.md#-migration-roadmap):
+neighbouring paths are the crate's own, in `neat-ai/src/discovery/construction/`
+(Issue #4470):
 
-- `applyCoordinatedStructuralCandidate` applies an ordered, all-or-nothing plan
-  of dependent edits, of which `removeNeuron` is one op. Its intermediate states
-  are legitimately incomplete, so handing each op to a rewrite that
-  canonicalises and validates would reject plans that are valid as a whole.
-- `applyRemoveNeuron` replays an already-accepted removal onto a second creature
-  when a combined candidate stacks two singles. It diffs base against candidate
-  rather than removing anything itself — but since core also edits the neurons
-  that _survive_ a removal, that diff must carry the survivor rewrite (type,
-  bias, squash and existing-synapse weight), not membership alone.
+- `coordinated.rs` applies an ordered, all-or-nothing plan of dependent edits,
+  of which `removeNeuron` is one op. Its intermediate states are legitimately
+  incomplete, so handing each op to a rewrite that canonicalises and validates
+  would reject plans that are valid as a whole.
+- `transplant.rs` repeats an already-accepted change on a second creature when a
+  combined candidate stacks two singles. It compares base and candidate rather
+  than removing anything itself. Because core also edits the neurons that
+  _survive_ a removal, that comparison carries their new type, bias, squash and
+  weights too, not only which neurons are left.
 
 The mutation operators already prune in core, through
-`src/mutate/MutationTurn.ts`. Discovery
-`src/architecture/ErrorGuidedStructuralEvolution/DiscoverySynapseOps.ts` still
-filters the nominated edge in TypeScript and calls core-backed orphan cleanup;
-its candidate application moves with the discovery cycle.
+`src/mutate/MutationTurn.ts`.
 
 ```mermaid
 flowchart LR
-  C["Candidate<br/>(uuid + measurements)"] --> P["applyRemoveNeuronCompensation<br/>caller's own remedy"]
-  P --> A["corePruneNeuron<br/>WasmPruneNeuron.ts"]
-  A --> R["core prune_neuron —<br/>fold, cut, prune memetic,<br/>cascade, validate"]
-  R -->|refusal| N["undefined — no change"]
+  C["Candidate<br/>(uuid + measurements)"] --> P["compensation<br/>caller's own remedy"]
+  P --> R["core prune_neuron —<br/>fold, cut, prune memetic,<br/>cascade, validate"]
+  R -->|refusal| N["no candidate"]
   R -->|creature| G["behaviour guard +<br/>accept / reject"]
 ```
 
@@ -574,10 +544,11 @@ flowchart LR
 When a structural change is applied to a creature clone, the pipeline uses a
 two-step validation approach:
 
-1. **Validate only** — Call `validate()` without `fix()`. If validation passes,
+1. **Validate only** — NEAT-AI-core checks the creature as it is. If it passes,
    the modification logic is correct.
-2. **Fix as fallback** — If validation fails, call `fix()` to repair structural
-   issues. This indicates a bug in the modification logic worth investigating.
+2. **Repair as fallback** — If it fails, core's `Creature::repair` puts the
+   structure right, and the log says so. This indicates a bug in the
+   modification logic worth investigating.
 
 > [!TIP]
 > Creatures at version 2.x/3.x are upgraded to 4.x when forward-only topology is
@@ -892,7 +863,7 @@ Rust-side brake at all, which is exactly the failure #3432 shipped it for. The
 external Discovery runner already computes a host-derived budget, so
 `createNeatConfig` reads it from the environment automatically — the
 `workerThreadCap` pattern of `DISCOVERY_WORKER_ENVELOPE_MB`
-(`src/config/AnalysisMemoryBudgetEnv.ts`):
+(`neat-ai/src/options/environment.rs`):
 
 | Variable                              | Maps to                      | Behaviour                                                            |
 | ------------------------------------- | ---------------------------- | -------------------------------------------------------------------- |
@@ -905,8 +876,8 @@ default rather than applying a nonsensical budget or crashing startup.
 
 ```mermaid
 flowchart LR
-    RUN["Discovery runner<br/>exports DISCOVERY_ANALYSIS_MEMORY_BUDGET_MB"] --> RES["resolveAnalysisMemoryBudgetEnvMb()"]
-    RES -->|positive int| MERGE["mergeAnalysisMemoryBudgetDefault()"]
+    RUN["Discovery runner<br/>exports DISCOVERY_ANALYSIS_MEMORY_BUDGET_MB"] --> RES["createNeatConfig<br/>(Rust)"]
+    RES -->|positive int| MERGE["used when the option is left out"]
     RES -->|invalid| WARN["warn + fall back to default"]
     OPT["memory.maxAnalysisMemoryMb option"] -->|wins| MERGE
     MERGE --> CFG["config.memory.maxAnalysisMemoryMb"]

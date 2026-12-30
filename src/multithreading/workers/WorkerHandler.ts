@@ -16,8 +16,9 @@
  * problems: a worker that fails to initialise rejects its pending work with the
  * captured error rather than hanging or reporting an empty result.
  */
+import type { CrossoverOptions } from "@breed/CrossoverOptions.ts";
 import { assert } from "@std/assert";
-import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
+import { seedForElsewhere } from "@utils/RandomNumberGenerator.ts";
 import { addTag, getTag } from "@stsoftware/tags/mod";
 import type { CostName } from "@costs";
 import type { Creature } from "@creature";
@@ -203,10 +204,8 @@ export interface RequestData {
     mother: CreatureExport;
     /** Father creature export object (passed directly, no JSON serialisation) */
     father: CreatureExport;
-    /** Genetic compatibility threshold for crossover */
-    geneticCompatibilityThreshold: number;
-    /** Whether to create forward-only offspring */
-    forwardOnly: boolean;
+    /** How to cross them. */
+    options: CrossoverOptions;
   };
   /**
    * Both compaction variants of one creature (Issue #4316). The main thread
@@ -719,27 +718,19 @@ export class WorkerHandler
    *
    * @param mother - The mother creature
    * @param father - The father creature
-   * @param geneticCompatibilityThreshold - Threshold for genetic compatibility
-   * @param forwardOnly - Whether to create forward-only offspring
+   * @param options - How to cross them
    * @returns Promise resolving to the response data
    */
-  breed(
-    mother: Creature,
-    father: Creature,
-    geneticCompatibilityThreshold: number,
-    forwardOnly: boolean,
-  ) {
+  breed(mother: Creature, father: Creature, options: CrossoverOptions) {
     // Allocate before dispatch so worker scheduling cannot choose the seed.
-    const rng = getRandomNumberGenerator();
-    const seed = rng.seeded ? rng.randomInt(1, 0xFFFF_FFFF) : undefined;
+    const seed = seedForElsewhere();
     const data: RequestData = {
       taskID: this.taskID++,
       breed: {
         seed,
         mother: mother.exportJSON(),
         father: father.exportJSON(),
-        geneticCompatibilityThreshold,
-        forwardOnly,
+        options,
       },
     };
 

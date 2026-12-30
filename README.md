@@ -273,12 +273,11 @@ if (result.improvement) {
 }
 ```
 
-`discoveryDir()` needs NEAT-AI's Rust library, `libneat_ai`, which
-`./scripts/runlib.sh` in this repository installs.
+Evolution, `scoreDir()` and discovery need NEAT-AI's own Rust library,
+`libneat_ai`, which `./scripts/runlib.sh` in this repository installs.
 [NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) is built
-into it. Without the library the discovery phase is skipped — `activate()`,
-training, and evolution still run end-to-end in WASM. See
-[docs/troubleshooting/DISCOVERY.md](./docs/troubleshooting/DISCOVERY.md).
+into it. `activate()` runs in WASM and does not need it. See
+[docs/troubleshooting/DISCOVERY.md](./docs/troubleshooting/DISCOVERY.md#-installing-libneat_ai).
 
 > [!TIP]
 > For distributed, multi-machine workflows that accumulate small improvements

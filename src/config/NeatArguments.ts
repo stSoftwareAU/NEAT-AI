@@ -207,8 +207,8 @@ export interface NeatArguments {
    *
    * Must be >= 1 and < threads when threads > 2.
    * When threads <= 2, partitioning is disabled and all workers are shared.
-   * Defaults to `2` (`DEFAULT_HEAVY_TASK_WORKER_COUNT` in `NeatConfig.ts`),
-   * kept in sync with the default thread count offset in `createNeatConfig`.
+   * Defaults to `2`, which is also what the default `threads` adds to the
+   * number of cores.
    */
   heavyTaskWorkerCount: number;
 
@@ -375,8 +375,9 @@ export interface NeatArguments {
    * instead of standard neuron-level crossover (Issue #2175).
    *
    * When genetic compatibility between two parents falls below this value,
-   * the offspring preserves the mother's full topology and blends
-   * input/output connection weights from both parents. This produces
+   * counted after `syntheticAlignmentThreshold` has matched them, the offspring
+   * preserves the mother's full topology and blends input/output connection
+   * weights from both parents. This produces
    * more meaningful gene transfer for genetically incompatible creatures
    * (e.g., creatures from different islands with no shared neuron UUIDs).
    *
@@ -391,7 +392,7 @@ export interface NeatArguments {
    * When a father's neurons are also matched to the mother's by where they sit
    * in the network (Issues #2609, #2613, #2614).
    *
-   * `createCompatibleFather*` does so when the share of hidden neurons the two
+   * `createCompatibleFatherFromCreatures` does so when the share of hidden neurons the two
    * parents have in common is **below** this value. It gives structurally
    * similar but genetically incompatible parents real crossover anchor points.
    * At or above the value, neurons match by UUID and by having the same

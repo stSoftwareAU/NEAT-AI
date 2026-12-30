@@ -50,18 +50,3 @@ export interface CompatibilityGatingConfig {
 export type RequiredCompatibilityGatingConfig = Required<
   CompatibilityGatingConfig
 >;
-
-/**
- * Default values for compatibility gating.
- *
- * Issue #2455: enabled by default with `power: 1.5` and `maxDraws: 3`,
- * tuned to favour compatible pairings while still allowing rare
- * exploratory hybrids. Set `enabled: false` or `power: 0` to restore
- * the prior lowest-compatibility selection behaviour.
- */
-export const DEFAULT_COMPATIBILITY_GATING_CONFIG:
-  RequiredCompatibilityGatingConfig = {
-    enabled: true,
-    power: 1.5,
-    maxDraws: 3,
-  };

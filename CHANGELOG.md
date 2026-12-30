@@ -105,6 +105,26 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   library's place. `./quality.sh --skip-discovery` is gone, because every test
   run builds the library. See
   [troubleshooting](docs/troubleshooting/DISCOVERY.md#-installing-libneat_ai).
+- **Issue #4470:** Rust, in `libneat_ai`, builds discovery's candidates: added
+  synapses and neurons, changed squashes, removals, coordinated plans, combined
+  candidates, and those that the caches supply. It also applies a cached entry
+  for replay. The TypeScript that did is deleted. The same proposals give the
+  same candidates, in the same order and with the same tags and descriptions.
+  Update the library together with the package: `./scripts/runlib.sh`.
+
+  Five things differ:
+
+  - A proposal that cannot be used is left out with a line in the log. Before,
+    some of them stopped the whole build, and one that named a squash that does
+    not exist gave a creature that could not run.
+  - A coordinated plan that changes the number of outputs, leads a synapse to an
+    input, or adds a neuron named like an input is refused.
+  - The memetic record is cleared when synapses or neurons are added or a squash
+    changes, because it describes the network from before the change.
+  - A neuron that core could not remove no longer changes its neighbours'
+    weights.
+  - A creature that is not valid after its change is repaired by core.
+
 - **Issue #4469:** Rust, in `libneat_ai`, chooses which discovery candidates to
   try, and the TypeScript that did is deleted. The same random numbers choose
   the same candidates and log the same lines, with one difference: a description
@@ -157,6 +177,10 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   action, in place of a copy of the same steps in each workflow. A refused push
   or a GitHub that cannot be reached still fails the job, and the token is still
   given to git for that one command only.
+- **NEAT-AI-core#1116:** the secret scan is NEAT-AI-core's shared one, so the
+  whole family runs one gitleaks version and Dependabot moves it. A pull request
+  whose commits the scan cannot see now fails. A manual run scans what the
+  branch adds to `Develop`. `scripts/gitleaks-scan.sh` is gone.
 - **NEAT-AI-core#1106:** the Semgrep pull request scan is NEAT-AI-core's shared
   action, so the family keeps one Semgrep version. It scans the whole repository
   with the same three rule packs.
@@ -322,6 +346,28 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `await-breeding-reply` per worker queue) instead of `untracked`.
 
 ### Fixed
+
+- **Issue #4617:** combining the discovery candidates that did better is as fast
+  as it was before the move to Rust. Combinations that begin with the same
+  changes share them, instead of each making them again from the creature. Ten
+  successes on a creature of 2,000 hidden neurons take 8 seconds, not 29. A
+  change that cannot be made, or needs a repair, is now said once in the log and
+  not once for each combination that begins with it.
+- **Issue #4607:** ordinary breeding now follows
+  `interSpeciesCrossoverThreshold` (default `0.1`), with workers and without. It
+  was left out, so parents that share almost no neurons were grafted. With the
+  default `syntheticAlignmentThreshold` few parents are that far apart, because
+  the father is matched to the mother first. `0` switches it off, as before.
+- **Issue #4614:** discovery works again on a large creature with many
+  candidates. Since 9.1.148 all the candidates came back from the Rust library
+  in one text, and 128 of a creature with 11,370 hidden neurons are longer than
+  V8 allows ("buffer exceeds maximum length"). Each creature now crosses in a
+  text of its own, also when the successful ones are combined. This needs the
+  library of the same version.
+
+- **Issue #4549:** `createNeatConfig()` works before the WebAssembly is loaded,
+  and without it. Since 9.1.122 it stopped with "requires the NEAT-AI-core WASM
+  bundle".
 
 - **Issue #4523:** training a forward-only creature with synthetic synapses no
   longer fails when its neurons are not listed in order of depth. Pairs that
@@ -502,6 +548,25 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   existing neuron's identity.
 
 ### Removed
+
+- **Issue #4494 (breaking):** the options of evolution are read and checked in
+  Rust, in the `neat-ai` crate, and the TypeScript parsers, defaults and checks
+  are deleted. `createNeatConfig` needs `libneat_ai` and says how to get it when
+  it is missing. Every option with its default and limits is in
+  `docs/EVOLVE_OPTIONS.md`.
+  - Gone from the API: `DEFAULT_MCMC_CONFIG`,
+    `DEFAULT_DIVERSITY_AWARE_MCMC_CONFIG`, `DEFAULT_SELECTION_PRESSURE_CONFIG`,
+    `DEFAULT_PARALLEL_EVALUATION_CONFIG`, `DEFAULT_DISK_SPACE_CONFIG` and
+    `DEFAULT_OUTPUT_RANGE_PENALTY_WEIGHT`. Leave a field out to get its default,
+    or read it from the result: `createNeatConfig({}).mcmc`.
+  - These answers change on purpose. An on/off option given something else
+    becomes `true` or `false`, and `feedbackLoop` then sets
+    `disableRandomSamples` too. A folder of `null` is no folder.
+    `memory.maxAnalysisMemoryMb: undefined` takes the environment's value, as
+    leaving it out does. An unknown `selection` is refused at once, as is a
+    `costName`, folder, `focusList`, `outputRanges` or `rustScorer.env` of the
+    wrong type. A bad `mcmcAdvantageMode` is a `ConfigurationError`, no longer a
+    plain `Error`.
 
 - **Issue #4477 (breaking):** `geneticCompatibility` now runs in `neat-core`
   (`genetic_compatibility`), and the TypeScript that compared two parents'

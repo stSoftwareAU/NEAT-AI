@@ -493,14 +493,6 @@ export interface FooConfig {
  * Used internally after defaults are applied.
  */
 export type RequiredFooConfig = Required<FooConfig>;
-
-/**
- * Default values for foo configuration.
- */
-export const DEFAULT_FOO_CONFIG: RequiredFooConfig = {
-  bar: 42,
-  baz: true,
-};
 ```
 
 ### Step 2: 🔗 Add to NeatArguments
@@ -519,34 +511,34 @@ In `src/config/NeatOptions.ts`:
 2. For CLI-compatible options, wrap numeric fields with `CoerceNumeric<>`.
 3. Add the config name to both `Omit` lists.
 
-### Step 4: 🔍 Parse in NeatConfig
+### Step 4: 🔍 Give It a Default and Limits
 
-In `src/config/NeatConfig.ts`, parse numeric values using the IIFE pattern:
+The Rust crate reads every option. Add the group to
+`neat-ai/src/options/config.rs`, with each field's default and limits, and then
+a field for it in `EvolveConfig`:
 
-```typescript
-const fooConfig: RequiredFooConfig = (() => {
-  const result: RequiredFooConfig = {
-    ...DEFAULT_FOO_CONFIG,
-    ...options.fooConfig,
-  };
-
-  if (options.fooConfig?.bar !== undefined) {
-    result.bar = parseNumber(options.fooConfig.bar, "fooConfig.bar");
-  }
-
-  return result;
-})();
+```rust
+options! {
+    /// How foo behaves.
+    pub struct Foo {
+        /// What it does.
+        bar: u64 = "bar", count("Foo bar", 42, 0);
+        /// What it does.
+        baz: bool = "baz", switch(true);
+    }
+}
 ```
 
 ### Step 5: ✅ Validate
 
-Add cross-field validation after the config object is created, before
-`validate()` is called.
+A pair of options that must agree goes in `neat-ai/src/options/agree.rs`.
 
 ### Step 6: 🧪 Add Tests
 
-Create `test/config/FooConfig.ts` with tests for default values, custom
-overrides, and validation errors.
+Add the fields to [`docs/EVOLVE_OPTIONS.md`](docs/EVOLVE_OPTIONS.md), which a
+test compares with the code, and a row to
+`settings_given_together_are_kept_and_the_others_stay_as_usual` in
+`neat-ai/tests/evolve_options.rs`, with a test of each refusal beside it.
 
 ## ⚡ Adding Activation Functions
 

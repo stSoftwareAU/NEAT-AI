@@ -1288,8 +1288,9 @@ dependencies = [
 
 [[package]]
 name = "neat-ai"
-version = "9.1.151"
+version = "9.1.161"
 dependencies = [
+ "getrandom",
  "icu_collator",
  "jiff",
  "neat-core",
@@ -1300,20 +1301,20 @@ dependencies = [
 
 [[package]]
 name = "neat-compact-f32"
-version = "0.48.4"
-source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.48.4#38b42af23956cc8f68bd9362502752336d3ca876"
+version = "0.50.14"
+source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.50.14#b5dda65a4b072547b12a7beb50cd154adf21f489"
 
 [[package]]
 name = "neat-compact-f32"
-version = "0.50.11"
-source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.50.11#684b07b6d43909deb731c9cae5c179fcd8a0fa7f"
+version = "0.50.21"
+source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.50.21#9bc248371b85c8cc89014d1d6385545cbc2757a7"
 
 [[package]]
 name = "neat-core"
-version = "0.48.4"
-source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.48.4#38b42af23956cc8f68bd9362502752336d3ca876"
+version = "0.50.21"
+source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.50.21#9bc248371b85c8cc89014d1d6385545cbc2757a7"
 dependencies = [
- "neat-compact-f32 0.48.4",
+ "neat-compact-f32 0.50.21",
  "serde",
  "serde_json",
  "sha2",
@@ -1322,8 +1323,8 @@ dependencies = [
 
 [[package]]
 name = "neat_ai_discovery"
-version = "0.74.413"
-source = "git+https://github.com/stSoftwareAU/NEAT-AI-Discovery?rev=6a07bd2c77cf9dd140a02fb76e2c75db86f8dc8b#6a07bd2c77cf9dd140a02fb76e2c75db86f8dc8b"
+version = "0.74.414"
+source = "git+https://github.com/stSoftwareAU/NEAT-AI-Discovery?rev=b535c8083f588e61463de876eefd031c011d3b39#b535c8083f588e61463de876eefd031c011d3b39"
 dependencies = [
  "anyhow",
  "arrow",
@@ -1332,7 +1333,7 @@ dependencies = [
  "dashmap",
  "libc",
  "lz4_flex",
- "neat-compact-f32 0.50.11",
+ "neat-compact-f32 0.50.14",
  "parking_lot",
  "parquet",
  "pollster",

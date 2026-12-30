@@ -1,34 +1,34 @@
+import { usualConfig } from "@config/NeatConfig.ts";
 import { assertEquals, assertGreater, assertLessOrEqual } from "@std/assert";
 import { calculateEffectiveStep, quantumAdjust } from "@blackbox/FineTune.ts";
-import { DEFAULT_QUANTUM_STEP_CONFIG } from "@config/QuantumStepConfig.ts";
 
 Deno.test("calculateEffectiveStep - returns minStep when error is zero", () => {
-  const config = DEFAULT_QUANTUM_STEP_CONFIG;
+  const config = usualConfig().quantumStep;
   const result = calculateEffectiveStep(0, config);
   assertEquals(result, config.minStep);
 });
 
 Deno.test("calculateEffectiveStep - returns minStep when errorScale is zero", () => {
-  const config = { ...DEFAULT_QUANTUM_STEP_CONFIG, errorScale: 0 };
+  const config = { ...usualConfig().quantumStep, errorScale: 0 };
   const result = calculateEffectiveStep(0.5, config);
   assertEquals(result, config.minStep);
 });
 
 Deno.test("calculateEffectiveStep - larger error produces larger step", () => {
-  const config = DEFAULT_QUANTUM_STEP_CONFIG;
+  const config = usualConfig().quantumStep;
   const smallErrorStep = calculateEffectiveStep(0.01, config);
   const largeErrorStep = calculateEffectiveStep(0.5, config);
   assertGreater(largeErrorStep, smallErrorStep);
 });
 
 Deno.test("calculateEffectiveStep - never exceeds maxStep", () => {
-  const config = DEFAULT_QUANTUM_STEP_CONFIG;
+  const config = usualConfig().quantumStep;
   const result = calculateEffectiveStep(1_000_000, config);
   assertLessOrEqual(result, config.maxStep);
 });
 
 Deno.test("calculateEffectiveStep - never goes below minStep", () => {
-  const config = DEFAULT_QUANTUM_STEP_CONFIG;
+  const config = usualConfig().quantumStep;
   const result = calculateEffectiveStep(0.000_000_001, config);
   assertEquals(result >= config.minStep, true);
 });
@@ -45,7 +45,7 @@ Deno.test("calculateEffectiveStep - custom config values respected", () => {
 });
 
 Deno.test("calculateEffectiveStep - negative error uses absolute value", () => {
-  const config = DEFAULT_QUANTUM_STEP_CONFIG;
+  const config = usualConfig().quantumStep;
   const positiveResult = calculateEffectiveStep(0.5, config);
   const negativeResult = calculateEffectiveStep(-0.5, config);
   assertEquals(positiveResult, negativeResult);

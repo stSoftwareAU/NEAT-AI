@@ -3,12 +3,53 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+/// What is wrong with an option.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    /// NEAT-AI no longer has it.
+    Removed,
+    /// It is not a number, or not a finite one.
+    NotFinite,
+    /// It is of the wrong kind, such as a list where a number belongs.
+    InvalidType,
+    /// It has to be a whole number.
+    NotInteger,
+    /// It is too large, too small or not one of the choices.
+    OutOfRange,
+    /// It does not go with another option.
+    CrossField,
+    /// Anything else.
+    Other,
+}
+
+impl Refusal {
+    /// The reason as the TypeScript package gives it to its callers.
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Removed => "REMOVED_OPTION",
+            Self::NotFinite => "NOT_FINITE",
+            Self::InvalidType => "INVALID_TYPE",
+            Self::NotInteger => "NOT_INTEGER",
+            Self::OutOfRange => "OUT_OF_RANGE",
+            Self::CrossField => "CROSS_FIELD_VALIDATION",
+            Self::Other => "OTHER",
+        }
+    }
+}
+
 /// Why a call failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
     /// The caller asked for something that makes no sense, such as a candidate
     /// that lacks the detail its change type needs.
     Invalid(String),
+    /// An option of an evolution run cannot be used.
+    Option {
+        /// What is wrong with it.
+        why: Refusal,
+        /// The same for a person to read, with the option's name and value.
+        message: String,
+    },
     /// A file or folder on disk could not be used. A cache file that is simply
     /// not there is never this: that is a miss.
     File {
@@ -25,6 +66,14 @@ impl Error {
         Self::Invalid(reason.into())
     }
 
+    /// An [`Error::Option`] that says `message`.
+    pub fn option(why: Refusal, message: impl Into<String>) -> Self {
+        Self::Option {
+            why,
+            message: message.into(),
+        }
+    }
+
     /// An [`Error::File`] about `path`, stopped by `cause` while `doing`.
     pub fn file(path: &Path, doing: &str, cause: impl fmt::Display) -> Self {
         Self::File {
@@ -38,6 +87,7 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Invalid(reason) => f.write_str(reason),
+            Self::Option { message, .. } => f.write_str(message),
             Self::File { path, cause } => write!(f, "'{}': {cause}", path.display()),
         }
     }
