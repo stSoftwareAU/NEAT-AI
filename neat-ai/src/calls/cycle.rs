@@ -119,13 +119,7 @@ fn limits(rules: &Request) -> Result<Option<Limits>, Error> {
 /// What measures creatures with the cost function `name` on the training data in
 /// `data`.
 pub(super) fn scorer(name: &str, data: &Path, rules: &Request) -> Result<Scorer, Error> {
-    let cost = CostKind::from_name(name).ok_or_else(|| {
-        let known: Vec<_> = CostKind::ALL.iter().map(|kind| kind.as_str()).collect();
-        let known = known.join(", ");
-        Error::invalid(format!(
-            "there is no cost named '{name}'. There are {known}"
-        ))
-    })?;
+    let cost = cost(name)?;
     let files = find_bin_files(data);
     let files = files.map_err(|cause| Error::file(data, "read the folder", cause))?;
     if files.is_empty() {
@@ -134,19 +128,30 @@ pub(super) fn scorer(name: &str, data: &Path, rules: &Request) -> Result<Scorer,
             "there are no .bin files with training data in {folder}"
         )));
     }
-    let output_weights = match rules.optional("outputWeights") {
-        Some(_) => {
-            let weights = rules.array("outputWeights")?.iter();
-            let weights = weights.map(|weight| weight.as_number().map(|weight| weight as f32));
-            let weights = weights.collect::<Option<Vec<_>>>();
-            Some(weights.ok_or_else(|| Error::invalid("an output weight is not a number"))?)
-        }
-        None => None,
-    };
     Ok(Scorer {
         files,
         cost,
-        output_weights,
+        output_weights: output_weights(rules)?,
         feedback_loop: rules.truthy("feedbackLoop"),
+    })
+}
+
+/// The cost function `name`.
+pub(super) fn cost(name: &str) -> Result<CostKind, Error> {
+    CostKind::from_name(name).ok_or_else(|| {
+        let known: Vec<_> = CostKind::ALL.iter().map(|kind| kind.as_str()).collect();
+        let known = known.join(", ");
+        Error::invalid(format!(
+            "there is no cost named '{name}'. There are {known}"
+        ))
+    })
+}
+
+/// How much each output counts, if the request says.
+pub(super) fn output_weights(request: &Request) -> Result<Option<Vec<f32>>, Error> {
+    request.optional_field("outputWeights", "a list of numbers", |weights| {
+        let weights = weights.as_array()?.iter();
+        let weights = weights.map(|weight| weight.as_number().map(|weight| weight as f32));
+        weights.collect()
     })
 }

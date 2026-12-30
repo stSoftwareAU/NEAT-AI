@@ -123,8 +123,8 @@ fn next(request: &Request) -> Result<String, Error> {
     let failed = match done.result {
         Ok(answer) => return Ok(format!("{{\"job\":{job}}}\n{answer}")),
         Err(Failure::Error(error)) => describe(&error),
-        Err(Failure::Panic(message)) => failure("panic", &message, None),
-        Err(Failure::Overdue) => failure("overdue", "the job took longer than it may", None),
+        Err(Failure::Panic(message)) => failure("panic", &message, vec![]),
+        Err(Failure::Overdue) => failure("overdue", "the job took longer than it may", vec![]),
     };
     Ok(format!("{{\"job\":{job},\"failure\":{failed}}}"))
 }

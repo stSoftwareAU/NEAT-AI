@@ -12,6 +12,7 @@ pub mod checkpoint;
 pub mod crispr;
 pub mod design;
 pub mod discovery;
+pub mod evolve;
 pub mod ffi;
 pub mod identity;
 pub mod mutation;

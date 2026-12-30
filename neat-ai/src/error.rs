@@ -40,6 +40,50 @@ impl Refusal {
     }
 }
 
+/// What is wrong with the training data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DataFault {
+    /// The folder is not there.
+    NoFolder,
+    /// The folder holds no training data.
+    NoFiles,
+    /// A file in the folder went away.
+    FileGone,
+    /// A file is not what it should be.
+    Damaged,
+}
+
+impl DataFault {
+    /// The fault as the TypeScript package gives it to its callers.
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::NoFolder => "DIRECTORY_MISSING",
+            Self::NoFiles => "NO_DATA_FILES",
+            Self::FileGone => "FILE_MISSING",
+            Self::Damaged => "CORRUPT_DATA",
+        }
+    }
+}
+
+/// What went wrong with the scorer that is a program of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScorerFault {
+    /// It did not start, did not end in time or ended with a failure.
+    Failed,
+    /// Its answer cannot be used.
+    Answer,
+}
+
+impl ScorerFault {
+    /// The fault as the TypeScript package gives it to its callers.
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Failed => "EXEC_FAILURE",
+            Self::Answer => "INVALID_OUTPUT",
+        }
+    }
+}
+
 /// Why a call failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
@@ -67,6 +111,26 @@ pub enum Error {
     Training(String),
     /// The operating system gave no thread to work on.
     Threads(String),
+    /// The training data cannot be used.
+    Data {
+        /// What is wrong with it.
+        why: DataFault,
+        /// The file or folder with the data.
+        path: PathBuf,
+        /// The same as `why` for a person to read.
+        message: String,
+    },
+    /// The scorer that is a program of its own could not score the creatures.
+    Scorer {
+        /// What went wrong.
+        why: ScorerFault,
+        /// The same for a person to read.
+        message: String,
+        /// The code that the program ended with, if it did.
+        exit_code: Option<i32>,
+        /// What the program had to say about it.
+        complaint: String,
+    },
 }
 
 impl Error {
@@ -107,7 +171,9 @@ impl fmt::Display for Error {
             | Self::Analysis(reason)
             | Self::Training(reason)
             | Self::Threads(reason) => f.write_str(reason),
-            Self::Option { message, .. } => f.write_str(message),
+            Self::Option { message, .. }
+            | Self::Data { message, .. }
+            | Self::Scorer { message, .. } => f.write_str(message),
             Self::File { path, cause } => write!(f, "'{}': {cause}", path.display()),
         }
     }

@@ -12,12 +12,14 @@
 //! laid out like NEAT-AI-Backpropagation's library, so one way of calling suits
 //! both. The creatures of a call can be on lines of their own: see `calls.rs`.
 //! When it returns anything but [`NEAT_AI_OK`], the answer is an object with a
-//! `kind` (`invalid`, `file`, `option`, `analysis`, `training` or `panic`), a
-//! `message` and, for `file`, the `path`.
+//! `kind` (`invalid`, `file`, `option`, `analysis`, `training`, `data`, `scorer`,
+//! `threads`, `overdue` or `panic`), a `message` and more details for some kinds,
+//! such as the `path` for `file` and `data`.
 
 use std::any::Any;
 use std::ffi::c_char;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::Path;
 use std::{ptr, slice};
 
 use neat_core::{JsonObject, JsonValue};
@@ -112,7 +114,7 @@ pub unsafe extern "C" fn neat_ai_call(
         Ok(Err(error)) => (NEAT_AI_FAILED, describe(&error)),
         Err(panic) => (
             NEAT_AI_FAILED,
-            failure("panic", panic_message(panic.as_ref()), None),
+            failure("panic", panic_message(panic.as_ref()), vec![]),
         ),
     };
     // SAFETY: `out` is not null, and the caller promises it may be written to.
@@ -161,25 +163,49 @@ fn call(request: &[u8]) -> Result<String, Error> {
 
 /// The JSON that says why a call failed.
 pub(crate) fn describe(error: &Error) -> String {
-    match error {
-        Error::Invalid(reason) => failure("invalid", reason, None),
-        Error::Option { why, message } => failure("option", message, Some(("why", why.code()))),
-        Error::File { path, .. } => {
-            let path = path.to_string_lossy();
-            failure("file", &error.to_string(), Some(("path", &path)))
+    let text = |text: &str| JsonValue::String(text.to_string());
+    let path = |path: &Path| vec![("path", text(&path.to_string_lossy()))];
+    let (kind, details) = match error {
+        Error::Invalid(_) => ("invalid", vec![]),
+        Error::Option { why, .. } => ("option", vec![("why", text(why.code()))]),
+        Error::File { path: file, .. } => ("file", path(file)),
+        Error::Analysis(_) => ("analysis", vec![]),
+        Error::Training(_) => ("training", vec![]),
+        Error::Threads(_) => ("threads", vec![]),
+        Error::Data {
+            why, path: data, ..
+        } => {
+            let mut details = path(data);
+            details.push(("why", text(why.code())));
+            ("data", details)
         }
-        Error::Analysis(_) => failure("analysis", &error.to_string(), None),
-        Error::Training(_) => failure("training", &error.to_string(), None),
-        Error::Threads(_) => failure("threads", &error.to_string(), None),
-    }
+        Error::Scorer {
+            why,
+            exit_code,
+            complaint,
+            ..
+        } => {
+            let code = exit_code.map_or(JsonValue::Null, |code| JsonValue::Number(code.into()));
+            let details = vec![
+                ("why", text(why.code())),
+                ("exitCode", code),
+                ("stderr", text(complaint)),
+            ];
+            ("scorer", details)
+        }
+    };
+    failure(kind, &error.to_string(), details)
 }
 
-pub(crate) fn failure(kind: &str, message: &str, detail: Option<(&str, &str)>) -> String {
+pub(crate) fn failure(
+    kind: &str,
+    message: &str,
+    details: Vec<(&'static str, JsonValue)>,
+) -> String {
     let fields = [("kind", kind), ("message", message)];
-    let fields = fields
-        .into_iter()
-        .chain(detail)
-        .map(|(name, text)| (name.to_string(), JsonValue::String(text.to_string())));
+    let fields = fields.map(|(name, text)| (name, JsonValue::String(text.to_string())));
+    let fields = fields.into_iter().chain(details);
+    let fields = fields.map(|(name, value)| (name.to_string(), value));
     compact(&JsonValue::Object(JsonObject::from_pairs(fields)))
 }
 
@@ -245,6 +271,31 @@ mod tests {
         assert_eq!(status, NEAT_AI_FAILED);
         assert!(answer.starts_with(r#"{"kind":"file","#), "{answer}");
         assert!(answer.ends_with(r#""path":"Cargo.toml"}"#), "{answer}");
+    }
+
+    #[test]
+    fn a_failure_brings_its_details() {
+        use crate::error::{DataFault, ScorerFault};
+
+        let data = Error::Data {
+            why: DataFault::Damaged,
+            path: "/data/0.bin".into(),
+            message: "half a record".to_string(),
+        };
+        let expected = r#"{"kind":"data","message":"half a record","path":"/data/0.bin","why":"CORRUPT_DATA"}"#;
+        assert_eq!(describe(&data), expected);
+        let scorer = |exit_code| Error::Scorer {
+            why: ScorerFault::Failed,
+            message: "it failed".to_string(),
+            exit_code,
+            complaint: "no memory".to_string(),
+        };
+        for (code, text) in [(Some(3), "3"), (None, "null")] {
+            let expected = format!(
+                r#"{{"kind":"scorer","message":"it failed","why":"EXEC_FAILURE","exitCode":{text},"stderr":"no memory"}}"#
+            );
+            assert_eq!(describe(&scorer(code)), expected);
+        }
     }
 
     #[test]
