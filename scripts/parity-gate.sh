@@ -34,7 +34,8 @@ Options:
   --help, -h      Show this message and exit
   --skip-sync     Skip the `./build.sh` WASM sync step
   --skip-deno     Skip the Rust library, the Deno parity and policy tests
-  --dry-run       Print the steps that would run without executing them
+  --dry-run       Print the steps that would run, and the files of the parity
+                  tests, without executing them
 
 Steps (default, all enabled):
   [1/4] Core dependency policy (test/scripts/CoreDependencyPolicy.ts)
@@ -73,6 +74,23 @@ for arg in "$@"; do
   esac
 done
 
+# The tests of the last step. --dry-run prints this list and the step runs it.
+PARITY_TESTS=(
+  test/score/WasmJsScoreParity.ts
+  test/costs/MSE.ts
+  test/creature/CreatureRustRoundTrip.ts
+  test/mutate/RustMutationParity.ts
+  test/breed/RustDistanceParity.ts
+  test/breed/RustAlignmentParity.ts
+  test/breed/RustCrossoverParity.ts
+  test/breed/RustParentChoiceParity.ts
+  test/discovery/FailureCacheParity.ts
+  test/discovery/SuccessCacheParity.ts
+  test/architecture/training/TrainingLifecycleParity.ts
+  test/discovery/CandidateSelectionParity.ts
+  test/discovery/CandidateConstructionParity.ts
+)
+
 RUN_POLICY=true
 RUN_SYNC=true
 RUN_RUST=true
@@ -106,7 +124,10 @@ if [ "$DRY_RUN" = true ]; then
   [ "$RUN_POLICY" = true ] && progress "Core dependency policy check"
   [ "$RUN_SYNC" = true ] && progress "WASM package sync from NEAT-AI-core pin"
   [ "$RUN_RUST" = true ] && progress "Rust library build and tests"
-  [ "$RUN_DENO" = true ] && progress "Deno parity tests (WASM/JS scoring + MSE + creature JSON + mutation + breeding + candidate selection + candidate construction + discovery caches + training)"
+  if [ "$RUN_DENO" = true ]; then
+    progress "Deno parity tests (WASM/JS scoring + MSE + creature JSON + mutation + breeding + candidate selection + candidate construction + discovery caches + training)"
+    printf '  %s\n' "${PARITY_TESTS[@]}"
+  fi
   echo ""
   echo "Total: $TOTAL step(s)"
   exit 0
@@ -139,19 +160,7 @@ if [ "$RUN_DENO" = true ]; then
     --allow-write \
     --allow-env \
     --allow-ffi \
-    test/score/WasmJsScoreParity.ts \
-    test/costs/MSE.ts \
-    test/creature/CreatureRustRoundTrip.ts \
-    test/mutate/RustMutationParity.ts \
-    test/breed/RustDistanceParity.ts \
-    test/breed/RustAlignmentParity.ts \
-    test/breed/RustCrossoverParity.ts \
-    test/breed/RustParentChoiceParity.ts \
-    test/discovery/FailureCacheParity.ts \
-    test/discovery/SuccessCacheParity.ts \
-    test/architecture/training/TrainingLifecycleParity.ts \
-    test/discovery/CandidateSelectionParity.ts \
-    test/discovery/CandidateConstructionParity.ts
+    "${PARITY_TESTS[@]}"
 fi
 
 echo ""
