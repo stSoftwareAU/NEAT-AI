@@ -9,7 +9,7 @@ import { Mutator } from "@neat/Mutator.ts";
 
 /**
  * Issue #1584: Validation is no longer performed inside AddConnection.
- * Instead, Mutator.repairAfterMutation() handles fix + validate after the
+ * Instead, the end of the turn handles fix + validate after the
  * full mutation batch. These tests verify that the Mutator correctly repairs
  * forward-only creatures that start with invalid synapses.
  */

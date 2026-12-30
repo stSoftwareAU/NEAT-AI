@@ -353,7 +353,7 @@ Deno.test("watchdog names the latest operation when the main thread cannot deliv
 // Issue #4390: a future deadline lets setPhase land before the breach.
 const w = armEventLoopWatchdog({ deadlineEpochMS: Date.now() + 1_500, breachLine: "operation breach" });
 w.setPhase("breeding", "operation=old-operation");
-w.setPhase("mutation", "operation=mutation-operator:SUB_NODE generation=0 progress=2/20 neurons=9600 synapses=67200");
+w.setPhase("mutation", "operation=mutation-turn generation=0 progress=2/20 neurons=9600 synapses=67200");
 for (;;) {}
 `,
     ["--allow-read"],
@@ -364,7 +364,7 @@ for (;;) {}
   assert(result.stderr.includes("inFlightPhase=mutation"), result.stderr);
   assert(
     result.stderr.includes(
-      "activeOperation=operation=mutation-operator:SUB_NODE generation=0 progress=2/20 neurons=9600 synapses=67200",
+      "activeOperation=operation=mutation-turn generation=0 progress=2/20 neurons=9600 synapses=67200",
     ),
     result.stderr,
   );

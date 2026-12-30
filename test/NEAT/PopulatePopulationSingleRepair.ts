@@ -62,9 +62,9 @@ Deno.test("populatePopulation: unmutated clones still go through fix() and come 
   assertNotEquals(seed.forwardOnly, true);
   const seedStructure = structure(seed);
 
-  // 0.0011 is the minimum accepted rate; with PRNG seed 1 no clone mutates
+  // 0.0011 is the minimum accepted rate; with PRNG seed 5 no clone mutates
   // (seed 4281 does not hold: de-duplication replaces a clone with a mutant).
-  const neat = await populate({ mutationRate: 0.0011, seed: 1 }, seed);
+  const neat = await populate({ mutationRate: 0.0011, seed: 5 }, seed);
   let clones = 0;
   for (const member of neat.population) {
     if (member === seed) continue;

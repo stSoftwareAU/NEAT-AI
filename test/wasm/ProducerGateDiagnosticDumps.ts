@@ -1,7 +1,7 @@
 /**
  * Issue #2672 — Producer-gate diagnostic dump enrichment.
  *
- * When the producer-side WASM compile gate rejects a freshly bred or mutated
+ * When the producer-side WASM compile gate rejects a freshly bred
  * creature, the diagnostic dump must contain enough metadata to replay the
  * failure offline. These tests force a rejection via the test seam
  * `__setProducerCompileGateProbeForTesting`, run the producer path, and
@@ -9,20 +9,16 @@
  * spec — Issue #3583):
  *
  *  - Use the standardised file-name prefix
- *    (`offspring-wasm-compile-trap-<uuid>` / `mutator-wasm-compile-trap-<op>-<uuid>`).
- *  - Carry the new replay-ready context fields: parent UUIDs, breed/PRNG
- *    seed, trap message, pre-fix snapshot, and (for the mutator path) the
- *    pre-mutation creature plus the operator name.
+ *    (`offspring-wasm-compile-trap-<uuid>`).
+ *  - Carry the replay-ready context fields: parent UUIDs, breed/PRNG seed, trap
+ *    message and pre-fix snapshot.
  */
 
 import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import { Creature } from "@creature";
-import { Mutator } from "@neat/Mutator.ts";
-import { Mutation } from "@neat/Mutation.ts";
 import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { Offspring } from "@architecture/Offspring.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
 import {
   __setProducerCompileGateProbeForTesting,
 } from "@wasm/ProducerCompileGuard.ts";
@@ -117,15 +113,6 @@ function readDump(prefix: string): DumpFiles {
       : undefined,
     creaturePath: dumps.creature[0] ? `${dir}/${dumps.creature[0]}` : undefined,
   };
-}
-
-function buildHealthyCreature(): Creature {
-  const c = new Creature(2, 1, {
-    layers: [{ count: 2, squash: "TANH" }],
-  });
-  c.fix();
-  CreatureUtil.makeUUID(c);
-  return c;
 }
 
 /**
@@ -240,74 +227,6 @@ Deno.test(
     } finally {
       restore();
       setGlobalDebug(prevDebug);
-      diagnostics.dispose();
-    }
-  },
-);
-
-Deno.test(
-  "Issue #2672: Mutator dump uses standardised prefix and embeds replay metadata",
-  async () => {
-    await initWasmForTests();
-
-    // Issue #3583: dumps land in a directory owned by this spec so a spec
-    // running in parallel cannot supply a dump with the same prefix.
-    const diagnostics = useIsolatedDiagnosticsDir("offspring-gate");
-    const restore = __setProducerCompileGateProbeForTesting(REJECT_PROBE);
-    try {
-      const creature = buildHealthyCreature();
-      const mutator = new Mutator(
-        createNeatConfig({
-          feedbackLoop: false,
-          mutationRate: 1,
-          mutationAmount: 1,
-          mutation: [Mutation.MOD_WEIGHT],
-          log: 0,
-        }),
-      );
-      // createNeatConfig replaces the global RNG with an unseeded one. Set
-      // a deterministic seed *after* the config is built so the diagnostic
-      // dump records a concrete `prngSeed` value.
-      setRandomNumberGenerator(createSeededRng(20260516));
-
-      mutator.mutate([creature]);
-
-      const dump = readDump(
-        `mutator-wasm-compile-trap-${Mutation.MOD_WEIGHT.name}-`,
-      );
-
-      assert(
-        dump.errorText.includes("test-forced trap (issue #2672)"),
-        `error file should include trap message, got: ${dump.errorText}`,
-      );
-
-      assertEquals(
-        dump.context.mutationName,
-        Mutation.MOD_WEIGHT.name,
-        "context.mutationName must record the operator that was applied",
-      );
-      assertEquals(
-        dump.context.prngSeed,
-        20260516,
-        "context.prngSeed must record the active PRNG seed",
-      );
-      assertEquals(
-        dump.context.prngSeeded,
-        true,
-        "context.prngSeeded must reflect the active RNG",
-      );
-      assertEquals(
-        dump.context.trapMessage,
-        "test-forced trap (issue #2672)",
-        "context.trapMessage must surface the validator output",
-      );
-      assert(
-        dump.context.preMutationCreature,
-        "context.preMutationCreature must capture the snapshot taken before mutate()",
-      );
-      assert(dump.creaturePath, "creature dump file must exist");
-    } finally {
-      restore();
       diagnostics.dispose();
     }
   },

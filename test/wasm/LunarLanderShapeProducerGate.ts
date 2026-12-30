@@ -87,35 +87,24 @@ const BASELINE_REJECT_ALLOWANCE = 0;
 // Test helpers
 // ---------------------------------------------------------------------------
 
-interface RejectEvent {
-  readonly source: "mutator" | "offspring";
-  readonly message: string;
-}
-
 /**
- * Hook the global logger so we can count producer-gate warn lines emitted
- * by `Mutator.repairAfterMutation` (which logs `[Mutator] reverting
- * mutation that fails WASM compile`) and `Offspring.breed` (which logs
- * `[Offspring] dropping offspring that fails WASM compile`). Returns the
+ * Hook the global logger so we can count the warn lines of `Offspring.breed`
+ * (`[Offspring] dropping offspring that fails WASM compile`). Returns the
  * capture and a disposer that restores the previous logger.
  */
 function captureGateRejects(): {
-  events: RejectEvent[];
+  events: string[];
   dispose: () => void;
 } {
-  const events: RejectEvent[] = [];
+  const events: string[] = [];
   const previous = getLogger();
   setLogger({
     debug() {},
     info() {},
     warn(...args: unknown[]) {
       const line = args.map((a) => String(a)).join(" ");
-      if (line.includes("WASM compile")) {
-        if (line.startsWith("[Mutator]")) {
-          events.push({ source: "mutator", message: line });
-        } else if (line.startsWith("[Offspring]")) {
-          events.push({ source: "offspring", message: line });
-        }
+      if (line.startsWith("[Offspring]") && line.includes("WASM compile")) {
+        events.push(line);
       }
     },
     error() {},
@@ -163,7 +152,7 @@ function buildLunarShape(): Creature {
  * Two consecutive calls with the same seed MUST return arrays of equal
  * length — that property is what makes the test deterministic.
  */
-function runReproducer(seed: number): RejectEvent[] {
+function runReproducer(seed: number): string[] {
   const previousRng = getRandomNumberGenerator();
   setRandomNumberGenerator(createSeededRng(seed));
 
@@ -199,14 +188,11 @@ function runReproducer(seed: number): RejectEvent[] {
     const rng = getRandomNumberGenerator();
 
     for (let iter = 0; iter < ITERATIONS; iter++) {
-      // Half mutate, half breed. Both paths go through the producer gate.
+      // Half mutate, half breed.
       if (rng.random() < 0.5) {
         const idx = rng.randomInt(0, population.length - 1);
         mutator.mutate([population[idx]]);
-        // After mutate (which auto-reverts on gate failure) the creature
-        // must still pass the probe — the gate is the contract this test
-        // pins. If the post-mutate creature ever fails compile, that is a
-        // gate escape and must surface immediately.
+        // Core checks what it made, so a mutated creature must compile.
         const probe = ensureProducerOutputCompiles(population[idx]);
         assert(
           probe.ok,
@@ -264,10 +250,7 @@ Deno.test(
           lunarOutputs: LUNAR_OUTPUTS,
           lunarSeedNeurons: LUNAR_SEED_NEURONS,
           rejectCount: events.length,
-          mutatorRejects: events.filter((e) => e.source === "mutator").length,
-          offspringRejects: events.filter((e) => e.source === "offspring")
-            .length,
-          firstFiveMessages: events.slice(0, 5).map((e) => e.message),
+          firstFiveMessages: events.slice(0, 5),
         },
       });
     }
@@ -278,7 +261,7 @@ Deno.test(
         `${events.length} > ${BASELINE_REJECT_ALLOWANCE}. ` +
         `If this rose, the producer is emitting MORE bad topologies, ` +
         `not fewer — investigate #2666 rather than raising the allowance. ` +
-        `First message: ${events[0]?.message ?? "(none)"}`,
+        `First message: ${events[0] ?? "(none)"}`,
     );
   },
 );
@@ -304,13 +287,8 @@ Deno.test(
         `the seeded reproducer is not deterministic`,
     );
 
-    // Stronger check: the sequence of reject sources must also match,
-    // not just the count. If the count matches but the order differs, the
-    // PRNG is reused but a downstream call is non-deterministic.
-    const sources1 = run1.map((e) => e.source).join(",");
-    const sources2 = run2.map((e) => e.source).join(",");
-    const sources3 = run3.map((e) => e.source).join(",");
-    assertEquals(sources1, sources2);
-    assertEquals(sources2, sources3);
+    // Stronger check: the messages must match in order, not just in number.
+    assertEquals(run1, run2);
+    assertEquals(run2, run3);
   },
 );

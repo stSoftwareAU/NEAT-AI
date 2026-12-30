@@ -900,7 +900,6 @@ NEAT-AI ships several OFF-by-default "pace levers", each with its own per-lever
 bench that measures it **in isolation**:
 
 - `bench/TrainPerGenConvergence.ts` — per-generation training depth,
-- `bench/MCMCAdvantageConvergence.ts` — MCMC mutation acceptance,
 - `bench/ParallelFitnessEvaluation.ts` — parallel fitness evaluation.
 
 What was missing was a **single experiment** running the _same_ fixed problem
@@ -913,16 +912,11 @@ answered with data instead of intuition.
 It builds one fixed supervised problem (a small dense network learning a fixed
 logistic mapping, identical seeded initial population and dataset) and evolves
 it under a matrix of configurations, reporting generations-to-`targetError`,
-wall-clock, and best error for each. Where a lever has a real production
-entrypoint, the harness calls it directly so the comparison measures library
-behaviour rather than a stand-in:
-
-- `mcmc` → `metropolisHastingsAccept` (`@neat/MetropolisHastings.ts`).
-
-`plateauDetection` is modelled directly (window-based stall detection plus
-random-immigrant injection). The run is pure measurement — **no
-production/runtime code is changed**. `generationsToTarget` and `bestError` are
-fully reproducible across runs; only wall-clock varies.
+wall-clock, and best error for each. Both levers are modelled in the harness:
+`mcmc` as a cooling Metropolis-Hastings rule, and `plateauDetection` as
+window-based stall detection plus random-immigrant injection. The run is pure
+measurement — **no production/runtime code is changed**. `generationsToTarget`
+and `bestError` are fully reproducible across runs; only wall-clock varies.
 
 ```mermaid
 flowchart LR

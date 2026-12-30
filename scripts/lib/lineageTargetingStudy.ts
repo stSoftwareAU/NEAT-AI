@@ -10,7 +10,7 @@
  *
  * ## What is real and what is a stand-in
  *
- * Real: the creatures, the {@link Mutator} operators and its repair step, the
+ * Real: the creatures, the {@link Mutator} operators, the
  * genetic distance and the {@link Genus} speciation.
  *
  * Stand-ins: the corpus is a small synthetic regression split into train,
@@ -439,6 +439,7 @@ export function createBreedContext(
     populationSize: settings.populationSize,
     elitism: settings.elitism,
     mutationRate: 1,
+    mutationAmount: 1,
   }));
   return { mutator, history, settings, calibration, screenRecords: 0 };
 }
@@ -461,18 +462,25 @@ function cloneOf(parent: Creature): Creature {
   return child;
 }
 
-/** Pick an operator for `clone`, by history or at random. */
+/** The operator that a run would pick for `parent`: what a clone's turn used. */
+function drawMethod(ctx: BreedContext, parent: Creature): { name: string } {
+  ctx.mutator.mutate([cloneOf(parent)]);
+  const [name] = Object.keys(ctx.mutator.finish([]).operators);
+  return { name };
+}
+
+/** Pick an operator for `parent`, by history or at random. */
 function chooseMethod(
   ctx: BreedContext,
-  clone: Creature,
+  parent: Creature,
   useHistory: boolean,
   stratum: number | null,
 ): { name: string } {
-  const first = ctx.mutator.selectMutationMethod(clone);
+  const first = drawMethod(ctx, parent);
   if (!useHistory) return first;
   const sampled = [first];
   for (let k = 1; k < ctx.settings.historyProposals; k++) {
-    sampled.push(ctx.mutator.selectMutationMethod(clone));
+    sampled.push(drawMethod(ctx, parent));
   }
   // Always draw, so the stream does not depend on what history holds.
   const explore = getRandomNumberGenerator().random() <
@@ -497,13 +505,9 @@ function mutateClone(
   useHistory: boolean,
   stratum: number | null,
 ): { child: Creature; operator: string; changed: boolean } {
-  let child = cloneOf(parent);
-  const method = chooseMethod(ctx, child, useHistory, stratum);
-  let changed = ctx.mutator.mutateCreature(child, method);
-  if (changed && !ctx.mutator.repairAfterMutation(child)) {
-    child = cloneOf(parent);
-    changed = false;
-  }
+  const child = cloneOf(parent);
+  const method = chooseMethod(ctx, parent, useHistory, stratum);
+  const changed = ctx.mutator.mutateCreature(child, method);
   delete child.score;
   CreatureUtil.makeUUID(child);
   return { child, operator: method.name, changed };

@@ -9,7 +9,6 @@
  */
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { WasmError } from "@errors/WasmError.ts";
-import type { NeuronRole } from "@neat/SquashEffectivenessTracker.ts";
 import {
   getMutateCreatureFn,
   getWasmLoadError,
@@ -32,42 +31,9 @@ export type CoreMutationName =
   | "ADD_SKIP_CONN"
   | "SWAP_NODES";
 
-/** What holds a weight or a bias down as it changes. `null` is no limit. */
-export interface CoreRegularisation {
-  enabled: boolean;
-  maxAbsolute: number | null;
-  maxChange: number | null;
-  l2Strength: number;
-  preferSmallChanges: boolean;
-  smallChangeScale: number;
-}
-
-/** What earlier changes of squash did, by the role of the neuron. */
-export interface CoreSquashEffect {
-  minSamples: number;
-  explorationWeight: number;
-  boltzmannBeta: number;
-  fanInLowThreshold: number;
-  fanInHighThreshold: number;
-  roles: {
-    role: NeuronRole;
-    sampleCount: number;
-    ema: Record<string, number>;
-  }[];
-}
-
 /** What tunes the operators. An absent one is core's default. */
 export interface CoreMutationOptions {
   structuralWeightScale?: number;
-  structuralNewbornGraceRounds?: number;
-  skipMinRunLength?: number;
-  weightRegularisation?: CoreRegularisation;
-  biasRegularisation?: CoreRegularisation;
-  squashWeights?: [name: string, weight: number][];
-  keepOutputSquash?: boolean;
-  deepChainSquashBias?: number;
-  deepChainMinLength?: number;
-  squashEffect?: CoreSquashEffect;
 }
 
 export interface CoreMutationRequest {
@@ -89,8 +55,6 @@ export interface CoreMutation {
   changed: boolean;
   /** Wire UUID of the neuron changed. Absent when it is gone. */
   site?: string;
-  /** The change of squash to record, when the options held a `squashEffect`. */
-  resquash?: { role: NeuronRole; squash: string };
 }
 
 export interface CoreMutationTurn {

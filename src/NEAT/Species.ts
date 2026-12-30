@@ -73,6 +73,7 @@ const DROPS = {
   genus: "species.end",
   history: "species.end",
   breeding: "breeding.end",
+  mutations: "mutation.end",
 };
 
 const finaliser = new FinalizationRegistry<

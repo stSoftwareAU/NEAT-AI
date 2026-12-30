@@ -2,16 +2,14 @@
  * What `takeMutationTurn` tells core of the live creature, and what it leaves
  * behind (Issue #4453). What each operator does is tested in NEAT-AI-core.
  */
-import { usualConfig } from "@config/NeatConfig.ts";
+import { createNeatConfig } from "@config/NeatConfig.ts";
 import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
-import {
-  coreBiasRegularisation,
-  coreWeightRegularisation,
-} from "@mutate/CoreOptions.ts";
 import { takeMutationTurn } from "@mutate/MutationTurn.ts";
+import { Mutation } from "@neat/Mutation.ts";
+import { Mutator } from "@neat/Mutator.ts";
 import { getLogger, setLogger } from "@utils/Logger.ts";
 import { initWasmActivation } from "@wasm/mod.ts";
 
@@ -70,22 +68,13 @@ Deno.test("a frozen neuron is frozen to core", () => {
 
 Deno.test("the limits a run sets on weights and biases reach core", () => {
   const c = creature();
-  const options = {
-    weightRegularisation: coreWeightRegularisation({
-      ...usualConfig().weightRegularisation,
-      maxAbsoluteWeight: 0.1,
-    }),
-    biasRegularisation: coreBiasRegularisation({
-      ...usualConfig().biasRegularisation,
-      maxAbsoluteBias: 0.1,
-    }),
-  };
+  const mutator = new Mutator(createNeatConfig({
+    weightRegularisation: { maxAbsoluteWeight: 0.1 },
+    biasRegularisation: { maxAbsoluteBias: 0.1 },
+  }));
   for (let i = 0; i < 100; i++) {
-    takeMutationTurn(
-      c,
-      [{ operator: "MOD_WEIGHT" }, { operator: "MOD_BIAS" }],
-      options,
-    );
+    mutator.mutateCreature(c, Mutation.MOD_WEIGHT);
+    mutator.mutateCreature(c, Mutation.MOD_BIAS);
   }
   for (const value of [...biases(c), ...c.synapses.map((s) => s.weight)]) {
     assert(Math.abs(value) <= 0.1, `${value} is over the limit`);

@@ -95,6 +95,16 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4506:** Rust, in `libneat_ai`, chooses which creatures of a
+  generation mutate and how, decides by chance whether a change stays, and
+  counts what each operator did. The TypeScript that did is deleted. The rules
+  are the same, but a seed gives another run than before, because Rust draws its
+  own numbers. A creature that an operator changed is no longer compiled to WASM
+  (WebAssembly) to see whether it can be, because core checks every change
+  itself; so the `[Mutator] reverting mutation` line and the
+  `mutator-wasm-compile-trap-*` files are gone. The event loop watchdog names
+  the step `mutation-turn` instead of `mutation-operator:<name>`.
+
 - **Issue #4502:** `evolveDir` runs its scoring, training, discovery and
   breeding on threads inside `libneat_ai`, and starts no Deno worker. A thread
   that Rust is still using can't keep the process alive, so

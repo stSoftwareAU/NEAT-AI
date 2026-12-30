@@ -30,15 +30,14 @@
  * ```
  */
 
-import { createNeatConfig, usualConfig } from "@config/NeatConfig.ts";
+import { createNeatConfig } from "@config/NeatConfig.ts";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { isGradientBlockingSquash } from "@methods/activations/GradientBlocking.ts";
-import { coreSquashOptions } from "@mutate/CoreOptions.ts";
-import { takeMutationTurn } from "@mutate/MutationTurn.ts";
+import { Mutation } from "@neat/Mutation.ts";
+import { Mutator } from "@neat/Mutator.ts";
 import { Genus } from "@neat/Genus.ts";
-import { SquashEffectivenessTracker } from "@neat/SquashEffectivenessTracker.ts";
 import {
   computeSquashHistogram,
   type SquashHistogram,
@@ -155,93 +154,6 @@ export interface SquashBiasReport {
 }
 
 const pct = (value: number) => `${(value * 100).toFixed(1)}%`;
-
-/** How much of one `SquashEffectivenessTracker` role the run accounts for. */
-export interface RoleVisibility {
-  /** `layer|fanIn`, the role key the tracker buckets by. */
-  role: string;
-  /** Mutable neurons in that role across the whole creature. */
-  neurons: number;
-  /** Of those, how many are members of the run. */
-  runMembers: number;
-}
-
-/**
- * Step 1 of Issue #3974: what share of each tracker role the deep run is.
- *
- * The tracker buckets a neuron by `layer × fan-in` and nothing else, so this
- * is the most the existing mechanism could ever see of the run: the fraction
- * of each role's samples that came from inside it. Every role is computed with
- * the tracker's own `computeRole`, which runs a full layer pass per neuron —
- * slow by design, because a reimplementation here would answer a different
- * question than the one production asks.
- *
- * @param creature - The creature to measure.
- * @returns One row per role the run touches, busiest first.
- */
-export function measureRoleVisibility(creature: Creature): RoleVisibility[] {
-  const tracker = new SquashEffectivenessTracker(
-    usualConfig().squashEffectiveness,
-  );
-  const runMembers = new Set(
-    longestSerialChain(creature)?.members.map((m) => m.index) ?? [],
-  );
-
-  const roleOf = (index: number) => {
-    const role = tracker.computeRole(creature, index);
-    return `${role.layer}|${role.fanIn}`;
-  };
-
-  const runRoles = new Set<string>();
-  for (const index of runMembers) runRoles.add(roleOf(index));
-
-  const counts = new Map<string, RoleVisibility>();
-  for (const role of runRoles) {
-    counts.set(role, { role, neurons: 0, runMembers: 0 });
-  }
-
-  for (let index = creature.input; index < creature.neurons.length; index++) {
-    const type = creature.neurons[index].type;
-    if (type !== "hidden" && type !== "output") continue;
-    const role = roleOf(index);
-    const row = counts.get(role);
-    if (row === undefined) continue;
-    row.neurons++;
-    if (runMembers.has(index)) row.runMembers++;
-  }
-
-  return [...counts.values()].sort((a, b) => b.neurons - a.neurons);
-}
-
-/** Render the Step 1 role-visibility measurement as Markdown. */
-export function renderRoleVisibility(
-  creaturePath: string,
-  rows: readonly RoleVisibility[],
-): string {
-  const lines = [
-    "# Step 1 — what `SquashEffectivenessTracker` can see of the deep run " +
-    "(Issue #3974)",
-    "",
-    `- Creature: \`${creaturePath}\``,
-    "- Roles are the tracker's own `layer bucket × fan-in bucket`, computed " +
-    "with `SquashEffectivenessTracker.computeRole`.",
-    "",
-    "| Role | Mutable neurons | In the run | Run share |",
-    "| --- | ---: | ---: | ---: |",
-  ];
-  for (const row of rows) {
-    lines.push(
-      // The role key itself contains a pipe, which would end the cell.
-      // Escape every pipe, not just the first.
-      `| ${
-        row.role.replaceAll("|", "\\|")
-      } | ${row.neurons} | ${row.runMembers} | ` +
-        `${pct(row.neurons === 0 ? 0 : row.runMembers / row.neurons)} |`,
-    );
-  }
-  lines.push("");
-  return lines.join("\n");
-}
 
 /** Fill in every unset field with its default. */
 export function withSquashBiasDefaults(
@@ -365,7 +277,7 @@ function runArm(
       deepChainSquashBias: bias,
       deepChainMinLength: config.minLength,
     });
-    const options = coreSquashOptions(undefined, deepChain);
+    const mutator = new Mutator(deepChain);
 
     const wanted = config.mutations;
     // A draw can decline (the operator refuses an output neuron under a
@@ -378,8 +290,7 @@ function runArm(
     while (kept < wanted && attempts < attemptCap) {
       attempts++;
       const before = driver.neurons.map((n) => n.squash);
-      const planned = [{ operator: "MOD_SQUASH" as const }];
-      if (!takeMutationTurn(driver, planned, options).changed) continue;
+      if (!mutator.mutateCreature(driver, Mutation.MOD_SQUASH)) continue;
 
       const changed: number[] = [];
       for (let n = 0; n < driver.neurons.length; n++) {
@@ -614,7 +525,6 @@ if (import.meta.main) {
     "samples",
     "obs-scale",
     "profile-only",
-    "step1",
     "output",
   ]);
   const focus = flags.get("focus") ?? SQUASH_BIAS_DEFAULTS.focus;
@@ -656,25 +566,6 @@ if (import.meta.main) {
     ),
     profileOnly: (flags.get("profile-only") ?? "false") === "true",
   });
-
-  if ((flags.get("step1") ?? "false") === "true") {
-    const creature = Creature.fromJSON(
-      JSON.parse(
-        await Deno.readTextFile(config.creaturePath),
-      ) as CreatureExport,
-    );
-    const rendered = renderRoleVisibility(
-      config.creaturePath,
-      measureRoleVisibility(creature),
-    );
-    const target = flags.get("output");
-    if (target !== undefined) {
-      await Deno.writeTextFile(target, rendered);
-    } else {
-      console.log(rendered);
-    }
-    Deno.exit(0);
-  }
 
   const report = await runSquashBiasComparison(config);
   const rendered = renderSquashBiasReport(report);

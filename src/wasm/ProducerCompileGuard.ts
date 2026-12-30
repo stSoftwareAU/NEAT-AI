@@ -227,8 +227,7 @@ export function __setProducerCompileGateProbeForTesting(
 
 /**
  * Issue #2672: Internal helper that delegates to the (possibly stubbed)
- * compile probe. Direct callers in `Offspring.breed` and
- * `Mutator.repairAfterMutation` use this instead of the raw
+ * compile probe. `Offspring.breed` uses this instead of the raw
  * `ensureProducerOutputCompiles` so the existing test seam
  * (`__setProducerCompileGateProbeForTesting`) can deterministically force
  * a gate rejection without engineering a WASM-tripping topology — the same
@@ -339,9 +338,8 @@ export function flushProducerStepHistogram(): void {
  * probe and emits a single warning line tagged with the producer name on
  * failure. Returns `true` when the creature is safe to leave the producer.
  *
- * Producers should branch on the boolean to drop (`Offspring.breed` style),
- * revert (`Mutator.repairAfterMutation` style), or skip
- * (`DeDuplicator.replaceDuplicateCreature` style) the candidate.
+ * Producers should branch on the boolean to drop (`Offspring.breed` style) or
+ * skip (`DeDuplicator.replaceDuplicateCreature` style) the candidate.
  *
  * Issue #2685: The warning line includes the producer step label when
  * known, and the rejection is recorded in a rate-limited histogram.

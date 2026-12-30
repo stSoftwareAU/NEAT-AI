@@ -171,10 +171,10 @@ flowchart LR
     W -.->|"reference cohort"| R
 ```
 
-**Measured** on the synthetic convergence harness
-`bench/MCMCAdvantageConvergence.ts` (population 32, 500 iterations, 12 seeded
-trials). Higher mean score is better; the cost-scale sweep multiplies the whole
-objective while holding the temperature curriculum fixed:
+**Measured** on a synthetic convergence harness, since removed (population 32,
+500 iterations, 12 seeded trials). Higher mean score is better; the cost-scale
+sweep multiplies the whole objective while holding the temperature curriculum
+fixed:
 
 | Mode              | mean score | acceptance | mean score at ×1 / ×1 000 / ×1 000 000 |
 | ----------------- | ---------- | ---------- | -------------------------------------- |
@@ -422,8 +422,8 @@ on 3973, the null arm wins on 17. That is why the operator ships **off by
 default**: switch it on alongside a measurement on your own workload.
 
 > [!NOTE]
-> `skipConnectionRate` is not damped for large creatures. `selectMutationMethod`
-> applies the rate before the `adaptiveMutationThresholds` weight/bias
+> `skipConnectionRate` is not damped for large creatures. The choice of a
+> mutation applies the rate before the `adaptiveMutationThresholds` weight/bias
 > preference and before the `large` creature topology-expansion suppression, and
 > `isTopologyMutation` reports `ADD_SKIP_CONN` as structural, so MCMC accepts it
 > unconditionally like every other topology mutation. A rate of `0.1` on a
@@ -512,10 +512,6 @@ exists to exclude, and `TANH` saturates to an exactly-zero derivative at the
 magnitudes this run reaches. Reproduce with:
 
 ```bash
-# Step 1: what the existing SquashEffectivenessTracker roles can see of the run.
-deno task bench:squash-bias --step1 true \
-  --output docs/evidence/deep-chain-squash-bias-3974-step1.md
-
 # Draws aimed at the run — the mechanism.
 deno task bench:squash-bias --focus chain --mutations 100 --population 4 \
   --samples 16 --output docs/evidence/deep-chain-squash-bias-3974-chain.md
@@ -526,13 +522,12 @@ deno task bench:squash-bias --focus any --mutations 2000 --population 4 \
   --output docs/evidence/deep-chain-squash-bias-3974-uniform.md
 ```
 
-**Step 1 — the tracker cannot see the run.** #2457's
-`SquashEffectivenessTracker` buckets a neuron by `layer × fan-in` and by nothing
-else, so chain membership is not expressible in a role at all. On the GRQ
-creature 26 of the run's 28 members land in three `mid` roles holding 1,229
-mutable neurons between them, 0.8–3.4% of each. Tuning `minSamples` or
-`boltzmannBeta` cannot recover a distinction the key does not carry, which is
-why Step 2 was built.
+**Step 1 — the squash record cannot see the run.** #2457's record of which
+squashes work buckets a neuron by `layer × fan-in` and by nothing else, so chain
+membership is not expressible in a role at all. On the GRQ creature 26 of the
+run's 28 members land in three `mid` roles holding 1,229 mutable neurons between
+them, 0.8–3.4% of each. Tuning `minSamples` or `boltzmannBeta` cannot recover a
+distinction the key does not carry, which is why Step 2 was built.
 
 **The bias does change what is proposed.** Aimed at the run, blocking proposals
 fall from **5.8% (23 of 400)** to **1.3% (5 of 400)**.

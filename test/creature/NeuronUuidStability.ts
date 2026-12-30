@@ -19,8 +19,6 @@ import { Mutation } from "@neat/Mutation.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
 import { takeMutationTurn } from "@mutate/MutationTurn.ts";
-import { coreSquashOptions } from "@mutate/CoreOptions.ts";
-import { usualConfig } from "@config/NeatConfig.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -133,11 +131,10 @@ Deno.test(
     const creature = buildCreature();
     const before = collectHiddenUuids(creature);
 
-    const options = coreSquashOptions(
-      undefined,
-      usualConfig(),
+    new Mutator(createNeatConfig({})).mutateCreature(
+      creature,
+      Mutation.MOD_SQUASH,
     );
-    takeMutationTurn(creature, [{ operator: "MOD_SQUASH" }], options);
 
     const after = collectHiddenUuids(creature);
     for (const [uuid] of before) {

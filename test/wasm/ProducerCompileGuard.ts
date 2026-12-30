@@ -7,26 +7,20 @@
  * alive, but the offending genome should never have left the producer. These
  * tests exercise the new gate at the producer output:
  *
- *  1. A clean producer path (Mutator.repairAfterMutation) that yields a
- *     GRQ-3-shaped creature returns `true` and the resulting creature
- *     compiles to WASM.
+ *  1. A clean producer path that yields a GRQ-3-shaped creature compiles to
+ *     WASM.
  *  2. A creature whose synapses reference a non-existent neuron is rejected
  *     by `ensureProducerOutputCompiles` (the probe surfaces the trap
  *     message).
  *  3. `Offspring.breed` returns `undefined` when its output cannot be
  *     compiled, so the caller drops the offspring instead of letting it
  *     contaminate training.
- *  4. `Mutator.repairAfterMutation` returns `false` when its post-fix
- *     creature cannot be compiled — the surrounding `mutate()` loop uses
- *     this signal to revert to the pre-mutation snapshot.
  */
 
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { takeMutationTurn } from "@mutate/MutationTurn.ts";
-import { Mutator } from "@neat/Mutator.ts";
 import { Offspring } from "@architecture/Offspring.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
 import { initWasmActivation } from "@wasm/WasmModuleLoader.ts";
 import { ensureProducerOutputCompiles } from "@wasm/ProducerCompileGuard.ts";
 import { WasmCreatureActivation } from "@wasm/WasmActivation.ts";
@@ -131,46 +125,5 @@ Deno.test(
       const result = ensureProducerOutputCompiles(child);
       assert(result.ok, "healthy breed output must pass the gate");
     }
-  },
-);
-
-Deno.test(
-  "Issue #2636: Mutator.repairAfterMutation returns true for valid creatures",
-  () => {
-    const mutator = new Mutator(createNeatConfig({ populationSize: 10 }));
-    const healthy = new Creature(2, 1);
-    healthy.fix();
-    assertEquals(
-      mutator.repairAfterMutation(healthy),
-      true,
-      "healthy creature must report ok from repairAfterMutation",
-    );
-  },
-);
-
-Deno.test(
-  "Issue #2636: Mutator.repairAfterMutation reverts when the post-repair creature fails WASM compile",
-  () => {
-    // Pre-corrupt a creature header so it fails the compile probe even after
-    // a fix() pass. `mutate()` uses the boolean return value to revert; here
-    // we just verify the signal is propagated.
-    const mutator = new Mutator(createNeatConfig({ populationSize: 10 }));
-    const broken = new Creature(2, 1);
-    broken.fix();
-    (broken as unknown as { input: number }).input = broken.neurons.length +
-      10;
-    let ok: boolean;
-    try {
-      ok = mutator.repairAfterMutation(broken);
-    } catch (_err) {
-      // fix() may throw on a creature with a corrupted header — that path
-      // is equivalent to "compile would fail" from the caller's perspective.
-      ok = false;
-    }
-    assertEquals(
-      ok,
-      false,
-      "post-repair compile failure must surface as a falsy return",
-    );
   },
 );

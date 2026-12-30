@@ -1,18 +1,21 @@
 /**
  * Issue #3909 — end-to-end behaviour of `mcmcAdvantageMode: "rankShaped"`.
  *
- * Covers the config surface, the run-wide reference window carried on
- * `MCMCState`, and the acceptance decision in the mutation pipeline. The parents
- * that a centred rank chooses are in `neat-ai/src/breeding/tests.rs`.
+ * Covers the options and a run's changes. The ranking itself is tested in
+ * `neat-ai/src/mutation/acceptance.rs`, and the parents that a centred rank
+ * chooses in `neat-ai/src/breeding/tests.rs`.
  */
 
-import { assert, assertEquals, assertThrows } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertNotEquals,
+  assertThrows,
+} from "@std/assert";
 import { Creature } from "../../mod.ts";
+import { meanMagnitudePenalty } from "@architecture/Score.ts";
 import { createNeatConfig, usualConfig } from "@config/NeatConfig.ts";
-import { MCMCState } from "@neat/MCMCState.ts";
 import { Mutator } from "@neat/Mutator.ts";
-import { computeCreatureWeightBiasPenalty } from "@neat/MetropolisHastings.ts";
-import { DEFAULT_RANK_SHAPING_WINDOW } from "@neat/RankShaping.ts";
 
 // ---------------------------------------------------------------- config
 
@@ -40,10 +43,7 @@ Deno.test("rankShaped - an unknown advantage mode still fails fast", () => {
 });
 
 Deno.test("rankShaped - rankShapingWindow default and validation", () => {
-  assertEquals(
-    createNeatConfig({}).mcmc.rankShapingWindow,
-    DEFAULT_RANK_SHAPING_WINDOW,
-  );
+  assertEquals(createNeatConfig({}).mcmc.rankShapingWindow, 128);
   assertEquals(
     createNeatConfig({ mcmc: { rankShapingWindow: 32 } }).mcmc
       .rankShapingWindow,
@@ -61,40 +61,14 @@ Deno.test("rankShaped - rankShapingWindow default and validation", () => {
   );
 });
 
-// ------------------------------------------------------------- MCMCState
-
-Deno.test("rankShaped - MCMCState sizes its window from config", () => {
-  const config = createNeatConfig({
-    mcmc: {
-      enabled: true,
-      mcmcAdvantageMode: "rankShaped",
-      rankShapingWindow: 3,
-    },
-  });
-  const state = new MCMCState(config.mcmc);
-  for (const d of [10, 11, 12, 0.1, 0.2]) state.rankShaping.record(d);
-  assertEquals(state.rankShaping.size, 3);
-});
-
-Deno.test("rankShaped - MCMCState.reset() drops the abandoned run's deltas", () => {
-  const config = createNeatConfig({
-    mcmc: { enabled: true, mcmcAdvantageMode: "rankShaped" },
-  });
-  const state = new MCMCState(config.mcmc);
-  for (const d of [0.1, 0.2, 0.3, 0.4]) state.rankShaping.record(d);
-  assert(state.rankShaping.shape(0.05) < 0.5, "ranks below a populated window");
-  state.reset();
-  assertEquals(state.rankShaping.shape(0.05), 0.5);
-});
-
 // -------------------------------------------------- acceptance behaviour
 
-/** A small creature with uniform, non-trivial weights and biases. */
+/** A small creature whose weights and biases are large enough to cost it. */
 function makeMutationTarget(): Creature {
   const creature = new Creature(2, 1, { layers: [{ count: 2 }] });
-  for (const synapse of creature.synapses) synapse.weight = 0.5;
+  for (const synapse of creature.synapses) synapse.weight = 5;
   for (let i = creature.input; i < creature.neurons.length; i++) {
-    creature.neurons[i].bias = 0.1;
+    creature.neurons[i].bias = 5;
   }
   return creature;
 }
@@ -123,54 +97,32 @@ function magnitudes(creature: Creature): number[] {
   return out;
 }
 
-Deno.test("rankShaped - near-zero temperature rejects every worsening proposal", () => {
-  // Under rank shaping a worsening proposal shapes to a quantile in (0, 1),
-  // so exp(-q / 1e-15) underflows to zero: the penalty must never rise.
-  const config = makeRankShapedConfig(1e-15);
+/** What the weights and biases cost the creature. */
+function cost(creature: Creature): number {
+  return meanMagnitudePenalty(magnitudes(creature));
+}
+
+/** Eight generations of changes to one creature. */
+function evolved(temperature: number): Creature {
   const creature = makeMutationTarget();
-  const before = computeCreatureWeightBiasPenalty(creature);
-
-  const mutator = new Mutator(config, 1e-15);
-  // Several rounds so the reference cohort is populated and the shaped
-  // delta is a genuine quantile rather than the no-information 0.5.
-  for (let i = 0; i < 8; i++) mutator.mutate([creature]);
-
-  const after = computeCreatureWeightBiasPenalty(creature);
-  assert(
-    after <= before,
-    `penalty must not rise at a frozen temperature: ${before} → ${after}`,
-  );
-});
-
-Deno.test("rankShaped - a hot temperature lets worsening mutations through", () => {
-  const config = makeRankShapedConfig(1e6);
-  const creature = makeMutationTarget();
-  const before = magnitudes(creature);
-
-  const mutator = new Mutator(config, 1e6);
-  for (let i = 0; i < 5; i++) mutator.mutate([creature]);
-
-  const after = magnitudes(creature);
-  assert(
-    after.some((v, i) => v !== before[i]),
-    "at least one weight/bias moved at a hot temperature",
-  );
-});
-
-Deno.test("rankShaped - the shared window accumulates across generations", () => {
-  const config = makeRankShapedConfig(0.5);
-  const state = new MCMCState(config.mcmc);
-  const creature = makeMutationTarget();
-
-  for (let generation = 0; generation < 4; generation++) {
-    // A fresh Mutator per generation, exactly as NeatEvolution builds one.
-    const mutator = new Mutator(config, 0.5);
-    mutator.setRankShapingWindow(state.rankShaping);
+  const mutator = new Mutator(makeRankShapedConfig(temperature));
+  mutator.round = { byChance: true };
+  for (let generation = 0; generation < 8; generation++) {
     mutator.mutate([creature]);
+    mutator.cool(5);
   }
+  return creature;
+}
 
-  assert(
-    state.rankShaping.size > 0,
-    "proposals from earlier generations remain available to rank against",
+Deno.test("rankShaped - a frozen run keeps nothing that costs more", () => {
+  const before = cost(makeMutationTarget());
+  const after = cost(evolved(1e-15));
+  assert(after <= before, `the cost rose from ${before} to ${after}`);
+});
+
+Deno.test("rankShaped - a hot run lets the weights move", () => {
+  assertNotEquals(
+    magnitudes(evolved(1e6)),
+    magnitudes(makeMutationTarget()),
   );
 });

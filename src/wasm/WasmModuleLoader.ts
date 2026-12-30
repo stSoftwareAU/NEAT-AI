@@ -296,7 +296,6 @@ let breedFn: BreedFn | null = null;
 export type TrainingSupport = Pick<
   WasmModule,
   | "gradient_depth"
-  | "layer_bucket"
   | "neuron_depths"
   | "serial_chains"
   | "training_config"

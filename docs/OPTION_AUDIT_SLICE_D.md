@@ -47,8 +47,8 @@ flowchart TD
     USE --> U1["predictiveCoding — worker/sampler.sh --predictiveCoding.enabled=true"]
     USE --> U2["outputRanges — src/fx/FXOutputRanges.ts"]
 
-    LIVE --> L1["CoreOptions.ts — weight+bias regularisation (enabled: true)"]
-    LIVE --> L2["SquashEffectivenessTracker.ts — squashEffectiveness (enabled: true)"]
+    LIVE --> L1["neat-ai/src/mutation — weight+bias regularisation (enabled: true)"]
+    LIVE --> L2["neat-ai/src/mutation/squashes.rs — squashEffectiveness (enabled: true)"]
     LIVE --> L3["neat-ai crate, tuning/step.rs — quantumStep (no flag)"]
     LIVE --> L4["PlateauDetector.ts — plateauDetection (on via 3 presets)"]
 
@@ -183,8 +183,8 @@ changes nothing.
 
 `find src -iname "*stability*"` returns only the config file. Every other
 slice-D config has a reader: `weightRegularisation` and `biasRegularisation` →
-`src/mutate/CoreOptions.ts`, `squashEffectiveness` →
-`src/NEAT/SquashEffectivenessTracker.ts`, `plateauDetection` →
+`neat-ai/src/mutation/mod.rs`, `squashEffectiveness` →
+`neat-ai/src/mutation/squashes.rs`, `plateauDetection` →
 `src/NEAT/PlateauDetector.ts`.
 
 Three shipped surfaces promise behaviour that never happens:
@@ -263,9 +263,9 @@ GRQ enables the parent and then relies on their defaults.
 
 | Key                    | Fields | Default state             | What the default drives                                                                                                                      |
 | ---------------------- | -----: | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `weightRegularisation` |      6 | `enabled: true`           | `coreWeightRegularisation` in `src/mutate/CoreOptions.ts`, for core. Clamps every weight mutation. **All 6 fields read.**                    |
-| `biasRegularisation`   |      6 | `enabled: true`           | `coreBiasRegularisation` in `src/mutate/CoreOptions.ts`, for core. Clamps every bias mutation. **All 6 fields read.**                        |
-| `squashEffectiveness`  |      7 | `enabled: true`           | `src/NEAT/SquashEffectivenessTracker.ts:83-279`, live via `Neat.ts:362` and `NeatEvolution.ts:203`. **All 7 fields read.**                   |
+| `weightRegularisation` |      6 | `enabled: true`           | `neat-ai/src/mutation/mod.rs`, for core. Clamps every weight mutation. **All 6 fields read.**                                                |
+| `biasRegularisation`   |      6 | `enabled: true`           | `neat-ai/src/mutation/mod.rs`, for core. Clamps every bias mutation. **All 6 fields read.**                                                  |
+| `squashEffectiveness`  |      7 | `enabled: true`           | `neat-ai/src/mutation/squashes.rs`. **All 7 fields read.**                                                                                   |
 | `quantumStep`          |      3 | no flag; all fields live  | `neat-ai/src/tuning/step.rs`, sent by `src/blackbox/FineTune.ts` for `FineTunePopulation.ts` and `NeatScheduling.ts`. **All 3 fields read.** |
 | `plateauDetection`     |      6 | `enabled: false`, **but** | `src/NEAT/PlateauDetector.ts`, live via `Neat.ts:342` / `NeatEvolution.ts:349,540,679`. **Turned on by 3 presets.**                          |
 | `predictiveCoding` (4) |      4 | parent enabled by GRQ     | `AdaptiveScaling.ts:73-84`, `PredictiveCodingInference.ts:142/146/240`, `PredictiveCodingTrainer.ts:109`.                                    |
