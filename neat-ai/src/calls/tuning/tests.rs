@@ -37,9 +37,18 @@ fn refusal(call: &str, tuning: &str, fields: &str) -> String {
 
 /// A generation of the fittest and one other, which is of its species.
 fn start(tuning: &str, scores: [&str; 2], species: &str) -> Result<JsonObject, Error> {
+    start_with(FITTEST, tuning, scores, species)
+}
+
+fn start_with(
+    fittest: &str,
+    tuning: &str,
+    scores: [&str; 2],
+    species: &str,
+) -> Result<JsonObject, Error> {
     let [score, other] = scores;
     let fields = format!(
-        r#", "fittest": {FITTEST}, "score": {score}, "seed": 4491, "outcomes": [],
+        r#", "fittest": {fittest}, "score": {score}, "seed": 4491, "outcomes": [],
         "population": [{{"uuid": "other", "score": {other}}}],
         "species": {species}, "closestSpecies": [], "remembering": [],
         "populationSize": 20, "filled": 18,
@@ -93,6 +102,24 @@ fn a_generation_asks_for_a_creature_and_hands_over_what_it_makes() {
 
     ask("end", "whole", "").expect("it ends");
     assert!(!tunings(|tunings| tunings.contains_key("whole")));
+}
+
+#[test]
+fn a_record_without_a_score_is_passed_over() {
+    let restored = |name: &str, score: &str| {
+        let record = format!(
+            r#", "memetic": {{"generation": 4{score}, "biases": {{"output-0": 0.4}}, "weights": []}}}}"#
+        );
+        let fittest = FITTEST.trim_end().strip_suffix('}').expect("an object");
+        let fittest = format!("{fittest}{record}");
+        let started = start_with(&fittest, name, ["0.75", "0.5"], "[]").expect("it starts");
+        ask("end", name, "").expect("it ends");
+        text(&started, "restoredTags") != "null"
+    };
+    assert!(restored("scored", r#", "score": 0.6"#));
+    // An old record can lack one, and -Infinity is null in a file.
+    assert!(!restored("unscored", ""));
+    assert!(!restored("null-score", r#", "score": null"#));
 }
 
 #[test]
