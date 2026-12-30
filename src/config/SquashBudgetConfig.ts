@@ -82,14 +82,3 @@ export interface SquashBudgetConfig {
  * Required version of {@link SquashBudgetConfig} with all fields populated.
  */
 export type RequiredSquashBudgetConfig = Required<SquashBudgetConfig>;
-
-/**
- * Default values for the squash budget: an empty allow-list, no weights, and
- * no output-squash pin, i.e. the free mix. The feature is opt-in and off by
- * default.
- */
-export const DEFAULT_SQUASH_BUDGET_CONFIG: RequiredSquashBudgetConfig = {
-  allowedSquashes: [],
-  squashWeights: {},
-  fixedOutputSquash: "",
-};

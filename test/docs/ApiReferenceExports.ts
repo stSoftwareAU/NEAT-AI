@@ -10,6 +10,7 @@
  * default value is asserted — not a source-text grep.
  */
 
+import { usualConfig } from "@config/NeatConfig.ts";
 import { assert, assertEquals, assertExists } from "@std/assert";
 import {
   costNameToTaskDescriptor,
@@ -18,7 +19,6 @@ import {
   Creature,
   creatureForProblem,
   DEAD_FEATURE_VARIANCE_THRESHOLD,
-  DEFAULT_SELECTION_PRESSURE_CONFIG,
   DISCOVERY_FOCUSED_PRESET,
   FAST_CONVERGENCE_PRESET,
   HIGH_DIMENSIONAL_INPUT_THRESHOLD,
@@ -57,8 +57,7 @@ Deno.test("CreatureFactory: documented constants carry their published values", 
 });
 
 Deno.test("SelectionPressureConfig defaults match the documented table", () => {
-  const cfg: RequiredSelectionPressureConfig =
-    DEFAULT_SELECTION_PRESSURE_CONFIG;
+  const cfg: RequiredSelectionPressureConfig = usualConfig().selectionPressure;
   assertEquals(cfg.power, 4);
   assertEquals(cfg.tournamentSize, 5);
   assertEquals(cfg.tournamentProbability, 0.5);

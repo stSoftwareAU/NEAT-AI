@@ -1,11 +1,13 @@
 import type { Creature } from "@creature";
 import type { NeatConfig } from "@config/NeatConfig.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
+import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
 import { discoveryGpuRefusalReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryGpuPolicy.ts";
 import {
   discoveryNativeLifecycleId,
   discoveryTeardownReason,
+  enterDiscoveryNativeCall,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 import { focusNeuronUuids } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryWireIdentity.ts";
 import {
@@ -23,7 +25,7 @@ import {
 import { getLogger } from "@utils/Logger.ts";
 import {
   callNeatAi,
-  callNeatAiAsync,
+  callNeatAiAboutAsync,
   INSTALL_NEAT_AI,
 } from "@utils/NeatAiLibrary.ts";
 import { seedForElsewhere } from "@utils/RandomNumberGenerator.ts";
@@ -38,6 +40,8 @@ const LONGEST = 60 * MINUTE;
 
 interface Look {
   lines: { level: "debug" | "info" | "warn" | "error"; text: string }[];
+  /** Whether a step that the search gave up still runs after its answer. */
+  running?: boolean;
 }
 
 /**
@@ -63,13 +67,13 @@ export async function recordDirectory(
     }
     return { ID, analysisOutcome: "skipped-discovery-unavailable" };
   }
-  const found = await callDiscovery<Omit<DiscoverResult, "ID">>(
+  const { answer } = await callDiscovery<Omit<DiscoverResult, "ID">>(
     "discovery.discover",
     creature,
     dataDir,
     config,
   );
-  return { ID, ...found };
+  return { ID, ...answer };
 }
 
 /**
@@ -78,7 +82,7 @@ export async function recordDirectory(
  *
  * The Rust library does all of the work. Here is what only this side knows: the
  * options, the memory that Deno holds, whether the worker is about to end, and
- * where the log goes.
+ * where the log goes. The creatures of the answer come apart from it.
  */
 export async function callDiscovery<Answer>(
   call: "discovery.discover" | "discovery.run",
@@ -86,26 +90,29 @@ export async function callDiscovery<Answer>(
   dataDir: string,
   config: NeatConfig,
   fields: Record<string, unknown> = {},
-): Promise<Answer> {
+): Promise<{ answer: Answer; creatures: Iterator<CreatureExport> }> {
   const folder = config.discoveryBaseDirectory ?? defaultFolder();
   cleanOrphanedDiscoveryDirs(folder);
   const run = crypto.randomUUID();
   const look = (end = false) => {
-    const { lines } = callNeatAi<Look>("discovery.look", {
+    const { lines, running } = callNeatAi<Look>("discovery.look", {
       run,
       usage: memoryUsage(),
       stop: discoveryTeardownReason(),
       end,
     });
     for (const { level, text } of lines) getLogger()[level](text);
+    return running === true;
   };
   const gpu = await openGpu();
+  // The end of the worker waits for steps that the search gave up, too. When
+  // that end has begun, the search is refused.
+  const leave = enterDiscoveryNativeCall() ?? (() => {});
   const looks = setInterval(look, LOOK_EVERY);
   try {
-    return await callNeatAiAsync<Answer>(call, {
+    return await callNeatAiAboutAsync<Answer>(call, exportJSON(creature), {
       run,
       id: CreatureUtil.makeUUID(creature),
-      creature: exportJSON(creature),
       data: dataDir,
       folder,
       keepFiles: config.discoveryDisableCleanup,
@@ -144,11 +151,27 @@ export async function callDiscovery<Answer>(
   } finally {
     clearInterval(looks);
     try {
-      look(true);
+      lookUntilOver(() => look(true), leave);
     } finally {
       await gpu.close();
       // The next search looks for the library and the GPU again.
       closeRustLibrary();
+    }
+  }
+}
+
+/** Looks after what still runs once a search has answered, and then `leave`s. */
+export function lookUntilOver(look: () => boolean, leave: () => void): void {
+  let running = false;
+  try {
+    running = look();
+  } finally {
+    if (running) {
+      Deno.unrefTimer(
+        setTimeout(() => lookUntilOver(look, leave), LOOK_EVERY),
+      );
+    } else {
+      leave();
     }
   }
 }

@@ -6,6 +6,7 @@ import { exportJSON } from "@creature/CreatureSerialization.ts";
 import type { DiscoveryDirResult } from "@discovery/DiscoveryRunner.ts";
 import { ConfigurationError } from "@errors/ConfigurationError.ts";
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
+import { TopologyError } from "@errors/TopologyError.ts";
 import type { Logger } from "@utils/Logger.ts";
 import { closeNeatAiLibrary } from "@utils/NeatAiLibrary.ts";
 import { Costs } from "../../src/Costs.ts";
@@ -250,6 +251,30 @@ Deno.test(
         () => discover({ discoveryRecordTimeOutMinutes: 0 }),
         ConfigurationError,
         "discoveryRecordTimeOutMinutes",
+      );
+    }),
+);
+
+Deno.test(
+  "discoveryDir says when the search looked at nothing",
+  HOW,
+  () =>
+    withData(async ({ discover }) => {
+      const { discovery } = await discover({ discoveryMaxNeurons: 0 });
+      assertEquals(discovery.analysisOutcome, "skipped-max-neurons");
+    }),
+);
+
+Deno.test(
+  "discoveryDir names the cost that it cannot score with",
+  HOW,
+  () =>
+    withData(async ({ discover }) => {
+      await assertRejects(
+        // @ts-expect-error: JavaScript can give any name.
+        () => discover({ costName: "NO-SUCH-COST" }),
+        TopologyError,
+        "NO-SUCH-COST",
       );
     }),
 );

@@ -275,7 +275,9 @@ that is not there — and the completed analysis is still returned on the wire.
 **Bounded cleanup (Issue #4280).** A step that does not end in time is left
 behind, and may still use the directory. The search gives it up to two seconds.
 After that it answers, says so in the log, and removes the directory once the
-step ends.
+step ends. Until then `recordDirectory()` keeps looking after the step: it is
+stopped when memory gets short, and the end of a worker waits for it, as for any
+native call.
 
 Accepted consequence: that late removal can delete the
 `worker-result-checkpoint.json` written in the meantime, even though
@@ -331,27 +333,27 @@ flowchart TD
     classDef cache fill:#2ecc71,stroke:#27ae60,color:#fff
     classDef data fill:#f39c12,stroke:#e67e22,color:#fff
 
-    subgraph archDir["src/architecture/ErrorGuidedStructuralEvolution/"]
-        DDR["DiscoverDirectory.ts\nrecordDirectory(creature, dataDir, config)"]:::arch
+    subgraph tsDir["src/ (TypeScript)"]
+        RUN["discovery/DiscoveryRunner.ts\nCreature.discoveryDir(): the whole cycle"]:::arch
+        DDR["architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts\nrecordDirectory(): the search alone, for evolveDir()"]:::arch
     end
 
-    subgraph crate["neat-ai crate (Rust)"]
-        PQ["Recording: Parquet file on disk"]:::data
-        AP["Analysis: DiscoverResult (suggestions)"]:::data
+    subgraph crate["neat-ai/src/discovery/ (Rust)"]
+        PQ["recording/\nParquet files on disk"]:::data
+        AP["analysis/\nwhat might help"]:::data
+        MAKE["construction/ and candidate_selection.rs\ncreatures with one change each"]:::disc
+        SCORE["cycle/evaluate.rs\nscores them, with NEAT-AI-scorer"]:::disc
+        COMBO["cycle/mod.rs\ncombines what helped, and picks the best"]:::disc
+        CER["cycle/caches.rs\nsuccesses and failures"]:::cache
+        ARC["cycle/archive.rs\nwhat was tried"]:::cache
 
-        PQ --> AP
+        PQ --> AP --> MAKE --> SCORE --> COMBO --> CER
+        COMBO --> ARC
+        CER -. "not tried again, or tried first" .-> MAKE
     end
 
+    RUN --> PQ
     DDR --> PQ
-
-    subgraph discDir["src/discovery/"]
-        DCB["DiscoveryCandidates.ts\nbuildDiscoveryCandidates(creature, discoveryResult),\nmade by the neat-ai crate (Rust)"]:::disc
-        CFL["CandidateFiltering.ts\nfilterCandidatesForEvaluation(candidates, threadCount, config, deps)"]:::disc
-        DRE["DiscoveryRunnerEvaluation.ts\nevaluateDiscoveryTasks(candidates, workers)"]:::disc
-        CER["SuccessCache.ts / FailureCache.ts\ncacheEvaluationResults(results)"]:::cache
-    end
-
-    AP --> DCB --> CFL --> DRE --> CER
 ```
 
 ## 🔁 Candidate Lifecycle
@@ -765,7 +767,7 @@ Rust-side brake at all, which is exactly the failure #3432 shipped it for. The
 external Discovery runner already computes a host-derived budget, so
 `createNeatConfig` reads it from the environment automatically — the
 `workerThreadCap` pattern of `DISCOVERY_WORKER_ENVELOPE_MB`
-(`src/config/AnalysisMemoryBudgetEnv.ts`):
+(`neat-ai/src/options/environment.rs`):
 
 | Variable                              | Maps to                      | Behaviour                                                            |
 | ------------------------------------- | ---------------------------- | -------------------------------------------------------------------- |
@@ -778,8 +780,8 @@ default rather than applying a nonsensical budget or crashing startup.
 
 ```mermaid
 flowchart LR
-    RUN["Discovery runner<br/>exports DISCOVERY_ANALYSIS_MEMORY_BUDGET_MB"] --> RES["resolveAnalysisMemoryBudgetEnvMb()"]
-    RES -->|positive int| MERGE["mergeAnalysisMemoryBudgetDefault()"]
+    RUN["Discovery runner<br/>exports DISCOVERY_ANALYSIS_MEMORY_BUDGET_MB"] --> RES["createNeatConfig<br/>(Rust)"]
+    RES -->|positive int| MERGE["used when the option is left out"]
     RES -->|invalid| WARN["warn + fall back to default"]
     OPT["memory.maxAnalysisMemoryMb option"] -->|wins| MERGE
     MERGE --> CFG["config.memory.maxAnalysisMemoryMb"]
@@ -855,8 +857,13 @@ What NEAT-AI-Discovery is given is shorter: its own deadline is that of the
 group of neurons. The search for activation functions can also stop itself at
 the end of the analysis time, and skips the neurons that it has not finished. If
 that happens on the first pass, the outcome is `analysis-timeout`, never
-`completed`. A step that was left behind is not cancelled. The
-[cleanup](#-run-directory-lifecycle) deals with it.
+`completed`. A step that was left behind is not cancelled, unless memory gets
+short. The [cleanup](#-run-directory-lifecycle) deals with it.
+
+A panic in a step is a failure of that step. Without an answer from the analysis
+of neurons, the search goes on, as it does without a GPU. When the choice of the
+neurons or the search for activation functions fails, the search fails, logs the
+error and removes its directory.
 
 #### 🪣 Diversity floor: the water-fill cap (#3074)
 

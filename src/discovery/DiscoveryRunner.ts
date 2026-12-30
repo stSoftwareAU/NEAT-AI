@@ -102,7 +102,7 @@ export class DiscoveryRunner implements DiscoveryRunnerLike {
     const { creature, dataDir, options } = input;
     const config = createNeatConfig(options);
     checkConfig(config);
-    const { discovery, outcome } = await callDiscovery<{
+    const { answer: { discovery, outcome }, creatures } = await callDiscovery<{
       discovery: DiscoverResult;
       outcome: Omit<DiscoveryDirResult, "discovery">;
     }>(
@@ -112,6 +112,10 @@ export class DiscoveryRunner implements DiscoveryRunnerLike {
       config,
       { cycle: cycleFields(config) },
     );
+    const { improvement, additionalImprovements = [] } = outcome;
+    for (const each of [improvement ?? [], additionalImprovements].flat()) {
+      each.creature = creatures.next().value;
+    }
     return { discovery, ...outcome };
   }
 }

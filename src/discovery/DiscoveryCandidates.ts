@@ -23,7 +23,7 @@ import { Creature } from "@creature";
 import { exportJSON } from "@creature/CreatureSerialization.ts";
 import type { SuccessCacheEntry } from "@discovery/SuccessCache.ts";
 import { getLogger } from "@utils/Logger.ts";
-import { callNeatAi } from "@utils/NeatAiLibrary.ts";
+import { callNeatAi, callNeatAiAbout } from "@utils/NeatAiLibrary.ts";
 import { seedForElsewhere } from "@utils/RandomNumberGenerator.ts";
 
 export type DiscoveryChangeType =
@@ -96,39 +96,22 @@ interface Lines {
   lines: { level: "debug" | "info" | "warn" | "error"; text: string }[];
 }
 
-/** Makes a call and logs what it had to say. */
-function construct<Answer extends Lines>(
-  call: string,
-  creature: Creature,
-  fields: Record<string, unknown>,
-): Answer {
-  const request = {
-    creature: exportJSON(creature),
-    seed: seedForElsewhere(),
-    ...fields,
-  };
-  const answer = callNeatAi<Answer>(call, request);
-  for (const { level, text } of answer.lines) getLogger()[level](text);
-  return answer;
-}
-
-function read(file: string): Creature {
-  const creature = Creature.fromJSON(JSON.parse(file));
-  CreatureUtil.makeUUID(creature);
-  return creature;
-}
-
+/** The creature that a call makes of `base`, if any. Logs what it had to say. */
 function change(
   call: string,
-  creature: Creature,
+  base: Creature,
   fields: Record<string, unknown>,
 ): Creature | undefined {
-  const answer = construct<Lines & { creature: string | null }>(
+  const { answer: { lines }, creatures: [file] } = callNeatAiAbout<Lines>(
     call,
-    creature,
-    fields,
+    exportJSON(base),
+    { seed: seedForElsewhere(), ...fields },
   );
-  return answer.creature ? read(answer.creature) : undefined;
+  for (const { level, text } of lines) getLogger()[level](text);
+  if (file === undefined) return undefined;
+  const creature = Creature.fromJSON(file);
+  CreatureUtil.makeUUID(creature);
+  return creature;
 }
 
 /**
