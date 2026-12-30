@@ -65,16 +65,24 @@ pub fn answer(request: &str) -> Result<String, Error> {
 fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error> {
     let (first, rest) = request.split_once('\n').unwrap_or((request, ""));
     let mut request = parse(first)?;
+    let lines: Vec<&str> = match rest {
+        "" => Vec::new(),
+        _ => rest.split('\n').collect(),
+    };
     if let Some(fields) = request.as_object()
         && let Ok(call) = Request(fields).text("call")
-        && threads::is(call)
     {
-        return threads::answer(&Request(fields), rest);
+        if threads::is(call) {
+            return threads::answer(&Request(fields), rest);
+        }
+        if call == "checkpoint.add" {
+            // It has a whole population to read, so it reads each creature only once.
+            let answer = checkpoint::add(&Request(fields), lines)?;
+            return Ok(compact(&object(answer)));
+        }
     }
-    let lines = (!rest.is_empty()).then(|| rest.split('\n'));
     let creatures = lines
         .into_iter()
-        .flatten()
         .map(parse)
         .collect::<Result<Vec<_>, _>>()?;
     let apart = !creatures.is_empty();
@@ -127,7 +135,6 @@ fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error
         "budget.overdue" => budget::overdue(&request)?,
         "budget.generation" => budget::generation(&request)?,
         "checkpoint.begin" => checkpoint::begin(&request)?,
-        "checkpoint.add" => checkpoint::add(&request)?,
         "checkpoint.commit" => checkpoint::commit(&request)?,
         "checkpoint.end" => checkpoint::end(&request)?,
         "species.likeness" => species::likeness(&request)?,
