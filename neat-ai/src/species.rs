@@ -40,9 +40,9 @@ pub struct Build {
 /// What two creatures of one species have in common.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Likeness {
-    /// Which span of [`NEURON_SPAN`] its hidden neurons are in.
+    /// Which span of `NEURON_SPAN` its hidden neurons are in.
     pub neurons: usize,
-    /// Which span of [`SYNAPSE_SPAN`] its synapses per neuron are in.
+    /// Which span of `SYNAPSE_SPAN` its synapses per neuron are in.
     pub connectivity: usize,
     /// Each squash with `L` for one or two neurons, `M` for up to five and `H` for
     /// more.
