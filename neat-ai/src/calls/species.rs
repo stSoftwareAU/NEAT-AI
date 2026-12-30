@@ -7,7 +7,7 @@
 use neat_core::{JsonObject, JsonValue};
 
 use super::kept::Kept;
-use super::{Answer, Request, fields, object};
+use super::{Answer, Request, object};
 use crate::Error;
 use crate::options::SpeciesStagnation;
 use crate::species::{Build, Genus, History, Species, Statistics};
