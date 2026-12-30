@@ -8,9 +8,9 @@
  * with the code. They fail if the doc drifts from the source again.
  */
 
+import { usualConfig } from "@config/NeatConfig.ts";
 import { assert, assertRejects } from "@std/assert";
 import { fromFileUrl, resolve } from "@std/path";
-import { DEFAULT_HEAVY_TASK_WORKER_COUNT } from "@config/NeatConfig.ts";
 
 const REPO_ROOT = resolve(fromFileUrl(import.meta.url), "..", "..", "..");
 const CONFIG_DOC = `${REPO_ROOT}/docs/api/CONFIGURATION.md`;
@@ -30,11 +30,11 @@ async function tableRow(field: string): Promise<string[]> {
 
 Deno.test("CONFIGURATION.md - threads default reflects hardwareConcurrency + heavyTaskWorkerCount", async () => {
   const [, , def] = await tableRow("threads");
-  // The source computes hardwareConcurrency + DEFAULT_HEAVY_TASK_WORKER_COUNT,
+  // The source computes hardwareConcurrency + 2,
   // not a bare hardwareConcurrency. The row must show the "+ N" addend.
   assert(
-    def.includes(`+ ${DEFAULT_HEAVY_TASK_WORKER_COUNT}`),
-    `threads default must document "+ ${DEFAULT_HEAVY_TASK_WORKER_COUNT}", got: ${def}`,
+    def.includes(`+ ${usualConfig().heavyTaskWorkerCount}`),
+    `threads default must document "+ ${usualConfig().heavyTaskWorkerCount}", got: ${def}`,
   );
 });
 
@@ -64,7 +64,7 @@ Deno.test("CONFIGURATION.md - verbose is not conflated with debug", async () => 
 
 Deno.test("CONFIGURATION.md - documented defaults still match code", () => {
   // Guards the numeric source-of-truth the doc now cites.
-  assert(DEFAULT_HEAVY_TASK_WORKER_COUNT === 2);
+  assert(usualConfig().heavyTaskWorkerCount === 2);
 });
 
 // Issue #3552: the two growth-cap knobs were removed, so the doc table must no

@@ -8,6 +8,7 @@
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { longCall } from "@discovery/LongCall.ts";
+import { callNeatAiAboutAsync } from "@utils/NeatAiLibrary.ts";
 import { alternativeSquashes } from "@intelligentDesign/AlternativeSquashes.ts";
 import type { BestNeuronSquash } from "@intelligentDesign/BestNeuronSquash.ts";
 import { scoringFields } from "@intelligentDesign/ScoringFields.ts";
@@ -103,22 +104,26 @@ export async function scanForSquashImprovements(
 ): Promise<ImproveSquashResult> {
   const { cpuCount = navigator.hardwareConcurrency || 4 } = options;
   const start = Date.now();
-  const found = await longCall<
-    & Pick<ImproveSquashResult, "tested" | "failed" | "errors" | "timedOut">
-    & { improvements: Improvement[] }
-  >("design.scan", {
-    ...scoringFields(options.dataDir, options.options),
-    creature: options.creature,
-    target: options.targetSquash,
-    alternatives: options.alternativeSquashes ?? alternativeSquashes,
-    folder: options.outputDir,
-    bestScore: `${options.bestScore}`,
-    epsilon: options.epsilon ?? 1e-8,
-    most: options.maxImprovements ?? 12,
-    threads: Math.min(cpuCount, options.maxPending ?? cpuCount),
-    time: options.timeoutMs ?? 60 * 60 * 1000,
-    seed: seedForElsewhere(),
-  }, { onProgress: options.onProgress });
+  const scan = (run: string) =>
+    callNeatAiAboutAsync<
+      & Pick<ImproveSquashResult, "tested" | "failed" | "errors" | "timedOut">
+      & { improvements: Improvement[] }
+    >("design.scan", options.creature, {
+      run,
+      ...scoringFields(options.dataDir, options.options),
+      target: options.targetSquash,
+      alternatives: options.alternativeSquashes ?? alternativeSquashes,
+      folder: options.outputDir,
+      bestScore: `${options.bestScore}`,
+      epsilon: options.epsilon ?? 1e-8,
+      most: options.maxImprovements ?? 12,
+      threads: Math.min(cpuCount, options.maxPending ?? cpuCount),
+      time: options.timeoutMs ?? 60 * 60 * 1000,
+      seed: seedForElsewhere(),
+    });
+  const { answer: found } = await longCall(scan, {
+    onProgress: options.onProgress,
+  });
   const improvements = new Map(
     found.improvements.map(({ uuid, score, ...rest }) => [
       uuid,
@@ -151,23 +156,24 @@ export async function combineImprovements(
   bestScore: number,
   options: NeatOptions = {},
 ): Promise<{ creature: CreatureExport; message: string }> {
-  const { creature, message } = await longCall<
-    { creature?: string; message: string }
-  >("design.combine", {
-    ...scoringFields(dataDir, options),
-    creature: originalCreature,
-    improvements: Array.from(
-      improvements,
-      ([uuid, improvement]): Improvement => ({
-        ...improvement,
-        uuid,
-        score: `${improvement.score}`,
-      }),
-    ),
-    bestScore: `${bestScore}`,
-  });
-  return {
-    creature: creature ? JSON.parse(creature) : originalCreature,
-    message,
-  };
+  const combine = (run: string) =>
+    callNeatAiAboutAsync<{ message: string }>(
+      "design.combine",
+      originalCreature,
+      {
+        run,
+        ...scoringFields(dataDir, options),
+        improvements: Array.from(
+          improvements,
+          ([uuid, improvement]): Improvement => ({
+            ...improvement,
+            uuid,
+            score: `${improvement.score}`,
+          }),
+        ),
+        bestScore: `${bestScore}`,
+      },
+    );
+  const { answer: { message }, creatures } = await longCall(combine);
+  return { creature: creatures.next().value ?? originalCreature, message };
 }

@@ -1,6 +1,7 @@
 import type { Creature } from "@creature";
 import type { NeatConfig } from "@config/NeatConfig.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
+import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
 import { discoveryGpuRefusalReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryGpuPolicy.ts";
 import {
@@ -22,7 +23,7 @@ import {
   resolveHeapLimit,
 } from "@neat/MemoryMonitor.ts";
 import { getLogger } from "@utils/Logger.ts";
-import { INSTALL_NEAT_AI } from "@utils/NeatAiLibrary.ts";
+import { callNeatAiAboutAsync, INSTALL_NEAT_AI } from "@utils/NeatAiLibrary.ts";
 import { seedForElsewhere } from "@utils/RandomNumberGenerator.ts";
 
 const MINUTE = 60_000;
@@ -53,13 +54,13 @@ export async function recordDirectory(
     }
     return { ID, analysisOutcome: "skipped-discovery-unavailable" };
   }
-  const found = await callDiscovery<Omit<DiscoverResult, "ID">>(
+  const { answer } = await callDiscovery<Omit<DiscoverResult, "ID">>(
     "discovery.discover",
     creature,
     dataDir,
     config,
   );
-  return { ID, ...found };
+  return { ID, ...answer };
 }
 
 /**
@@ -68,7 +69,7 @@ export async function recordDirectory(
  *
  * The Rust library does all of the work. Here is what only this side knows: the
  * options, the memory that Deno holds, whether the worker is about to end, and
- * where the log goes.
+ * where the log goes. The creatures of the answer come apart from it.
  */
 export async function callDiscovery<Answer>(
   call: "discovery.discover" | "discovery.run",
@@ -76,49 +77,53 @@ export async function callDiscovery<Answer>(
   dataDir: string,
   config: NeatConfig,
   fields: Record<string, unknown> = {},
-): Promise<Answer> {
+): Promise<{ answer: Answer; creatures: Iterator<CreatureExport> }> {
   const folder = config.discoveryBaseDirectory ?? defaultFolder();
   cleanOrphanedDiscoveryDirs(folder);
   const gpu = await openGpu();
   try {
-    return await longCall<Answer>(call, {
-      id: CreatureUtil.makeUUID(creature),
-      creature: exportJSON(creature),
-      data: dataDir,
-      folder,
-      keepFiles: config.discoveryDisableCleanup,
-      reuseRecording: config.discoverySkipRecordPhase,
-      sampleRate: config.discoverySampleRate,
-      batchSize: config.discoveryBatchSize,
-      recordsPerChunk: Math.max(1, config.discoveryRustFlushRecords),
-      bytesPerChunk: Math.max(1, config.discoveryRustFlushBytes),
-      minimumCoverage: config.discoveryMinRecordCoverage,
-      recordingTime: Math.min(
-        LONGEST,
-        config.discoveryRecordTimeOutMinutes * MINUTE,
-      ),
-      analysisTime: Math.min(
-        LONGEST,
-        config.discoveryAnalysisTimeoutMinutes * MINUTE,
-      ),
-      hardDeadline: config.discoveryHardDeadlineTS,
-      neurons: config.discoveryMaxNeurons,
-      neuronsAtATime: config.discoveryAnalysisChunkSize,
-      timePerAnalysis: config.discoveryAnalysisPerChunkMaxMs,
-      neuronsFirst: focusNeuronUuids(
-        creature,
-        config.discoveryFocusNeuronUUIDs,
-      ),
-      costOfGrowth: config.costOfGrowth,
-      costName: config.costName,
-      memory: config.memory,
-      usage: memoryUsage(),
-      gpuLifecycle: gpu.lifecycle,
-      gpuReason: gpu.reason,
-      verbose: config.verbose || config.log > 0,
-      seed: seedForElsewhere(),
-      ...fields,
-    }, { usage: memoryUsage });
+    return await longCall(
+      (run) =>
+        callNeatAiAboutAsync<Answer>(call, exportJSON(creature), {
+          run,
+          id: CreatureUtil.makeUUID(creature),
+          data: dataDir,
+          folder,
+          keepFiles: config.discoveryDisableCleanup,
+          reuseRecording: config.discoverySkipRecordPhase,
+          sampleRate: config.discoverySampleRate,
+          batchSize: config.discoveryBatchSize,
+          recordsPerChunk: Math.max(1, config.discoveryRustFlushRecords),
+          bytesPerChunk: Math.max(1, config.discoveryRustFlushBytes),
+          minimumCoverage: config.discoveryMinRecordCoverage,
+          recordingTime: Math.min(
+            LONGEST,
+            config.discoveryRecordTimeOutMinutes * MINUTE,
+          ),
+          analysisTime: Math.min(
+            LONGEST,
+            config.discoveryAnalysisTimeoutMinutes * MINUTE,
+          ),
+          hardDeadline: config.discoveryHardDeadlineTS,
+          neurons: config.discoveryMaxNeurons,
+          neuronsAtATime: config.discoveryAnalysisChunkSize,
+          timePerAnalysis: config.discoveryAnalysisPerChunkMaxMs,
+          neuronsFirst: focusNeuronUuids(
+            creature,
+            config.discoveryFocusNeuronUUIDs,
+          ),
+          costOfGrowth: config.costOfGrowth,
+          costName: config.costName,
+          memory: config.memory,
+          usage: memoryUsage(),
+          gpuLifecycle: gpu.lifecycle,
+          gpuReason: gpu.reason,
+          verbose: config.verbose || config.log > 0,
+          seed: seedForElsewhere(),
+          ...fields,
+        }),
+      { usage: memoryUsage },
+    );
   } finally {
     await gpu.close();
     // The next search looks for the library and the GPU again.

@@ -6,6 +6,7 @@
  * detected, and that memoryEvictionMs is reported in phase timing.
  */
 
+import { usualConfig } from "@config/NeatConfig.ts";
 import { assertEquals, assertStrictEquals } from "@std/assert";
 import {
   checkMemoryAndEvict,
@@ -13,7 +14,6 @@ import {
   type MemoryUsageProvider,
   resetMemoryPressureLogCountersForTests,
 } from "@neat/MemoryMonitor.ts";
-import { DEFAULT_MEMORY_CONFIG } from "@config/MemoryConfig.ts";
 import {
   getMaxCachedWasmCreatureActivations,
   setMaxCachedWasmCreatureActivations,
@@ -62,7 +62,7 @@ Deno.test("Pre-fitness eviction at warning level halves activation cache", () =>
 
     // Simulate pre-fitness check at 75% heap usage (warning level)
     const result = checkMemoryAndEvict(
-      DEFAULT_MEMORY_CONFIG,
+      usualConfig().memory,
       logger,
       fakeMemoryProvider(750, 1000),
     );
@@ -87,7 +87,7 @@ Deno.test("Pre-fitness eviction at critical level clears caches", () => {
 
     // Simulate pre-fitness check at 90% heap usage (critical level)
     const result = checkMemoryAndEvict(
-      DEFAULT_MEMORY_CONFIG,
+      usualConfig().memory,
       logger,
       fakeMemoryProvider(900, 1000),
     );
@@ -111,7 +111,7 @@ Deno.test("No eviction at normal pressure preserves cache caps", () => {
 
     // Simulate check at 50% heap usage (normal)
     const result = checkMemoryAndEvict(
-      DEFAULT_MEMORY_CONFIG,
+      usualConfig().memory,
       logger,
       fakeMemoryProvider(500, 1000),
     );
@@ -134,7 +134,7 @@ Deno.test("Consecutive pre-fitness checks progressively reduce cache cap", () =>
 
     // First warning check halves from 200 to 100
     checkMemoryAndEvict(
-      DEFAULT_MEMORY_CONFIG,
+      usualConfig().memory,
       logger,
       fakeMemoryProvider(750, 1000),
     );
@@ -142,7 +142,7 @@ Deno.test("Consecutive pre-fitness checks progressively reduce cache cap", () =>
 
     // Second warning check halves from 100 to 50
     checkMemoryAndEvict(
-      DEFAULT_MEMORY_CONFIG,
+      usualConfig().memory,
       logger,
       fakeMemoryProvider(750, 1000),
     );
@@ -150,7 +150,7 @@ Deno.test("Consecutive pre-fitness checks progressively reduce cache cap", () =>
 
     // Third warning check halves from 50 to 25
     checkMemoryAndEvict(
-      DEFAULT_MEMORY_CONFIG,
+      usualConfig().memory,
       logger,
       fakeMemoryProvider(750, 1000),
     );
@@ -190,7 +190,7 @@ Deno.test("Pre-fitness then post-fitness eviction accumulates correctly", () => 
     // Pre-fitness check (warning)
     const preFitnessStart = Date.now();
     const preFitness = checkMemoryAndEvict(
-      DEFAULT_MEMORY_CONFIG,
+      usualConfig().memory,
       logger,
       fakeMemoryProvider(750, 1000),
     );
@@ -201,7 +201,7 @@ Deno.test("Pre-fitness then post-fitness eviction accumulates correctly", () => 
     // Post-fitness check (still under pressure)
     const postFitnessStart = Date.now();
     const postFitness = checkMemoryAndEvict(
-      DEFAULT_MEMORY_CONFIG,
+      usualConfig().memory,
       logger,
       fakeMemoryProvider(750, 1000),
     );
@@ -220,7 +220,7 @@ Deno.test("Pre-fitness then post-fitness eviction accumulates correctly", () => 
 Deno.test("MemoryCheckResult contains valid heap diagnostics", () => {
   const logger = createTestLogger();
   const result: MemoryCheckResult = checkMemoryAndEvict(
-    DEFAULT_MEMORY_CONFIG,
+    usualConfig().memory,
     logger,
     fakeMemoryProvider(400_000_000, 800_000_000),
   );

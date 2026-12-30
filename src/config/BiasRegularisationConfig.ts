@@ -70,16 +70,3 @@ export interface BiasRegularisationConfig {
 export type RequiredBiasRegularisationConfig = Required<
   BiasRegularisationConfig
 >;
-
-/**
- * Default values for bias regularisation configuration.
- */
-export const DEFAULT_BIAS_REGULARISATION_CONFIG:
-  RequiredBiasRegularisationConfig = {
-    enabled: true,
-    maxAbsoluteBias: 100,
-    maxBiasChange: 10,
-    l2Strength: 0.1,
-    preferSmallChanges: true,
-    smallChangeScale: 0.5,
-  };

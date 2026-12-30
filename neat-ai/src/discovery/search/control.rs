@@ -1,9 +1,10 @@
 //! What the outside may see of a search, and do to it, while it runs.
 
 use std::sync::{Mutex, OnceLock, PoisonError};
+use std::thread::JoinHandle;
 
 use super::journal::Journal;
-use super::memory::Usage;
+use super::memory::{self, Limits, Usage};
 use crate::Error;
 use crate::discovery::log::{Level, Log};
 
@@ -14,6 +15,17 @@ pub struct Control {
     usage: Mutex<Usage>,
     stopped: OnceLock<String>,
     progress: Mutex<Option<(usize, usize)>>,
+    remains: Mutex<Option<Remains>>,
+}
+
+/// What still runs after the search has answered.
+#[derive(Debug)]
+struct Remains {
+    /// Ends when nothing is left.
+    end: JoinHandle<()>,
+    limits: Limits,
+    /// Whether it was told to stop, because memory is short.
+    cancelled: bool,
 }
 
 impl Control {
@@ -50,6 +62,27 @@ impl Control {
     /// Adds a line to the log.
     pub(crate) fn say(&self, text: impl Into<String>) {
         self.journal.say(Level::Info, text);
+    }
+
+    /// Whether a step still runs that the search has given up. It is told to
+    /// stop when the process holds more than it may, as it was before.
+    pub fn is_still_running(&self) -> bool {
+        let mut remains = self.remains.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(left) = remains.as_mut().filter(|left| !left.end.is_finished()) else {
+            return false;
+        };
+        left.cancelled =
+            left.cancelled || memory::relieve(&left.limits, self.usage(), &self.journal);
+        true
+    }
+
+    /// Looks after what still runs until `end` does.
+    pub(crate) fn look_after(&self, end: JoinHandle<()>, limits: Limits) {
+        *self.remains.lock().unwrap_or_else(PoisonError::into_inner) = Some(Remains {
+            end,
+            limits,
+            cancelled: false,
+        });
     }
 
     pub(super) fn usage(&self) -> Usage {
