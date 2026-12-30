@@ -25,8 +25,10 @@ export function exportCoreGraph(creature: Creature): CreatureExport {
 /** A creature as core reads it, and the way back to the ids it came with. */
 export interface CoreWire {
   wire: CreatureExport;
-  /** The name `wire` gives the neuron with this runtime id. */
-  uuidOf(id: number): string;
+  /** The name `wire` gives each neuron, by its runtime id. */
+  uuids: ReadonlyMap<number, string>;
+  /** The runtime id each name stands for, as far as `fromWire` has met it. */
+  ids: ReadonlyMap<string, number>;
   /**
    * Puts ids and original UUIDs back on what core made of `wire`. A neuron that
    * was not in `wire` is given a new id.
@@ -85,7 +87,8 @@ export function toCoreWire(wire: CreatureExport): CoreWire {
   const reverse = new Map([...ids].map(([id, uuid]) => [uuid, id]));
   return {
     wire,
-    uuidOf: (id) => ids.get(id)!,
+    uuids: ids,
+    ids: reverse,
     fromWire: (result) => ({
       ...result,
       neurons: result.neurons.map((neuron) => {
@@ -116,12 +119,12 @@ export function runCoreGraphOperation(
   options: Omit<CoreCompactRequest, "creature">,
   selectedNeuronId?: number,
 ): CoreCompactSuccess {
-  const { wire, uuidOf, fromWire } = toCoreWire(
+  const { wire, uuids, fromWire } = toCoreWire(
     structuredClone(source),
   );
   const request = { ...options, creature: wire };
   if (selectedNeuronId !== undefined) {
-    request.neuronUUID = uuidOf(selectedNeuronId);
+    request.neuronUUID = uuids.get(selectedNeuronId);
   }
   const result = coreCompactCreature(request);
   if (!result.ok) {

@@ -105,7 +105,7 @@ if [ "$DRY_RUN" = true ]; then
   [ "$RUN_POLICY" = true ] && progress "Core dependency policy check"
   [ "$RUN_SYNC" = true ] && progress "WASM package sync from NEAT-AI-core pin"
   [ "$RUN_RUST" = true ] && progress "Rust library build and tests"
-  [ "$RUN_DENO" = true ] && progress "Deno parity tests (WASM/JS scoring + MSE + creature JSON + mutation + breeding + discovery search + discovery cycle + discovery replay)"
+  [ "$RUN_DENO" = true ] && progress "Deno parity tests (WASM/JS scoring + MSE + creature JSON + mutation + breeding + memetic records + discovery search + discovery cycle + discovery replay)"
   echo ""
   echo "Total: $TOTAL step(s)"
   exit 0
@@ -132,7 +132,7 @@ if [ "$RUN_RUST" = true ]; then
 fi
 
 if [ "$RUN_DENO" = true ]; then
-  progress "Deno parity tests (WASM score parity + MSE cost + creature JSON + mutation + breeding + discovery search + discovery cycle + discovery replay)..."
+  progress "Deno parity tests (WASM score parity + MSE cost + creature JSON + mutation + breeding + memetic records + discovery search + discovery cycle + discovery replay)..."
   # Discovery asks `df` how much disk space is left.
   NEAT_AI_LIB_PATH="$REPO_ROOT/target/release" deno test --config ./deno.json \
     --allow-read \
@@ -148,6 +148,7 @@ if [ "$RUN_DENO" = true ]; then
     test/breed/RustAlignmentParity.ts \
     test/breed/RustCrossoverParity.ts \
     test/breed/RustParentChoiceParity.ts \
+    test/blackbox/RustMemeticParity.ts \
     test/ErrorGuidedStructuralEvolution/RecordDirectoryAnalysisOutcome.ts \
     test/discovery/DiscoveryRunner.ts \
     test/discovery/DiscoveryReplayRunner.ts

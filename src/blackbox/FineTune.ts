@@ -38,15 +38,13 @@ import {
   type NeuronAdjustmentPlan,
   type SynapseAdjustmentPlan,
 } from "@blackbox/BiasWeightCoordination.ts";
+import type { MemeticInterface } from "@blackbox/MemeticInterface.ts";
+import { convertMemeticToIntIds } from "@creature/CreatureSerialization.ts";
 import {
-  DEFAULT_ANCESTRY_DEPTH,
-  type MemeticInterface,
-} from "@blackbox/MemeticInterface.ts";
-import {
-  addToAncestry,
-  calculateTrajectoryMomentum,
-  createAncestorSnapshot,
-} from "@blackbox/MemeticTrajectory.ts";
+  convertMemeticExportToWireJson,
+  memeticNeuronNames,
+} from "@creature/MemeticWireExport.ts";
+import { coreMemeticHistory, type CoreMomentum } from "@wasm/WasmMemetic.ts";
 import {
   type CoreCompactProbeSynapse,
   finaliseExactZero,
@@ -284,6 +282,41 @@ function addMissingSynapses(
   return probes;
 }
 
+/** What core makes of a memetic record's past, by runtime neuron id. */
+interface MemeticHistory {
+  biases: Map<number, CoreMomentum>;
+  /** By `synapseTripleKey` with no role: a record does not say which it means. */
+  weights: Map<string, CoreMomentum>;
+  ancestry: MemeticInterface["ancestry"];
+}
+
+function memeticHistory(
+  creature: Creature,
+  memetic: MemeticInterface,
+): MemeticHistory {
+  const names = memeticNeuronNames(creature);
+  const ids = new Map(Array.from(names, ([id, name]) => [name, id]));
+  const { biases, weights, ancestry } = coreMemeticHistory(
+    convertMemeticExportToWireJson(creature, memetic, names),
+  );
+  return {
+    biases: new Map(
+      Object.entries(biases).map(([uuid, way]) => [ids.get(uuid)!, way]),
+    ),
+    weights: new Map(
+      weights.map((
+        way,
+      ) => [
+        synapseTripleKey(ids.get(way.fromUUID)!, ids.get(way.toUUID)!),
+        way,
+      ]),
+    ),
+    ancestry: ancestry.map((past) =>
+      convertMemeticToIntIds(past, ids).memetic as MemeticInterface
+    ),
+  };
+}
+
 function tuneRandomize(
   fittest: Creature,
   previousFittest: Creature,
@@ -297,10 +330,10 @@ function tuneRandomize(
   const fittestJSON = new CreatureExportBuilder(fittest).build(true);
 
   let memetic: MemeticInterface;
-  let existingMemetic: MemeticInterface | undefined;
+  let history: MemeticHistory | undefined;
 
   if (fittestJSON.memetic) {
-    existingMemetic = fittestJSON.memetic;
+    history = memeticHistory(fittest, fittestJSON.memetic);
     // Create a deep copy of the existing memetic data
     memetic = JSON.parse(JSON.stringify(fittestJSON.memetic));
   } else {
@@ -358,28 +391,14 @@ function tuneRandomize(
     const previousNeuron = idNodeMap.get(fittestNeuron.id!);
 
     if (previousNeuron && fittestNeuron.squash === previousNeuron.squash) {
-      let momentumFactor: number | undefined;
-      let suggestedDirection: number | undefined;
-      if (existingMemetic?.ancestry && existingMemetic.ancestry.length > 0) {
-        const momentum = calculateTrajectoryMomentum(
-          existingMemetic,
-          fittestNeuron.id!,
-          undefined,
-          true,
-        );
-        if (momentum) {
-          momentumFactor = momentum.factor;
-          suggestedDirection = momentum.suggestedDirection;
-        }
-      }
-
+      const momentum = history?.biases.get(fittestNeuron.id!);
       const result = quantumAdjust(
         fittestNeuron.bias,
         previousNeuron.bias,
         effectiveForwardOnly,
         effectiveBacktrack,
-        momentumFactor,
-        suggestedDirection,
+        momentum?.factor,
+        momentum?.suggestedDirection,
         adaptiveParams,
       );
       candidateBiases.set(fittestNeuron.id!, {
@@ -413,28 +432,16 @@ function tuneRandomize(
     const previousSynapse = previousSynapseMap.get(key);
 
     if (previousSynapse) {
-      let momentumFactor: number | undefined;
-      let suggestedDirection: number | undefined;
-      if (existingMemetic?.ancestry && existingMemetic.ancestry.length > 0) {
-        const momentum = calculateTrajectoryMomentum(
-          existingMemetic,
-          fittestSynapse.fromId!,
-          fittestSynapse.toId!,
-          false,
-        );
-        if (momentum) {
-          momentumFactor = momentum.factor;
-          suggestedDirection = momentum.suggestedDirection;
-        }
-      }
-
+      const momentum = history?.weights.get(
+        synapseTripleKey(fittestSynapse.fromId!, fittestSynapse.toId!),
+      );
       const result = quantumAdjust(
         fittestSynapse.weight,
         previousSynapse.weight,
         effectiveForwardOnly,
         effectiveBacktrack,
-        momentumFactor,
-        suggestedDirection,
+        momentum?.factor,
+        momentum?.suggestedDirection,
         adaptiveParams,
       );
 
@@ -560,15 +567,8 @@ function tuneRandomize(
     };
   }
 
-  // Build ancestry: add current memetic state to ancestry before incrementing generation
-  if (existingMemetic && memetic.generation > 0) {
-    const ancestorSnapshot = createAncestorSnapshot(existingMemetic);
-    memetic.ancestry = addToAncestry(
-      existingMemetic.ancestry,
-      ancestorSnapshot,
-      DEFAULT_ANCESTRY_DEPTH,
-    );
-  }
+  // The next generation's ancestry starts with the record it continues.
+  if (history && memetic.generation > 0) memetic.ancestry = history.ancestry;
 
   memetic.generation++;
 

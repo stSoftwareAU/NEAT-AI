@@ -1,7 +1,6 @@
 import { crossoverOptions } from "@breed/CrossoverOptions.ts";
 import { Creature } from "../../mod.ts";
 import { Offspring, safelyPrepareParent } from "@architecture/Offspring.ts";
-import { discover } from "@blackbox/Discover.ts";
 import type { NeatConfig } from "@config/NeatConfig.ts";
 import type { BreedingSubPhaseTiming } from "@config/TrainingEvent.ts";
 import { BreedExhaustionError } from "@errors/BreedExhaustionError.ts";
@@ -399,11 +398,6 @@ export class ParallelBreeding {
               response.breed.offspring,
             );
 
-            // Apply memetic discovery on the main thread
-            if (child && !child.memetic) {
-              discover(pair.mother, child);
-            }
-
             // Issue #3971: record the parent baseline for mutation telemetry.
             this.recordParentBaseline(child, pair.mother, pair.father);
 
@@ -594,8 +588,7 @@ export class ParallelBreeding {
   /**
    * Breeds a single offspring from two parents (main thread fallback).
    *
-   * Yields to deadline timers before `Offspring.breed()`. It also:
-   * - Calls discover() to apply memetic knowledge from the mother
+   * Yields to deadline timers before `Offspring.breed()`.
    *
    * @param mother - The mother creature
    * @param father - The father creature
@@ -621,10 +614,6 @@ export class ParallelBreeding {
           onStage: (stage) => work?.report(stage, mother),
         },
       );
-
-      if (child && !child.memetic) {
-        discover(mother, child);
-      }
 
       // Issue #3971: record the parent baseline for mutation telemetry.
       if (child) this.recordParentBaseline(child, mother, father);

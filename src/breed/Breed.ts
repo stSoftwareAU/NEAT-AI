@@ -3,7 +3,6 @@ import type { EvolutionWork } from "@neat/EvolutionWork.ts";
 import { assert } from "@std/assert";
 import type { Creature } from "../../mod.ts";
 import { Offspring } from "@architecture/Offspring.ts";
-import { discover } from "@blackbox/Discover.ts";
 import type { NeatConfig } from "@config/NeatConfig.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { BreedExhaustionError } from "@errors/BreedExhaustionError.ts";
@@ -175,7 +174,7 @@ export class Breed {
 
     if (work?.abandoned()) return undefined;
     work?.report("replacement-crossover", mum);
-    const child = Offspring.breed(
+    return Offspring.breed(
       mum,
       dad,
       {
@@ -183,11 +182,5 @@ export class Breed {
         onStage: (stage) => work?.report(stage, mum),
       },
     );
-
-    if (child && !child.memetic) {
-      discover(mum, child);
-    }
-
-    return child;
   }
 }

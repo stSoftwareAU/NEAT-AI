@@ -202,6 +202,8 @@ export interface RequestData {
     seed?: number;
     /** Mother creature export object (passed directly, no JSON serialisation) */
     mother: CreatureExport;
+    /** The mother's score, which her export does not hold. */
+    motherScore?: number;
     /** Father creature export object (passed directly, no JSON serialisation) */
     father: CreatureExport;
     /** How to cross them. */
@@ -729,6 +731,7 @@ export class WorkerHandler
       breed: {
         seed,
         mother: mother.exportJSON(),
+        motherScore: mother.score,
         father: father.exportJSON(),
         options,
       },

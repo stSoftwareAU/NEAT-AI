@@ -583,6 +583,7 @@ export class WorkerProcessor {
 
         offspring = Offspring.breed(mother, father, {
           ...data.breed.options,
+          motherScore: data.breed.motherScore,
           subPhaseAccumulator: acc,
         });
 
