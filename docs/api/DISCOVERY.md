@@ -21,7 +21,7 @@ analyses error patterns and suggests neurons/synapses to add.
 - `checkDiskSpace`, `estimateRequiredDiskSpaceMB`, `getAvailableDiskSpaceMB`,
   `logDiscoveryDiskUsage`, `measureDirectorySize`, `preFlightDiskSpaceCheck`
 - `DirectorySizeResult`, `DiskSpaceCheckResult`
-- `DiskSpaceConfig`, `RequiredDiskSpaceConfig`, `DEFAULT_DISK_SPACE_CONFIG`
+- `DiskSpaceConfig`, `RequiredDiskSpaceConfig`
 
 ```typescript
 import {
@@ -49,8 +49,7 @@ Discovery is configured via `NeatOptions` fields (full definitions in the
 > [!NOTE]
 > The Discovery API requires NEAT-AI's Rust library, `libneat_ai`
 > ([how to install it](../troubleshooting/DISCOVERY.md#-installing-libneat_ai)).
-> Without it, the discovery phase is skipped gracefully and evolution continues
-> normally.
+> Evolution needs that library too, and stops without it.
 
 - `discoverySampleRate` (default `0.2`) — fraction of training data used.
 - `discoveryRecordTimeOutMinutes` (default `5`) — recording phase timeout.
@@ -127,8 +126,6 @@ import type {
   DiskSpaceConfig,
   RequiredDiskSpaceConfig,
 } from "@stsoftware/neat-ai";
-
-import { DEFAULT_DISK_SPACE_CONFIG } from "@stsoftware/neat-ai";
 ```
 
 | Function                                                                                 | Purpose                                                                                      |
@@ -142,8 +139,8 @@ import { DEFAULT_DISK_SPACE_CONFIG } from "@stsoftware/neat-ai";
 
 Every threshold is a **plain number of megabytes** — these functions take
 scalars, not a config object. `DiskSpaceConfig` is the shape used by
-`NeatOptions` to carry those thresholds, and its defaults are exposed as
-`DEFAULT_DISK_SPACE_CONFIG`.
+`NeatOptions` to carry those thresholds, and its defaults are in
+[EVOLVE_OPTIONS.md](../EVOLVE_OPTIONS.md#discoverydiskspace).
 
 For a full guide, see [`docs/DISCOVERY_GUIDE.md`](../DISCOVERY_GUIDE.md) and
 [`docs/GPU_ACCELERATION.md`](../GPU_ACCELERATION.md).
