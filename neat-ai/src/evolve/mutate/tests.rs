@@ -163,11 +163,16 @@ fn a_run_without_creatures_has_none_to_change() {
 }
 
 #[test]
-fn a_loop_is_taken_out_unless_the_run_has_loops() {
-    for (options, is_kept) in [(json!({}), false), (json!({"feedbackLoop": true}), true)] {
+fn a_creature_made_to_loop_keeps_its_loops_in_any_run() {
+    for options in [json!({}), json!({"feedbackLoop": true})] {
         let mut member = looping();
-        mutator(&options).repair(&mut member, &notes()).unwrap();
-        assert_eq!(has_loop(member.creature()), is_kept, "{options}");
+        let mut mutator = mutator(&options);
+        mutator.repair(&mut member, &notes()).unwrap();
+        assert_whole(&member);
+        let change = [(ModifyWeight, Vec::new())];
+        let is_changed = mutator.turn(&mut member, Some(&change), &notes());
+        assert!(is_changed.unwrap());
+        assert!(has_loop(member.creature()), "{options}");
         assert_whole(&member);
     }
 }
