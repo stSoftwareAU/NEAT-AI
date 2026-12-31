@@ -1,6 +1,6 @@
 use neat_core::JsonObject;
 
-use super::super::{answer, search};
+use super::super::{answer, object, search};
 use super::*;
 
 const FITTEST: &str = r#"{
@@ -79,6 +79,12 @@ fn text(answer: &JsonObject, name: &str) -> String {
     answer.get(name).expect("a field").to_string()
 }
 
+fn logged(run: &str) -> String {
+    let look = JsonValue::parse(&format!(r#"{{"run": "{run}", "end": true}}"#)).expect("JSON");
+    let look = search::look(&Request(look.as_object().expect("an object")));
+    object(look.expect("an answer")).to_string()
+}
+
 #[test]
 fn a_generation_asks_for_a_creature_and_hands_over_what_it_makes() {
     let started = start("whole", ["\"0.75\"", "0.5"], r#"["other"]"#).expect("it starts");
@@ -102,6 +108,7 @@ fn a_generation_asks_for_a_creature_and_hands_over_what_it_makes() {
 
     ask("end", "whole", "").expect("it ends");
     assert!(!TUNINGS.has("whole"));
+    assert_eq!(logged("whole-1"), r#"{"lines":[]}"#);
 }
 
 #[test]
@@ -188,7 +195,123 @@ fn the_same_seed_makes_the_same_candidates() {
             .map(|_| text(&ask("take", tuning, "").expect("a candidate"), "creature"))
             .collect();
         ask("end", tuning, "").expect("it ends");
+        assert_eq!(logged(tuning), r#"{"lines":[]}"#);
         taken
     });
     assert_eq!(first, second);
+}
+
+/// A creature with an `IF` that `input-2` feeds, in the role of this synapse.
+fn if_creature(shared: &str) -> String {
+    format!(
+        r#"{{
+            "input": 3, "output": 1,
+            "neurons": [
+                {{"type": "hidden", "uuid": "if0", "squash": "IF", "bias": 0}},
+                {{"type": "output", "uuid": "output-0", "squash": "IDENTITY", "bias": 0}}
+            ],
+            "synapses": [
+                {{"fromUUID": "input-0", "toUUID": "if0", "weight": 1, "type": "condition"}},
+                {{"fromUUID": "input-1", "toUUID": "if0", "weight": 1, "type": "negative"}},
+                {{"fromUUID": "input-2", "toUUID": "if0", {shared}}},
+                {{"fromUUID": "if0", "toUUID": "output-0", "weight": 1}}
+            ]
+        }}"#
+    )
+}
+
+#[test]
+fn a_candidate_that_cannot_be_made_whole_is_dropped_and_the_others_stay() {
+    // The same synapse, without a role in one and as `positive` in the other. A
+    // candidate has both, and in some the two add up to nothing.
+    let source = if_creature(r#""weight": 0.5"#);
+    let trained = if_creature(r#""weight": 1, "type": "positive""#);
+    let fields = format!(
+        r#", "run": "if-1", "source": {source}, "score": 0.75, "seed": 4491,
+        "trained": {trained}, "trainedScore": "0.5",
+        "quantumStep": {{"minStep": 0.5, "maxStep": 0.5, "errorScale": 0}},
+        "rounds": [{{"count": 6}}]"#
+    );
+    let tuned = ask("result", "if", &fields).expect("one candidate is no failure");
+    assert_eq!(text(&tuned, "found"), "[3]");
+    let found = tuned.get("found").and_then(JsonValue::as_array);
+    let found = found.and_then(|rounds| rounds[0].as_number());
+    for _ in 0..found.expect("a count") as usize {
+        let taken = ask("take", "if", "").expect("a candidate");
+        Creature::from_json(&text(&taken, "creature")).expect("a whole creature");
+    }
+    ask("end", "if", "").expect("it ends");
+
+    assert_if_warnings("if-1", &source);
+}
+
+#[test]
+fn a_generation_keeps_candidates_and_delivers_refusal_warnings() {
+    let fittest = if_creature(r#""weight": 0.5"#);
+    let previous = if_creature(r#""weight": 1, "type": "positive""#);
+    let fields = format!(
+        r#", "fittest": {fittest}, "score": 0.75, "seed": 4491, "outcomes": [],
+        "population": [{{"uuid": "other", "score": 0.5}}],
+        "species": ["other"], "closestSpecies": [], "remembering": [],
+        "populationSize": 35, "filled": 35,
+        "share": {{
+            "successRateWindow": 1, "minPopulationFraction": 0.2,
+            "maxPopulationFraction": 0.2, "basePopulationFraction": 0.2
+        }},
+        "quantumStep": {{"minStep": 0.5, "maxStep": 0.5, "errorScale": 0}}"#
+    );
+    let started = ask("start", "if-generation", &fields).expect("it starts");
+    assert_eq!(text(&started, "size"), "7");
+    let other = r#"{"operation":"fineTuneImprovement","uuid":"other"}"#;
+    assert_eq!(text(&started, "wants"), other);
+    let fields = format!(r#", "run": "if-generation-1", "creature": {previous}, "score": 0.5"#);
+    let tuned = ask("tune", "if-generation", &fields).expect("one candidate is no failure");
+    assert_eq!(text(&tuned, "found"), "3");
+    assert_eq!(text(&tuned, "wants"), other);
+    for _ in 0..3 {
+        let taken = ask("take", "if-generation", "").expect("a candidate");
+        Creature::from_json(&text(&taken, "creature")).expect("a whole creature");
+    }
+    ask("end", "if-generation", "").expect("it ends");
+    assert_if_warnings("if-generation-1", &fittest);
+}
+
+fn assert_if_warnings(run: &str, source: &str) {
+    let source = Creature::from_json(source).expect("a valid creature");
+    let id = crate::identity::identity(&source);
+    let warning = format!(
+        r#"{{"level":"warn","text":"Fine tuning dropped a candidate from creature {id} that can't be made whole: Merging the edges from input-2 into if0 would change what its IF squash computes"}}"#
+    );
+    let summary = format!(
+        r#"{{"level":"info","text":"Fine tuning from creature {id}: unrepairableDropped=2"}}"#
+    );
+    assert_eq!(
+        logged(run),
+        format!(r#"{{"lines":[{warning},{warning},{summary}]}}"#)
+    );
+}
+
+#[test]
+fn a_bad_round_is_fatal_even_after_candidate_refusals() {
+    let source = if_creature(r#""weight": 0.5"#);
+    let trained = if_creature(r#""weight": 1, "type": "positive""#);
+    let fields = |run: &str, count: i32| {
+        format!(
+            r#", "run": "{run}", "source": {source}, "score": 0.75, "seed": 4491,
+        "trained": {trained}, "trainedScore": 0.5,
+        "quantumStep": {{"minStep": 0.5, "maxStep": 0.5, "errorScale": 0}},
+        "rounds": [{{"count": 6}}, {{"count": {count}}}]"#
+        )
+    };
+    let refused = refusal("result", "bad-round", &fields("bad-round-1", -1));
+    assert_eq!(
+        refused,
+        "the request needs a number of zero or more named 'count'"
+    );
+    assert_if_warnings("bad-round-1", &source);
+    let accepted = ask("result", "good-round", &fields("good-round-1", 1)).expect("a legal count");
+    assert_eq!(text(&accepted, "found"), "[3,1]");
+    for tuning in ["bad-round", "good-round"] {
+        ask("end", tuning, "").expect("it ends");
+    }
 }
