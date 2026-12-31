@@ -94,6 +94,9 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **The parity gate and `quality.sh` build the Rust tests much faster**, under a
+  `release-test` profile without `lto = "fat"`. The library itself is built as
+  before. The gate had begun to run out of its 45 minutes in CI.
 - **Issue #4506:** a search opens its own GPU process, in Rust, and ends it. It
   also clears away the folders that crashed searches left behind.
   - `getGpuBackendInfo()` no longer has `adapterName`, which was never filled.
