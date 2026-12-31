@@ -94,6 +94,10 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4507:** the TypeScript adapter of fine tuning is deleted. Nothing but
+  its tests had called it since evolution runs in Rust. Those tests are now Rust
+  tests, listed in `docs/evidence/evolution-tests-4507.md`.
+
 - **Issue #4507:** the TypeScript that bred a child, `Offspring`, is deleted,
   with its benchmarks. Nothing but its tests had called it since evolution runs
   in Rust. The 90 recorded children are held by NEAT-AI-core, and
