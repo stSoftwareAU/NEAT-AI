@@ -183,7 +183,7 @@ export class WorkerPool<T = unknown> {
    * entirely rather than ranked last — no worker is better than a wedged one,
    * and the caller already reports "no workers available" loudly.
    */
-  private selectableWorkers(): WorkerHandler[] {
+  selectableWorkers(): WorkerHandler[] {
     return this.workers.filter((worker) => worker.isHealthy());
   }
 

@@ -440,10 +440,12 @@ Every abandon path now settles the work as well as the bookkeeping:
   answer.
 - A worker with an unanswered training request past its deadline and grace is
   **quarantined**: it is marked unhealthy, `WorkerPool` skips it, and it takes
-  no more work. The other workers go on with the threads that are left. A
-  training that never comes back keeps its thread, so a run starts enough
-  threads for every worker to train and score at once, and each discovery
-  besides.
+  no more work: it scores and breeds nothing either. The other workers go on
+  with the threads that are left. When none is left nothing can be scored, so
+  `evolveDir` starts no more generations, saves its population and returns the
+  best creature with `terminationReason` `"no-lanes"`. A training that never
+  comes back keeps its thread, so a run starts enough threads for every worker
+  to train and score at once, and each discovery besides.
 - When every selectable worker is busy, `WorkerPool` selection picks the worker
   with the fewest tasks in flight (ties to the first). `scheduleTraining` and
   `scheduleDiscovery` therefore spread extra tasks across the heavy workers

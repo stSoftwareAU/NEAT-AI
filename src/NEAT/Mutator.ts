@@ -167,6 +167,8 @@ export class Mutator {
   private turn(creature: Creature, plan?: Change[]): boolean {
     const { growing, byChance, parentScores } = this.round;
     const { wire, putBack } = toMutationWire(creature, true);
+    // An export leaves `false` out, and Rust goes by the run's `feedbackLoop` then.
+    wire.forwardOnly = creature.forwardOnly;
     const { answer, creatures } = callNeatAiAbout<Turn>("mutation.turn", wire, {
       mutations: this.run(),
       id: this.idOf(creature),

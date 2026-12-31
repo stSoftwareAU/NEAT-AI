@@ -24,14 +24,17 @@ export const HARD_DEADLINE_WATCHDOG_INTERVAL_MS = 1_000;
 
 /**
  * Why an `evolve*` run stopped. Distinguishes graceful over-run
- * self-termination, the T+15 hard-deadline abandon path, and the loud
- * abandon of a first generation that never settled (Issue #4053).
+ * self-termination, the T+15 hard-deadline abandon path, the loud
+ * abandon of a first generation that never settled (Issue #4053), and a run
+ * that lost its last lane.
  */
 export type EvolveTerminationReason =
   | "overrun"
   | "hard-deadline"
   // Generation 1 outlived its own first-generation bound — Issue #4053.
   | "first-generation-wedged"
+  // Every lane was quarantined, so nothing can be scored any more (GRQ #4489).
+  | "no-lanes"
   | "iterations"
   | "target-error"
   | "interrupted";
