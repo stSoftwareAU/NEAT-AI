@@ -151,6 +151,7 @@ function createTestPopulation(
  */
 function createMockWorkerWithTiming(): WorkerHandler {
   return {
+    isHealthy: () => true,
     breed(
       mother: Creature,
       father: Creature,
@@ -338,6 +339,7 @@ Deno.test("Worker-path breeding - failed worker responses do not contribute to s
 
   // Create a mock worker that always fails — no sub-phase timing returned
   const failingWorker = {
+    isHealthy: () => true,
     breed(
       _mother: Creature,
       _father: Creature,

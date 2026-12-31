@@ -406,6 +406,8 @@ export async function evolveDir(
           }
         }
 
+        if (neat.endWithoutLanes()) break;
+
         // GRQ #4470: bound the generation itself. A discovery/training child that
         // never settles can hold the resources this generation needs, and an
         // `await` on a promise that never settles outlives every deadline check in

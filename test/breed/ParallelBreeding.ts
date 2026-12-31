@@ -336,6 +336,7 @@ Deno.test("ParallelBreeding - handles forwardOnly configuration", async () => {
  */
 function createMockWorker(): WorkerHandler {
   return {
+    isHealthy: () => true,
     breed(
       mother: Creature,
       father: Creature,
@@ -435,6 +436,7 @@ Deno.test("ParallelBreeding - worker path spreads a batch across the pool", asyn
   const callCounts = [0, 0, 0];
   const mockWorkers = callCounts.map((_, index) => {
     return {
+      isHealthy: () => true,
       breed(
         mother: Creature,
         father: Creature,
@@ -491,3 +493,52 @@ Deno.test("ParallelBreeding - worker path spreads a batch across the pool", asyn
       })`,
   );
 });
+
+/**
+ * A lane that is shut out after `pairs` pairs. As a real one it still answers what
+ * it began before, and refuses what comes later.
+ */
+function laneShutOutAfter(pairs: number) {
+  const lane = createMockWorker();
+  const { breed } = lane;
+  let asked = 0;
+  return Object.assign(lane, {
+    asked: () => asked,
+    isHealthy: () => asked < pairs,
+    breed: (...parents: Parameters<WorkerHandler["breed"]>) =>
+      asked++ < pairs
+        ? breed(...parents)
+        : Promise.reject(new Error("this lane takes no more tasks")),
+  });
+}
+
+for (const pairs of [0, 3]) {
+  Deno.test(`the other lanes breed what a lane shut out after ${pairs} pairs does not`, async () => {
+    const { genus } = createTestPopulation(50, 5, 2);
+    const config = createNeatConfig({ populationSize: 50 });
+    const lost = laneShutOutAfter(pairs);
+    const kept = laneShutOutAfter(Infinity);
+
+    const offspring = await new ParallelBreeding(genus, config, [lost, kept])
+      .breedBatch(30);
+
+    assertEquals(offspring.length, 30);
+    assertEquals([lost.asked(), kept.asked()], [pairs, 30 - pairs]);
+  });
+
+  Deno.test(`the main thread breeds what is left when the last lane is shut out after ${pairs} pairs`, async () => {
+    const { genus } = createTestPopulation(50, 5, 2);
+    const config = createNeatConfig({ populationSize: 50 });
+    const lost = laneShutOutAfter(pairs);
+    const breeding = new ParallelBreeding(genus, config, [lost]);
+
+    const offspring = await breeding.breedBatch(30);
+
+    assertEquals(offspring.length, 30);
+    assertEquals(lost.asked(), pairs);
+    assert(
+      breeding.lastBreedingSubPhases!.alignmentCrossoverMs > 0,
+      "the main thread crossed the others",
+    );
+  });
+}
