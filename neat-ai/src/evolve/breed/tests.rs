@@ -90,7 +90,8 @@ fn assert_works(member: &Member) {
     let creature = member.creature();
     let text = creature.to_json().unwrap();
     assert!(creature.validate(&forwards).is_ok(), "{text}");
-    assert_eq!(&Creature::from_json(&text).unwrap(), creature);
+    let read = Creature::from_json(&text).unwrap();
+    assert_eq!(read.to_json().unwrap(), text);
     let structure = creature.structure();
     let mut network = compile_creature(structure).unwrap();
     let answers = network.activate(&vec![0.5; structure.input], structure.output);
