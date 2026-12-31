@@ -232,7 +232,11 @@ fn a_creature_stays_whole_through_many_changes() {
         let changed = mutator.mutate(&mut members, &notes(), &|| true).unwrap();
         assert_eq!(changed, Some(vec![2, 1, 0]));
         members.iter().for_each(assert_whole);
-        let version = members[0].creature().structure().semantic_version.as_deref();
+        let version = members[0]
+            .creature()
+            .structure()
+            .semantic_version
+            .as_deref();
         assert_eq!(version, Some("4.1.2"));
     }
 }
