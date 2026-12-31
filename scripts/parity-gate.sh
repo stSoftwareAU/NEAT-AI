@@ -152,7 +152,7 @@ fi
 if [ "$RUN_RUST" = true ]; then
   progress "Rust library build and tests..."
   cargo build --release --locked --target-dir "$REPO_ROOT/target"
-  cargo test --release --locked --target-dir "$REPO_ROOT/target"
+  cargo test --profile release-test --locked --target-dir "$REPO_ROOT/target"
 fi
 
 if [ "$RUN_DENO" = true ]; then
