@@ -148,6 +148,8 @@ delegation was prohibited.
   `neat-ai/src/calls/tuning/tests.rs` cover warning delivery through both tuning
   entry points, quiet successful calls, and a later invalid round remaining
   fatal while preserving earlier warnings, with a legal-count control.
+- Quiet-success controls pin existing behaviour and are expected green on the
+  unfixed base; the IF refusal regression above was observed red on base.
 - `cargo test --locked --test tuning`: **5 passed**. Updated
   `neat-ai/tests/tuning.rs` to supply the log argument and assert quiet success;
   existing candidate, generation, cancellation, restoration and tag assertions
