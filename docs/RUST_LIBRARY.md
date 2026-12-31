@@ -175,40 +175,40 @@ list before the TypeScript package is retired.
 
 ### From the `neat-ai` crate
 
-The names below are a proposal. The step that adds each one settles its exact
-form.
+Evolution is settled
+([#4653](https://github.com/stSoftwareAU/NEAT-AI/issues/4653)).
+[`neat-ai/examples/xor.rs`](../neat-ai/examples/xor.rs) is a whole program that
+uses it, and depends on nothing but `neat-ai`:
+`cargo run --release --example xor`.
+
+| Rust, in `neat_ai::evolve` unless it says otherwise | Replaces                                                                   |
+| --------------------------------------------------- | -------------------------------------------------------------------------- |
+| `evolve(setup, first, others, tell)`                | `Creature.evolveDir`, `Creature.evolveDataSet`, and the option `creatures` |
+| `Setup::new(options, judge)`                        | `NeatOptions`                                                              |
+| `Judge::Data(folder)`                               | The folder that `evolveDir` gets                                           |
+| `Judge::Records(records)`                           | The records that `evolveDataSet` gets                                      |
+| `Ended { result, best }`                            | The result of `evolveDir`, and the creature that it changed                |
+| `events::Note`, given to `tell`                     | `TrainingEvent`, `onTrainingEvent`, and what the log says                  |
+| `Evolution::start`, `next` and `stop`               | An `await` that does other things meanwhile                                |
+| `neat_ai::random::Numbers`                          | `createSeededRng`                                                          |
+
+`evolve` returns the best creature in its result. The TypeScript method changes
+the creature that it was called on, which Rust callers would find surprising. A
+run that fails still gives its best creature. A program that wants to stop a run
+early, or scores the creatures itself, uses `Evolution` in place of `evolve`.
+
+The options are JSON with the names that they have in TypeScript:
+`r#"{"seed": 42, "targetError": 0.02}"#.parse()?`. All of them are there, with
+the same defaults and checks.
+
+The names below are still a proposal. The step that adds each one settles its
+exact form.
 
 | Rust                                          | Replaces                                                                  | First caller                       |
 | --------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------- |
-| `evolve_dir(seed, data_dir, &options)`        | `Creature.evolveDir`, `Creature.evolveDataSet`                            | Most examples                      |
 | `score_dir(creature, data_dir, &options)`     | `Creature.scoreDir`                                                       | Most examples, to check a champion |
 | `discovery_dir(creature, data_dir, &options)` | `Creature.discoveryDir`                                                   | `discovery_at_scale`               |
 | `improve_squashes(creature, …)`               | `scanForSquashImprovements`, `combineImprovements`, `alternativeSquashes` | `intelligent_design`               |
-| `EvolveOptions`                               | `NeatOptions`                                                             | Every caller of `evolve_dir`       |
-| `EvolveResult`                                | The result of `evolveDir`                                                 | Every caller of `evolve_dir`       |
-| `EvolveEvent`, given to a callback            | `TrainingEvent`, `onTrainingEvent`                                        | `mnist_classification`             |
-
-`evolve_dir` returns the champion in its result. The TypeScript method changes
-the creature that it was called on, which Rust callers would find surprising. A
-run also takes a stop signal, so that an interrupted run keeps its best
-creature.
-
-`EvolveOptions` starts with the options that the examples set. The names stay
-the same, in Rust's spelling:
-
-- **When to stop:** `targetError`, `iterations`, `timeoutMinutes`.
-- **The population:** `creatures`, `populationSize`, `elitism`, `mutationRate`,
-  `mutationAmount`, `costOfGrowth`, `costName`, `seed`, `threads`.
-- **Training:** `trainPerGen`, `trainingSampleRate`.
-- **Discovery:** `discoverySampleRate`, `discoveryBatchSize`,
-  `discoveryMaxNeurons`, `discoveryRecordTimeOutMinutes`,
-  `discoveryAnalysisTimeoutMinutes`.
-- **What it saves and reports:** `experimentStore`, `log`, `logLevel`,
-  `verbose`, `onTrainingEvent`.
-
-The other options come across with the code that reads them, because #4457 keeps
-their names, defaults and checks. An option that no caller sets is a candidate
-to drop there, with its reason.
 
 ### Learning by playing
 
@@ -253,24 +253,26 @@ seeds, the package plays, and the run makes fitness and milestones of it.
 
 ### From NEAT-AI-core
 
-The `neat-ai` crate re-exports these, so that a caller needs one dependency.
+The `neat-ai` crate gives these out as `neat_ai::neat_core`, so that a caller
+needs one dependency and has the same type of creature as the library.
 
-| Rust                                              | Replaces                              |
-| ------------------------------------------------- | ------------------------------------- |
-| `Creature::new`, `Creature::for_dataset`          | `new Creature`, `Creature.forDataset` |
-| `Creature::from_json`, `to_json`                  | `Creature.fromJSON`, `exportJSON`     |
-| `activate`, `clear_state`, `validate`             | The methods of the same names         |
-| `connect`, `disconnect`                           | The methods of the same names         |
-| `uuid`                                            | `CreatureUtil.makeUUID`               |
-| `CreatureExport`, `NeuronExport`, `SynapseExport` | The types of the same names           |
-| `DatasetFactoryOptions`                           | The type of the same name             |
-| The traced constant fold that core already has    | `foldTracedConstantsIndexed`          |
+| Rust                                                         | Replaces                                                                                                 |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| `Creature::new`, `with_layers`, `for_problem`, `for_dataset` | `new Creature`, `Creature.forProblem`, `Creature.forDataset`                                             |
+| `Creature::from_json`, `to_json`                             | `Creature.fromJSON`, `exportJSON`                                                                        |
+| `activate`, `validate`                                       | The methods of the same names. A creature remembers nothing between records, so there is no `clearState` |
+| `connect`, `disconnect`                                      | The methods of the same names                                                                            |
+| `uuid`                                                       | `CreatureUtil.makeUUID`                                                                                  |
+| `CreatureExport`, `NeuronExport`, `SynapseExport`            | The types of the same names                                                                              |
+| `ProblemHints`                                               | `DatasetFactoryOptions`                                                                                  |
+| `write_training_dir`, `read_training_dir`                    | The files that `evolveDir` reads                                                                         |
+| The traced constant fold that core already has               | `foldTracedConstantsIndexed`                                                                             |
 
 ### Used today, and not carried over
 
 - `setMaxCachedWasmCreatureActivations`: there is no WASM cache in Rust.
-- `createSeededRng` and `setRandomNumberGenerator`: the `seed` option replaces a
-  random number generator that the whole process shares.
+- `setRandomNumberGenerator`: the `seed` option replaces a random number
+  generator that the whole process shares.
 - `safeWriteJson`: writing a file is not evolution. The examples keep their own
   helper.
 

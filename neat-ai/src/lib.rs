@@ -18,6 +18,7 @@ pub mod ffi;
 pub mod identity;
 pub mod mutation;
 pub mod options;
+pub mod random;
 pub mod species;
 pub mod threads;
 pub mod training;
@@ -27,7 +28,6 @@ mod calls;
 mod colour;
 mod error;
 mod js_text;
-mod random;
 
 pub use error::Error;
 /// The engine that records and analyses discovery's data, and works on the GPU.
@@ -35,3 +35,9 @@ pub use error::Error;
 /// `libneat_ai` exports its C functions beside its own, so that a program loads
 /// one library and not one per engine.
 pub use neat_ai_discovery;
+/// The creatures and their arithmetic: [`Creature`](neat_core::Creature) and what makes,
+/// checks, changes and activates one.
+///
+/// A program that depends on this crate needs no version of its own, which would have
+/// another type of creature.
+pub use neat_core;

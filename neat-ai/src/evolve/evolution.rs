@@ -8,8 +8,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use neat_core::{Creature, validate_output_weights};
+use neat_core::training_data::write_dir;
+use neat_core::{
+    Creature, TrainingDataConfig, TrainingDataError, TrainingRecord, validate_output_weights,
+};
 use rust_scorer::cost::CostKind;
+use tempfile::TempDir;
 
 use super::corpus::Corpus;
 use super::events::{Note, Notes};
@@ -24,7 +28,9 @@ use crate::budget::Deadlines;
 use crate::colour::Colours;
 use crate::crispr::Dna;
 use crate::discovery::gpu::Gpu;
+use crate::discovery::log::{Level, Line};
 use crate::discovery::search::{Usage, now};
+use crate::episodes::Player;
 use crate::error::{Error, Refusal};
 use crate::ffi::panic_message;
 use crate::options::{self, Environment, Host, Value};
@@ -157,12 +163,33 @@ pub(crate) fn cost(name: &str) -> Result<CostKind, Error> {
     })
 }
 
-fn given(
+/// Writes `records` for creatures like `first` to a folder that goes when it is dropped,
+/// with so many in each file.
+fn written(records: &[TrainingRecord], first: &Creature, per_file: u64) -> Result<TempDir, Error> {
+    let folder = tempfile::Builder::new()
+        .prefix("neat-ai-records-")
+        .tempdir()
+        .map_err(|cause| Error::file(&std::env::temp_dir(), "make a folder in", cause))?;
+    let of = first.structure();
+    let config = TrainingDataConfig::new(of.input, of.output);
+    let per_file = usize::try_from(per_file).unwrap_or(usize::MAX);
+    write_dir(folder.path(), &config, records, per_file).map_err(|cause| match cause {
+        TrainingDataError::InvalidConfig { message } => Error::invalid(message),
+        cause => Error::file(folder.path(), "write the training data to", cause),
+    })?;
+    Ok(folder)
+}
+
+/// What a run is given, the warnings on its options, and the folder with its training
+/// data if that was in memory.
+type Prepared = (Given, Vec<String>, Option<TempDir>);
+
+fn prepared(
     setup: Setup,
     first: &Creature,
     controls: Arc<Controls>,
     hearing: Arc<Hearing>,
-) -> Result<(Given, Vec<String>), Error> {
+) -> Result<Prepared, Error> {
     let Setup {
         options,
         host,
@@ -181,23 +208,34 @@ fn given(
             Error::option(Refusal::OutOfRange, format!("outputWeights: {cause}"))
         })?;
     }
-    let corpus = match &setup.judge {
-        Judge::Data(folder) => {
+    let own = match &setup.judge {
+        Judge::Records(records) => {
+            let per_file = config.data_set_partition_break;
+            Some(written(records, first, per_file)?)
+        }
+        _ => None,
+    };
+    let folder = match &setup.judge {
+        Judge::Data(folder) => Some(folder.as_path()),
+        _ => own.as_ref().map(TempDir::path),
+    };
+    let corpus = match folder {
+        Some(folder) => {
             if let Some((_, message)) = training_refusal(config.train_per_gen, &config.cost_name) {
                 return Err(Error::Training(message));
             }
             let corpus = Corpus::open(folder, first.structure().input, outputs)?;
             Some(Arc::new(corpus))
         }
-        Judge::Caller | Judge::Episodes(_) if config.output_weights.is_some() => {
+        None if config.output_weights.is_some() => {
             let message = "outputWeights applies to dataset scoring and training only; a run \
                            without data cannot apply it. Remove outputWeights from the options.";
             return Err(Error::option(Refusal::CrossField, message));
         }
-        Judge::Caller | Judge::Episodes(_) => None,
+        None => None,
     };
     let episodes = match setup.judge {
-        Judge::Data(_) | Judge::Caller => None,
+        Judge::Data(_) | Judge::Records(_) | Judge::Caller => None,
         Judge::Episodes(player) => {
             // Without a seed two runs play other episodes.
             let base = asked.unwrap_or(setup.start) as u64 as u32;
@@ -226,7 +264,46 @@ fn given(
         seed,
         numbers,
     };
-    Ok((given, warnings))
+    Ok((given, warnings, own))
+}
+
+/// How often [`evolve`] looks after the searches of a run that says nothing.
+const LOOK: Duration = Duration::from_secs(1);
+
+/// Evolves the creature `first`, with the `others` in its population, and waits for the
+/// end. `tell` gets what the run says meanwhile. The warnings on its options come first,
+/// as lines of the log.
+///
+/// A program that does other things meanwhile, or scores the creatures itself, uses
+/// [`Evolution`].
+///
+/// # Errors
+///
+/// When the run cannot start. How it went after that is in [`Ended`].
+pub fn evolve(
+    setup: Setup,
+    first: Creature,
+    others: Vec<Creature>,
+    mut tell: impl FnMut(Note),
+) -> Result<Ended, Error> {
+    if let Judge::Caller | Judge::Episodes(Player::Caller) = setup.judge {
+        let message = "nobody would score the creatures while this waits for the end";
+        return Err(Error::invalid(message));
+    }
+    let evolution = Evolution::start(setup, first, others)?;
+    for warning in evolution.warnings() {
+        tell(Note::Line(Line {
+            level: Level::Warn,
+            text: warning.clone(),
+        }));
+    }
+    loop {
+        let (notes, ended) = evolution.next(LOOK, None);
+        notes.into_iter().for_each(&mut tell);
+        if let Some(ended) = ended {
+            return Ok(ended);
+        }
+    }
 }
 
 impl Evolution {
@@ -240,7 +317,8 @@ impl Evolution {
         let (start, colours) = (setup.start, setup.colours);
         let controls = Arc::default();
         let hearing = Arc::<Hearing>::default();
-        let (given, warnings) = given(setup, &first, Arc::clone(&controls), Arc::clone(&hearing))?;
+        let (given, warnings, own) =
+            prepared(setup, &first, Arc::clone(&controls), Arc::clone(&hearing))?;
         let config = &given.means.config;
         let evolution = Self {
             notes: Arc::new(Notes::new(config.verbose, colours)),
@@ -262,6 +340,7 @@ impl Evolution {
                 Ok(result) => result.map_err(Failure::Error),
                 Err(panic) => Err(Failure::Panic(panic_message(panic.as_ref()).to_owned())),
             };
+            drop(own);
             let best = run.best().map(|best| (best.shared(), best.rank()));
             *ended.lock().unwrap_or_else(PoisonError::into_inner) =
                 Some((Ended { result, best }, run.take_watchdog()));

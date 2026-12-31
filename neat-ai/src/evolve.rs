@@ -33,7 +33,7 @@ mod watchdog;
 
 pub use crate::colour::Colours;
 pub(crate) use evolution::cost;
-pub use evolution::{Ended, Evolution, Failure, Setup, training_refusal};
+pub use evolution::{Ended, Evolution, Failure, Setup, evolve, training_refusal};
 pub use judge::{Ask, Judge, Verdict};
 pub use mutate::Operators;
 pub use run::{Cut, Outcome};

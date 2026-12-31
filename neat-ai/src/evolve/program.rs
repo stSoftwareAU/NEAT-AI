@@ -3,12 +3,11 @@
 use std::error::Error as AnyError;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use neat_core::{Creature, JsonValue};
 
 use super::events::Note;
-use super::{Evolution, Judge, Operators, Setup};
+use super::{Judge, Operators, Setup, evolve};
 use crate::checkpoint;
 use crate::discovery::log::Level;
 use crate::error::{Error, Refusal};
@@ -29,9 +28,6 @@ one that was stopped can be started again with the same words.
 
 What the run says goes to the standard error. When it is over, what it came to goes to
 the standard output as JSON.";
-
-/// How often it looks after the searches of a run that says nothing.
-const LOOK: Duration = Duration::from_secs(1);
 
 /// What the command line asks for.
 #[derive(Debug, PartialEq, Eq)]
@@ -99,25 +95,13 @@ pub fn run(words: impl Iterator<Item = String>) -> Result<(), Box<dyn AnyError +
         others.extend(kept.creatures.into_iter().map(|(_, creature)| creature));
     }
     let setup = setup(options, asked.data)?;
-    let evolution = Evolution::start(setup, first, others)?;
-    for warning in evolution.warnings() {
-        if says(Level::Warn) {
-            eprintln!("{warning}");
+    let ended = evolve(setup, first, others, |note| {
+        if let Note::Line(line) = note
+            && says(line.level)
+        {
+            eprintln!("{}", line.text);
         }
-    }
-    let ended = loop {
-        let (notes, ended) = evolution.next(LOOK, None);
-        for note in notes {
-            if let Note::Line(line) = note
-                && says(line.level)
-            {
-                eprintln!("{}", line.text);
-            }
-        }
-        if let Some(ended) = ended {
-            break ended;
-        }
-    };
+    })?;
     if let Some((best, _)) = ended.best {
         let best = best.to_json().map_err(|cause| cause.message)?;
         fs::write(&asked.result, best)
