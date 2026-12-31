@@ -17,7 +17,6 @@ import {
   getComputeScoreComponentsFn,
   getCostFactsFn,
   getCostFinaliseMeanFn,
-  getCostOutputSquashFn,
   getCostRecordErrorFn,
   getDerivativeFn,
   getGetRangeFn,
@@ -497,13 +496,4 @@ export function wasmCostFinaliseMean(
 ): number {
   const fn = costExport(getCostFinaliseMeanFn(), "cost_finalise_mean");
   return fn(costName, errorSum, recordCount);
-}
-
-/** The squash a cost gives its outputs, or `undefined` when it has none. */
-export function wasmCostOutputSquash(
-  costName: string | undefined,
-  outputs: number,
-): string | undefined {
-  const fn = costExport(getCostOutputSquashFn(), "cost_output_squash");
-  return fn(costName ?? "", outputs);
 }

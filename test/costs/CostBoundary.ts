@@ -5,10 +5,7 @@
  */
 import { assertAlmostEquals, assertEquals, assertThrows } from "@std/assert";
 import { BuiltInCost, type BuiltInCostName } from "@costs/BuiltInCost.ts";
-import {
-  wasmCostFinaliseMean,
-  wasmCostOutputSquash,
-} from "@wasm/WasmStandaloneFunctions.ts";
+import { wasmCostFinaliseMean } from "@wasm/WasmStandaloneFunctions.ts";
 
 Deno.test("cost boundary - every built-in name reaches its own cost", () => {
   // Every cost gives this record a different figure.
@@ -55,15 +52,4 @@ Deno.test("cost boundary - core's refusal arrives as an error with its words", (
 Deno.test("cost boundary - dataset figure", () => {
   assertEquals(wasmCostFinaliseMean("RMSE", 8, 2), 2);
   assertEquals(wasmCostFinaliseMean("MSE", 8, 2), 4);
-});
-
-Deno.test("cost boundary - an output squash or none", () => {
-  assertEquals(wasmCostOutputSquash("CROSS_ENTROPY", 2), "SOFTMAX");
-  assertEquals(wasmCostOutputSquash("CROSS_ENTROPY", 1), "LOGISTIC");
-  assertEquals(wasmCostOutputSquash("CROSS_ENTROPY", -1), undefined);
-  assertEquals(wasmCostOutputSquash("MSE", 1), undefined);
-});
-
-Deno.test("cost boundary - a run that names no cost", () => {
-  assertEquals(wasmCostOutputSquash(undefined, 10), undefined);
 });

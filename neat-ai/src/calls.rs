@@ -42,6 +42,7 @@ mod crispr;
 mod cycle;
 mod design;
 mod evolve;
+mod first_creature;
 mod focus;
 mod index;
 mod kept;
@@ -103,8 +104,9 @@ fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error
             .ok_or_else(|| Error::invalid("the request is not a JSON object"))?,
     );
     let call = request.text("call")?;
-    // Their creatures were in the requests that started the runs.
-    let apart = apart || matches!(call, "training.take" | "evolve.next");
+    // These give creatures that no request of several lines asked for.
+    let apart =
+        apart || matches!(call, "training.take" | "evolve.next") || call.starts_with("creature.");
     let answer = match call {
         "discovery.discover" => search::discover(&request)?,
         "discovery.look" => search::look(&request)?,
@@ -125,6 +127,9 @@ fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error
         "evolve.fail" => evolve::fail(&request)?,
         "evolve.stop" => evolve::stop(&request)?,
         "budget.overdue" => budget::overdue(&request)?,
+        "creature.new" => first_creature::random(&request)?,
+        "creature.forProblem" => first_creature::for_problem(&request)?,
+        "creature.forDataset" => first_creature::for_dataset(&request)?,
         "crispr.apply" => crispr::apply(&request)?,
         "crispr.check" => crispr::check(&request)?,
         "crispr.upgrade" => crispr::upgrade(&request)?,

@@ -230,7 +230,10 @@ fn records_in_memory_are_in_files_while_the_run_goes_on() {
     evolution.stop();
     let (_, ended) = read(&evolution);
     assert!(ended.result.is_ok());
-    assert!(files_of(&records[0]).is_empty(), "the folder is still there");
+    assert!(
+        files_of(&records[0]).is_empty(),
+        "the folder is still there"
+    );
 }
 
 #[test]

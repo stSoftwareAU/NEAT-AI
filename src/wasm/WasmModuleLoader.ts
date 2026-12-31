@@ -127,9 +127,6 @@ let costRecordErrorFn:
 let costFinaliseMeanFn:
   | ((costName: string, errorSum: number, recordCount: number) => number)
   | null = null;
-let costOutputSquashFn:
-  | ((costName: string, outputs: number) => string | undefined)
-  | null = null;
 
 // Issue #1959 - Selective WASM residency for read-heavy topology operations
 let validateTopologyFn:
@@ -315,7 +312,6 @@ function assignFunctionPointers(module: WasmModule): void {
   costFactsFn = module.cost_facts;
   costRecordErrorFn = module.cost_record_error;
   costFinaliseMeanFn = module.cost_finalise_mean;
-  costOutputSquashFn = module.cost_output_squash;
   // Issue #1959 - Selective WASM residency for read-heavy topology operations
   validateTopologyFn = module.validate_topology;
   validateTopologyTypedFn = module.validate_topology_typed;
@@ -609,10 +605,6 @@ export function getCostRecordErrorFn(): typeof costRecordErrorFn {
 
 export function getCostFinaliseMeanFn(): typeof costFinaliseMeanFn {
   return costFinaliseMeanFn;
-}
-
-export function getCostOutputSquashFn(): typeof costOutputSquashFn {
-  return costOutputSquashFn;
 }
 
 // Issue #1521 - Score scan function pointer getters
