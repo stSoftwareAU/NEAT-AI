@@ -68,7 +68,7 @@ pub(crate) fn write_uuid(mut bytes: [u8; 16], version: u8) -> String {
 }
 
 /// Puts `places` in a random order. `random` gives numbers from 0 up to 1.
-pub(crate) fn shuffle(places: &mut [usize], random: &mut dyn FnMut() -> f64) {
+pub(crate) fn shuffle<T>(places: &mut [T], random: &mut dyn FnMut() -> f64) {
     for last in (1..places.len()).rev() {
         places.swap(last, below(last + 1, random));
     }

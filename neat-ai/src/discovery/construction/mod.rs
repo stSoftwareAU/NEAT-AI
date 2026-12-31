@@ -24,5 +24,5 @@ pub use limits::LIMIT;
 pub use removal::Reason;
 pub use replay::is_already_applied;
 pub use successes::{Success, prune_successes};
-pub(super) use workshop::in_workshop;
+pub(crate) use workshop::in_workshop;
 pub use workshop::{Built, Workshop};

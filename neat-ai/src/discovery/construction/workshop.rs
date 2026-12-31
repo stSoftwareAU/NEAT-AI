@@ -30,7 +30,7 @@ pub struct Workshop<'a> {
 
 /// Lets `make` work for the run `id` as one step of a job, and logs what it had
 /// to say. The step has a seed of its own when `numbers` have one.
-pub(in crate::discovery) fn in_workshop<T>(
+pub(crate) fn in_workshop<T>(
     numbers: &Numbers,
     control: &Control,
     id: &str,

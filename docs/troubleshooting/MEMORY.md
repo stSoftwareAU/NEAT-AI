@@ -1,9 +1,9 @@
 # 🧠 Memory Troubleshooting
 
-This document covers OOM (out-of-memory) symptoms during evolution, the
-`MemoryMonitor`, V8 (the JavaScript engine that powers Deno) heap configuration,
-WASM (WebAssembly) cache sizing, and memory-leak regression tests. See the index
-in [`../TROUBLESHOOTING.md`](../TROUBLESHOOTING.md) for other categories.
+This document covers OOM (out-of-memory) symptoms during evolution, V8 (the
+JavaScript engine that powers Deno) heap configuration, WASM (WebAssembly) cache
+sizing, and memory-leak regression tests. See the index in
+[`../TROUBLESHOOTING.md`](../TROUBLESHOOTING.md) for other categories.
 
 ## Table of contents
 
@@ -63,76 +63,42 @@ flowchart TD
     classDef check fill:#d68910,stroke:#b7770d,color:#fff
 
     A["💾 Memory issues"]:::problem
-    B{"Is MemoryMonitor\nenabled?"}:::question
-    C["✅ Enable it\n(Step 1)"]:::action
-    D{"Is it triggering\nwarning/critical\nresponses?"}:::question
-    E["⚙️ Adjust thresholds\n(Step 2)"]:::action
-    F["🗄️ Check WASM cache size\n(Step 3)"]:::check
-    G["👥 Check population size\n(Step 4)"]:::check
-    H["📈 Check V8 heap allocation\n(Step 5)"]:::check
+    B{"Does it happen\nduring a run?"}:::question
+    C["👥 Let less go on at once\n(Step 1)"]:::action
+    F["🗄️ Check WASM cache size\n(Step 2)"]:::check
+    G["🧬 Check population size\n(Step 3)"]:::check
+    H["📈 Check V8 heap allocation\n(Step 4)"]:::check
 
     A --> B
-    B -- "NO" --> C
-    B -- "YES" --> D
-    D -- "Warnings\nonly" --> E
-    D -- "Critical\n/ OOM" --> F & G & H
+    B -- "YES" --> C --> G
+    B -- "NO" --> F --> H
 ```
 
-**Step 1 — Enable `MemoryMonitor`:**
+**Step 1 — Let less go on at once:**
 
-The `MemoryMonitor` proactively evicts caches before the heap fills up. It is
-enabled by default but can be configured:
+A run keeps its population, its data and its trainings in the library's memory,
+outside the V8 heap (Issue #4506). Each training needs its own copy of what it
+learns from, so fewer trainings at once need less:
 
 ```typescript
-memory: {
-  enabled: true,
-  warningThreshold: 0.70,   // Start cache eviction at 70% heap usage
-  criticalThreshold: 0.85,  // Aggressive cleanup at 85% heap usage
-}
+allowPoolBorrowing: false,
+heavyTaskWorkerCount: 2, // two trainings at once, not one for each thread
 ```
 
-At **warning level** (70%), the monitor halves the WASM activation cache and
-evicts the oldest quarter of entries. At **critical level** (85%), it reduces
-the cache to a single entry and clears the compilation cache.
+`threads` lowers the rest: how many creatures are scored and bred at the same
+time.
 
-**Critical level** also clears the shared discovery subnetwork index, which
-otherwise survives across generations and repeated `evolveDir` calls (Issue
-#3431). The diagnostic snapshot line reports its size as `subnetworkIndex=<n>`.
+> The run no longer watches the heap and empties caches, as it did before Issue
+> #4506: it has none there. The `memory` options that set this up are still
+> accepted. [EVOLVE_OPTIONS.md](../EVOLVE_OPTIONS.md#memory) says which of them
+> still do something. A discovery does look at the memory that is left: see
+> [Heap guards](#heap-guards-around-discovery-analysis).
 
-The threads of a run (Issue #4502) hold no WASM and nothing on the V8 heap, so
-there is nothing of theirs to evict.
+**Step 2 — Check WASM cache size:**
 
-> **Thresholds are measured against the real V8 heap limit** (`heap_size_limit`,
-> i.e. `--max-old-space-size`), **not** the dynamically-committed `heapTotal`
-> (Issue #3410). Committed `heapTotal` starts far below the configured limit and
-> grows on demand, so measuring against it would read ~100% usage early in a run
-> and fire a spurious CRITICAL response while gigabytes of headroom remain. The
-> `[MemoryMonitor] Heap: <used> / <limit> (<pct>%)` log line shows the real
-> ceiling. When the runtime cannot report the limit the monitor falls back to
-> `heapTotal` (legacy behaviour).
->
-> **Discovery shares this denominator.** A discovery search measures the heap
-> against the same limit (`resolveHeapLimit`), so its decisions and the
-> `MemoryMonitor` pressure level agree for the same `Deno.memoryUsage()` / V8
-> sample (Issue #3433). The search's rules for off-heap RSS and
-> `nativeBudgetBytes` (Issue #3025) still apply on top of the corrected V8
-> fraction.
-
-**Step 2 — Adjust `MemoryMonitor` thresholds:**
-
-If warnings trigger too frequently, your workload may need more headroom:
-
-```typescript
-memory: {
-  warningThreshold: 0.60,   // Trigger earlier to prevent spikes
-  criticalThreshold: 0.75,  // More aggressive critical threshold
-}
-```
-
-**Step 3 — Check WASM cache size:**
-
-The WASM activation cache stores compiled creature networks. Reduce the limit
-for memory-constrained environments:
+The WASM activation cache stores the compiled networks of creatures that your
+own code activates. A run of `evolveDir` compiles none. Reduce the limit for
+memory-constrained environments:
 
 ```typescript
 import { setMaxCachedWasmCreatureActivations } from "@stsoftware/neat-ai";
@@ -149,10 +115,10 @@ setMaxCachedWasmCreatureActivations(256); // Effective default: populationSize *
 > The package exposes a single entry point, `@stsoftware/neat-ai`; every public
 > symbol is re-exported from it. There are no subpath specifiers.
 
-**Step 4 — Check population size:**
+**Step 3 — Check population size:**
 
-Each creature consumes memory for its network structure, activation state, and
-WASM compilation. Reduce `populationSize` if memory is tight:
+Each creature consumes memory for its network structure and activation state.
+Reduce `populationSize` if memory is tight:
 
 ```typescript
 populationSize: 30, // Reduce from default 50
@@ -166,18 +132,13 @@ size:
 costOfGrowth: 0.001, // Raise from the default 0.0000001
 ```
 
-**Step 5 — Check V8 heap allocation:**
+**Step 4 — Check V8 heap allocation:**
 
-Increase the V8 heap size for large workloads:
+The population of a run is not on the V8 heap, but the creatures and data of
+your own code are. When those need more:
 
 ```bash
 deno run --v8-flags=--max-old-space-size=8192 your_script.ts
-```
-
-Or reduce parallelism to lower peak memory:
-
-```typescript
-threads: 4, // Fewer concurrent workers
 ```
 
 See the next sections for V8 heap configuration and OOM recovery.
@@ -280,9 +241,9 @@ Lower values reduce peak memory at the cost of more I/O.
 
 ### Heap guards around discovery analysis
 
-Two `MemoryMonitor`-driven guards keep discovery analysis from fatally OOMing
-when a large layered seed (e.g. 986 neurons / ~109k synapses) is evolved over a
-large supervised `.bin` stream:
+Two guards keep discovery analysis from fatally OOMing when a large layered seed
+(e.g. 986 neurons / ~109k synapses) is evolved over a large supervised `.bin`
+stream:
 
 1. **Extension-boundary guard** (Issue #2594; degrade-and-continue since Issue
    #3296): before the recording phase extends the timeout to make room for
@@ -306,9 +267,9 @@ large supervised `.bin` stream:
    `Fatal JavaScript out of memory`.
 
 Both guards honour `memory.enabled` and the shared `criticalThreshold`, so
-raising the V8 heap (Step 5) or lowering `criticalThreshold` (Step 2) changes
-when they fire. A graceful abort means analysis produced no (or partial)
-structural candidates for that cycle — evolution continues; it does not crash.
+raising the V8 heap (Step 4) or changing `criticalThreshold` changes when they
+fire. A graceful abort means analysis produced no (or partial) structural
+candidates for that cycle — evolution continues; it does not crash.
 
 #### Nothing of the recording is left on the heap
 
@@ -457,11 +418,10 @@ creature below. It does **not** identify the code that spins.
   `setInterval` polls — including the first-generation bound's — could not run
   while synchronous training held the main thread, whether or not GC was
   involved.
-- **No `[MemoryMonitor]` line is expected at this heap size.** The monitor logs
-  only when heap pressure crosses its warning or critical threshold
-  (`checkMemoryAndEvict` / `logMemoryUsage` in `src/NEAT/MemoryMonitor.ts`); a
-  heap at 15 % of its limit logs nothing, so the missing lines are not evidence
-  of starvation.
+- **No `[MemoryMonitor]` line is expected at this heap size.** The monitor of
+  that time (Issue #4506 removed it) logged only when heap pressure crossed its
+  warning or critical threshold; a heap at 15 % of its limit logged nothing, so
+  the missing lines are not evidence of starvation.
 
 ### Verdict
 

@@ -13,7 +13,7 @@ use super::recording::coverage::Coverage;
 
 mod budget;
 mod control;
-pub(super) mod duration;
+pub(crate) mod duration;
 mod folder;
 mod forced;
 mod journal;
@@ -100,7 +100,7 @@ impl Search {
 }
 
 /// The time in milliseconds since 1970.
-pub(super) fn now() -> f64 {
+pub(crate) fn now() -> f64 {
     Timestamp::now().as_millisecond() as f64
 }
 

@@ -164,9 +164,6 @@ Deno.test("evolveRL parallel: episodesPerCreature=3 returns the mean of the seed
   const adapterInstance = new adapter();
   const creature = new Creature(1, 1);
   const trials: EpisodeTrialsEvent[] = [];
-  // Re-initialise WASM after the previous test's MemoryMonitor critical
-  // response cleared the compilation cache.
-  await initWasmForTests();
   await creature.evolveRL(adapterInstance, {
     iterations: 1,
     populationSize: 4,

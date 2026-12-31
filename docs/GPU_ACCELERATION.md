@@ -233,10 +233,9 @@ host with no GPU adapter. The TypeScript squash and harmful-neuron analyses over
 recorded activations never touch the GPU, so they can still propose squash
 changes and neuron removals.
 
-The end of a run applies the same refusal, whatever the variable says. Once the
-teardown begins, before it saves the checkpoint, each worker of the run takes no
-new discovery and asks the search that runs to stop. From then on it starts no
-GPU probe and no analysis.
+The end of a run applies the same refusal, whatever the variable says. Once a
+run is over it starts no other search and asks the one that runs to stop. From
+then on that one starts no GPU probe and no analysis.
 
 Every GPU probe and analysis runs in a separate process of the program
 `neat_ai`, which is built and installed with the library. So the evolution

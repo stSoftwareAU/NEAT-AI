@@ -3,7 +3,6 @@ import { addTag, getTag } from "@stsoftware/tags/mod";
 import { Creature } from "@creature";
 import { danglingMemeticReferences } from "../_memeticReferences.ts";
 import { tune } from "./tune.ts";
-import type { Approach } from "@neat/LogApproach.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -44,7 +43,7 @@ Deno.test("tune", async () => {
   fittest.score = -0.4;
 
   previousFittest.score = -0.5;
-  addTag(fittest, "approach", "trained" as Approach);
+  addTag(fittest, "approach", "trained");
   fittest.neurons[2].bias = 0.001;
   fittest.synapses[0].weight = 0.011;
 
@@ -55,7 +54,7 @@ Deno.test("tune", async () => {
     "We should have made ten changes, was: " + fineTuned.length,
   );
   addTag(fittest, "approach", "trained");
-  const approach = getTag(fittest, "approach") as Approach;
+  const approach = getTag(fittest, "approach");
   assert(approach === "trained", "Approach was: " + approach);
   const fineTuned2 = await tune(fittest, previousFittest, 3);
 
@@ -63,7 +62,7 @@ Deno.test("tune", async () => {
     fineTuned2.length === 3,
     "We should have detected THREE changes was: " + fineTuned2.length,
   );
-  addTag(fittest, "approach", "compact" as Approach);
+  addTag(fittest, "approach", "compact");
   const fineTuned3 = await tune(fittest, previousFittest, 4);
 
   assert(
@@ -108,7 +107,7 @@ Deno.test("many", async () => {
   fittest.score = -0.4;
   previousFittest.score = -0.5;
 
-  addTag(fittest, "approach", "fine" as Approach);
+  addTag(fittest, "approach", "fine");
   fittest.neurons[2].bias = 0.001;
   fittest.synapses[0].weight = 0.011;
 

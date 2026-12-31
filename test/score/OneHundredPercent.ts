@@ -1,19 +1,12 @@
-import { assert, assertAlmostEquals } from "@std/assert";
+import { assertAlmostEquals } from "@std/assert";
 import { Creature, type CreatureExport } from "../../mod.ts";
-import { Fitness } from "@architecture/Fitness.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
-import { TestWorker } from "../_worker.ts";
 
 Deno.test("Creature with constant output achieves perfect score on matching dataset", async () => {
-  const directory = ".test/optimize/simplify/TAN";
-  // deno-lint-ignore no-sync-fn-in-async-fn
-  Deno.mkdirSync(directory, { recursive: true });
-
   const json: CreatureExport = {
     neurons: [
       {
@@ -35,8 +28,6 @@ Deno.test("Creature with constant output achieves perfect score on matching data
   };
   const complex = Creature.fromJSON(json);
   complex.validate();
-  const config = createNeatConfig({});
-
   const dataSet: DataRecordInterface[] = [];
 
   for (let i = 999; i--;) {
@@ -51,14 +42,11 @@ Deno.test("Creature with constant output achieves perfect score on matching data
     });
   }
 
-  const dataSetDir = makeDataDir(dataSet, config.dataSetPartitionBreak);
-  const workers = [
-    new TestWorker(dataSetDir, config.costName),
-  ];
-  const fitness = new Fitness(workers, config);
-
-  await fitness.calculate([complex]);
-
-  assert(complex.score);
-  assertAlmostEquals(complex.score, 1, 0.000_002, "Score was not 1");
+  const dataSetDir = makeDataDir(dataSet, 2_000);
+  try {
+    const { score } = await complex.scoreDir(dataSetDir, {});
+    assertAlmostEquals(score, 1, 0.000_002, "Score was not 1");
+  } finally {
+    await Deno.remove(dataSetDir, { recursive: true });
+  }
 });

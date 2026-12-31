@@ -107,9 +107,7 @@ function printResultsTable(
     deduplication: [],
     speciation: [],
     writeScores: [],
-    memoryEviction: [],
     sort: [],
-    preWarm: [],
   };
 
   let totalMsSum = 0;
@@ -123,9 +121,7 @@ function printResultsTable(
     phases.deduplication.push(t.deduplicationMs ?? 0);
     phases.speciation.push(t.speciationMs ?? 0);
     phases.writeScores.push(t.writeScoresMs ?? 0);
-    phases.memoryEviction.push(t.memoryEvictionMs ?? 0);
     phases.sort.push(t.sortMs ?? 0);
-    phases.preWarm.push(t.preWarmMs ?? 0);
     totalMsSum += t.totalMs;
   }
 

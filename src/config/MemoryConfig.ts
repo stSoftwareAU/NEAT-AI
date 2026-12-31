@@ -1,103 +1,47 @@
 /**
- * Configuration for proactive heap memory monitoring and cache eviction.
+ * What a discovery does as memory runs out.
  *
- * Issue #1565: The GRQ trainer repeatedly hits memory pressure (~75% of heap),
- * triggering reactive cache clearing. This config enables proactive monitoring
- * with graduated pressure responses (warning vs critical) to evict caches
- * before OOM occurs.
- *
- * Issue #2381: Adds adaptive critical-response backoff and a diagnostic
- * retainer snapshot that fires when heap crosses `snapshotThreshold`, so we
- * can identify *what* is holding memory rather than thrashing caches every
- * few seconds.
- */
-
-/**
- * Configuration for heap memory monitoring.
+ * A run used to watch the heap and empty its caches as well (Issues #1565, #2381).
+ * It keeps nothing there since Issue #4506, so the options for that are accepted
+ * and change nothing.
  *
  * All fields are optional; defaults are applied in `createNeatConfig()`.
  */
 export interface MemoryConfig {
   /**
-   * Whether heap memory monitoring is enabled.
-   *
-   * When enabled, `Deno.memoryUsage()` is checked at least once per
-   * generation and proactive cache eviction is triggered when thresholds
-   * are exceeded.
+   * Whether a discovery looks at the memory that is left.
    *
    * Defaults to true.
    */
   enabled?: boolean;
 
   /**
-   * Warning threshold as a fraction of heap total (0–1).
-   *
-   * When heap usage exceeds this fraction, the warning-level response is
-   * triggered: LRU cache caps are reduced and oldest entries are evicted.
+   * The fraction of the heap from which a discovery says that memory is short.
    *
    * Defaults to 0.70 (70%).
    */
   warningThreshold?: number;
 
   /**
-   * Critical threshold as a fraction of heap total (0–1).
-   *
-   * When heap usage exceeds this fraction, the critical-level response is
-   * triggered: all non-essential caches are aggressively cleared.
+   * The fraction of the heap from which a discovery ends early, with what it has.
    *
    * Defaults to 0.85 (85%).
    */
   criticalThreshold?: number;
 
-  /**
-   * Snapshot threshold as a fraction of heap total (0–1). Issue #2381.
-   *
-   * When heap usage exceeds this fraction, a diagnostic retainer snapshot
-   * is emitted (subject to `snapshotIntervalMs` throttling) showing counts
-   * and bytes per retainer type (WASM activation cache, compilation cache,
-   * heap MB, external bytes, rss).
-   *
-   * Defaults to 0.90 (90%).
-   */
+  /** Nothing, since Issue #4506. Defaults to 0.90. */
   snapshotThreshold?: number;
 
-  /**
-   * Minimum milliseconds between successive diagnostic snapshots. Issue #2381.
-   *
-   * Once a snapshot is emitted, further snapshots are throttled for at least
-   * this long so the log is not flooded when heap stays above the threshold.
-   *
-   * Defaults to 10_000 (10 seconds).
-   */
+  /** Nothing, since Issue #4506. Defaults to 10_000. */
   snapshotIntervalMs?: number;
 
-  /**
-   * Burst limit for critical responses before adaptive backoff kicks in.
-   * Issue #2381.
-   *
-   * If more than this many critical responses fire within
-   * `criticalBackoffWindowMs`, subsequent critical responses are suppressed
-   * for `criticalBackoffCooldownMs`. Defaults to 5.
-   */
+  /** Nothing, since Issue #4506. Defaults to 5. */
   criticalBackoffBurst?: number;
 
-  /**
-   * Rolling window (ms) for counting recent critical responses. Issue #2381.
-   * Defaults to 10_000 (10 seconds).
-   */
+  /** Nothing, since Issue #4506. Defaults to 10_000. */
   criticalBackoffWindowMs?: number;
 
-  /**
-   * Cooldown (ms) applied once the critical-response burst limit is hit.
-   * Issue #2381.
-   *
-   * During the cooldown the critical response (which aggressively clears
-   * caches) is skipped; diagnostic snapshots and heap logging continue.
-   * This stops the monitor from fighting the same fire every few seconds
-   * when heap is sustainably high and the caches are not the retainer.
-   *
-   * Defaults to 60_000 (60 seconds).
-   */
+  /** Nothing, since Issue #4506. Defaults to 60_000. */
   criticalBackoffCooldownMs?: number;
 
   /**

@@ -8,8 +8,6 @@ import { BuiltInCost, type BuiltInCostName } from "@costs/BuiltInCost.ts";
 import {
   wasmCostFinaliseMean,
   wasmCostOutputSquash,
-  wasmCostShouldStopEarly,
-  wasmIsBetterChampion,
 } from "@wasm/WasmStandaloneFunctions.ts";
 
 Deno.test("cost boundary - every built-in name reaches its own cost", () => {
@@ -54,18 +52,9 @@ Deno.test("cost boundary - core's refusal arrives as an error with its words", (
   }
 });
 
-Deno.test("cost boundary - dataset figure, early stop and champion", () => {
+Deno.test("cost boundary - dataset figure", () => {
   assertEquals(wasmCostFinaliseMean("RMSE", 8, 2), 2);
   assertEquals(wasmCostFinaliseMean("MSE", 8, 2), 4);
-  // Error, then target: the wrong order would swap these answers.
-  assertEquals(wasmCostShouldStopEarly(0.05, 0.1, "CROSS_ENTROPY"), true);
-  assertEquals(wasmCostShouldStopEarly(0.1, 0.05, "CROSS_ENTROPY"), false);
-  // A cost on a unit scale never stops on a target above it; MSE does.
-  assertEquals(wasmCostShouldStopEarly(0.5, 1.5, "CROSS_ENTROPY"), false);
-  assertEquals(wasmCostShouldStopEarly(0.5, 1.5, "MSE"), true);
-  assertEquals(wasmIsBetterChampion(0.9, 0.8), true);
-  assertEquals(wasmIsBetterChampion(0.8, 0.9), false);
-  assertEquals(wasmIsBetterChampion(Number.NaN, 0.5), false);
 });
 
 Deno.test("cost boundary - an output squash or none", () => {
@@ -77,6 +66,4 @@ Deno.test("cost boundary - an output squash or none", () => {
 
 Deno.test("cost boundary - a run that names no cost", () => {
   assertEquals(wasmCostOutputSquash(undefined, 10), undefined);
-  assertEquals(wasmCostShouldStopEarly(0.05, 0.1, undefined), true);
-  assertEquals(wasmCostShouldStopEarly(0.15, 0.1, undefined), false);
 });

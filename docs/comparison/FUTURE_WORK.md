@@ -159,14 +159,13 @@ position encoding for sequences, and attention-based memory mechanisms.
 
 ### 6. ⚡ Batch Processing Optimisation
 
-**Current state**: Parallel batch creature evaluation with topology-aware
-grouping is implemented (Issue #1862), along with mini-batch gradient descent.
+**Current state**: Parallel creature evaluation is implemented, along with
+mini-batch gradient descent.
 
 **What we have**:
 
-- ✅ **Parallel batch creature evaluation** (`ParallelEvaluationConfig`):
-  topology-aware grouping maximises WASM compilation cache hits, spread across
-  every worker in the fast pool.
+- ✅ **Parallel creature evaluation**: every thread of the run scores, the
+  largest creature first.
 - **Mini-batch gradient descent**: configurable batch sizes for backpropagation.
 
 **What's still missing**: vectorised operations across creatures,

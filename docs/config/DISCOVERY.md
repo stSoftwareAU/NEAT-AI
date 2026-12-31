@@ -150,7 +150,7 @@ Maximum number of discovery operations that can run concurrently. When set to
 `1` (the default), behaviour is identical to the original single-discovery
 guard. Setting to 2–3 allows pipelined discovery: when a new fittest creature is
 found, its discovery can start immediately without waiting for the previous one
-to complete. Each concurrent discovery runs on a separate heavy worker (see
+to complete. Each concurrent discovery has a thread of its own (see
 [Workers](./WORKERS.md)).
 
 ## 📂 Minimum candidates per category
@@ -274,8 +274,7 @@ logging using the exported formatting utilities.
 - `discoveryAnalysisTimeoutMinutes` must be in the range `0.05–60`.
 - Discovery focus neuron UUIDs (Universally Unique Identifiers) must be an array
   of non-empty strings.
-- `maxConcurrentDiscoveries` must be at least `1` and is bounded by the
-  available heavy workers (see [Workers](./WORKERS.md)).
+- `maxConcurrentDiscoveries` must be at least `1`.
 
 ## 👀 See also
 

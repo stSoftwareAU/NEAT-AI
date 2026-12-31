@@ -227,7 +227,7 @@ Deno.test("CRISPR cycling - default maxCRISPRsPerGeneration is 1", async () => {
 /**
  * Test: Multiple CRISPRs can be applied per generation when configured.
  *
- * Mirrors the loop in `NeatEvolution.ts` (maxCRISPRsPerGeneration, crisprIndex).
+ * Mirrors the loop in `neat-ai/src/evolve/generation.rs` (`edit`).
  * We do **not** assert via full `evolveDataSet`: the returned creature is the
  * best-ever by score, not necessarily the latest fittest, so it may omit CRISPR
  * tags even when both were applied to the population.
@@ -314,7 +314,7 @@ Deno.test("CRISPR cycling - multiple CRISPRs per generation", async () => {
  *
  * Verifies that CRISPRs are tried in a round-robin fashion, not just
  * the first one repeatedly. Directly exercises the cycling mechanism
- * (mirroring NeatEvolution.ts logic) without the overhead of evolveDataSet.
+ * (mirroring `edit` in `neat-ai/src/evolve/generation.rs`) without the overhead of evolveDataSet.
  */
 Deno.test("CRISPR cycling - round-robin across generations", async () => {
   await initWasmForTests();
@@ -353,7 +353,7 @@ Deno.test("CRISPR cycling - round-robin across generations", async () => {
     });
   }
 
-  // Simulate the round-robin cycling from NeatEvolution.ts directly.
+  // Simulate the round-robin cycling of `neat-ai/src/evolve/generation.rs` directly.
   // Each "generation" applies maxCRISPRsPerGeneration=1, advancing crisprIndex.
   const maxPerGen = 1;
   let crisprIndex = 0;

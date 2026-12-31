@@ -9,7 +9,7 @@ import {
   type DataRecordInterface,
   makeDataDir,
 } from "../../src/architecture/DataSet.ts";
-import { evolveDir } from "../../src/creature/CreatureTraining.ts";
+import { evolveDir } from "@creature/EvolveDir.ts";
 import { RustTrainDirError } from "../../src/errors/RustTrainDirError.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 

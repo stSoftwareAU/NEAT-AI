@@ -472,7 +472,3 @@ Deno.test({
     }
   },
 });
-
-// Note: Tests for Neat class behavior (tracking duration, skipping discovery)
-// will be added after implementing the Neat.ts changes, as they require
-// modifications to the Neat class to expose the necessary fields/methods for testing

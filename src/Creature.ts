@@ -5,7 +5,8 @@
  * Responsibilities are delegated to focused modules in src/creature/:
  * - CreatureActivation.ts  - Forward pass and WASM activation
  * - CreatureTopology.ts    - Neuron/synapse management, connection queries
- * - CreatureTraining.ts    - Training orchestration, evolution, scoring
+ * - CreatureTraining.ts    - Scoring and discovery on training data
+ * - EvolveDir.ts, EvolveRL.ts - Evolution on training data and in a simulator
  * - CreatureSerialization.ts - JSON import/export, cloning
  * - CreatureMutation.ts    - Network structure repair, random connections
  */
@@ -59,6 +60,13 @@ import * as activation from "@creature/CreatureActivation.ts";
 import * as topology from "@creature/CreatureTopology.ts";
 import type { TopologyCaches } from "@creature/CreatureTopology.ts";
 import * as training from "@creature/CreatureTraining.ts";
+import { evolveDataSet, evolveDir } from "@creature/EvolveDir.ts";
+import {
+  evolveRL,
+  type EvolveRLOptions,
+  type EvolveRLResult,
+} from "@creature/EvolveRL.ts";
+import type { EvolveResult } from "@creature/EvolveRunStatistics.ts";
 import * as serialisation from "@creature/CreatureSerialization.ts";
 import * as mutation from "@creature/CreatureMutation.ts";
 import type {
@@ -1109,8 +1117,8 @@ export class Creature implements CreatureInternal {
   evolveDir(
     dataSetDir: string,
     options: NeatOptions,
-  ): Promise<training.EvolveResult> {
-    return training.evolveDir(this, dataSetDir, options);
+  ): Promise<EvolveResult> {
+    return evolveDir(this, dataSetDir, options);
   }
 
   /**
@@ -1119,29 +1127,20 @@ export class Creature implements CreatureInternal {
    * contract (Issue #2628). Per-creature fitness is the mean return across
    * `episodesPerCreature` (default 3) episodes played against a per-generation
    * rotating seed set so all creatures in a generation are compared fairly.
-   * See {@link training.evolveRL}.
+   * See {@link evolveRL}.
    */
   evolveRL<S, A>(
     adapter: import("./creature/EpisodeAdapter.ts").EpisodeAdapter<S, A>,
-    options: training.EvolveRLOptions,
-  ): Promise<
-    training.EvolveResult & {
-      /**
-       * Issue #2629: per-milestone payloads collected when
-       * `options.statistics === true`. Omitted when statistics are off.
-       */
-      milestones?:
-        import("./creature/EvolveRLStatistics.ts").EvolveRLMilestone[];
-    }
-  > {
-    return training.evolveRL(this, adapter, options);
+    options: EvolveRLOptions,
+  ): Promise<EvolveRLResult> {
+    return evolveRL(this, adapter, options);
   }
 
   evolveDataSet(
     dataSet: DataRecordInterface[],
     options: NeatOptions,
-  ): Promise<training.EvolveResult> {
-    return training.evolveDataSet(this, dataSet, options);
+  ): Promise<EvolveResult> {
+    return evolveDataSet(this, dataSet, options);
   }
 
   scoreDir(

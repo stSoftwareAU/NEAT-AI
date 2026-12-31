@@ -180,7 +180,7 @@ Deno.test("ThroughputMetrics - fastQueueMaxDepth reflects population size during
   //   * `scoredCreatureCount` counts creatures actually scored, which is at
   //     most — not equal to — the fitness queue depth.
   // Issue #3508 has since capped the population itself at the effective
-  // population size (asserted directly in `test/NEAT/PopulationCapEvolve.ts`),
+  // population size (asserted directly in `neat-ai/src/evolve/generation/tests.rs`),
   // but that bounds the fitness queue only — not the breeding queue this
   // metric also maxes over.
   // Asserting a speed-dependent ceiling makes this test flaky rather than
