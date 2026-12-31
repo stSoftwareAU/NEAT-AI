@@ -48,7 +48,7 @@ fn weight(creature: &Creature, from: &str, to: &str) -> Option<f64> {
 }
 
 fn generation(record: &JsonObject) -> f64 {
-    let generation = record.get("generation").and_then(JsonValue::as_f64);
+    let generation = record.get("generation").and_then(JsonValue::as_number);
     generation.expect("a generation")
 }
 
@@ -110,7 +110,7 @@ fn weights_are_tuned_also_when_the_squash_has_changed() {
             panic!("one weight has changed")
         };
         let row = row.as_object().expect("a row");
-        assert_eq!(row.get("weight").and_then(JsonValue::as_f64), Some(1.0));
+        assert_eq!(row.get("weight").and_then(JsonValue::as_number), Some(1.0));
     }
 }
 
