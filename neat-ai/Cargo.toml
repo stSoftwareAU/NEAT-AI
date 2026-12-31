@@ -31,10 +31,10 @@ name = "xor"
 test = true
 
 [dependencies]
-neat-core = { git = "https://github.com/stSoftwareAU/NEAT-AI-core", tag = "v0.50.24" }
-neat_ai_backpropagation = { git = "https://github.com/stSoftwareAU/NEAT-AI-Backpropagation", rev = "510365697c19318a5c206981100ded6c1a7c8fe4" }
-neat_ai_discovery = { git = "https://github.com/stSoftwareAU/NEAT-AI-Discovery", rev = "b535c8083f588e61463de876eefd031c011d3b39" }
-rust_scorer = { git = "https://github.com/stSoftwareAU/NEAT-AI-scorer", rev = "16c93486b72368e8a04a84ddb8476a1a0c2af348", default-features = false }
+neat-core = { git = "https://github.com/stSoftwareAU/NEAT-AI-core", tag = "v0.51.0" }
+neat_ai_backpropagation = { git = "https://github.com/stSoftwareAU/NEAT-AI-Backpropagation", rev = "c65203382ed2e3df22bfbb1f79e21491cafb348c" }
+neat_ai_discovery = { git = "https://github.com/stSoftwareAU/NEAT-AI-Discovery", rev = "fe2b660df42e823f62d86d85d4646a44e3cd470f" }
+rust_scorer = { git = "https://github.com/stSoftwareAU/NEAT-AI-scorer", rev = "e6c804d3580ec9f3154170f1b184e3b04cc02713", default-features = false }
 # The random numbers of the operating system.
 getrandom = "0.4.4"
 # JavaScript's `localeCompare` is the Unicode collation order. Cache file names

@@ -1425,20 +1425,15 @@ dependencies = [
 
 [[package]]
 name = "neat-compact-f32"
-version = "0.50.14"
-source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.50.14#b5dda65a4b072547b12a7beb50cd154adf21f489"
-
-[[package]]
-name = "neat-compact-f32"
-version = "0.50.24"
-source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.50.24#afd481f4ed378b59c30cebd819f8d63e24d2cd99"
+version = "0.51.0"
+source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.51.0#6904f8075540e1e98606f15e650686e3c1ab239b"
 
 [[package]]
 name = "neat-core"
-version = "0.50.24"
-source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.50.24#afd481f4ed378b59c30cebd819f8d63e24d2cd99"
+version = "0.51.0"
+source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.51.0#6904f8075540e1e98606f15e650686e3c1ab239b"
 dependencies = [
- "neat-compact-f32 0.50.24",
+ "neat-compact-f32",
  "serde",
  "serde_json",
  "sha2",
@@ -1447,8 +1442,8 @@ dependencies = [
 
 [[package]]
 name = "neat_ai_backpropagation"
-version = "0.1.80"
-source = "git+https://github.com/stSoftwareAU/NEAT-AI-Backpropagation?rev=510365697c19318a5c206981100ded6c1a7c8fe4#510365697c19318a5c206981100ded6c1a7c8fe4"
+version = "0.1.82"
+source = "git+https://github.com/stSoftwareAU/NEAT-AI-Backpropagation?rev=c65203382ed2e3df22bfbb1f79e21491cafb348c#c65203382ed2e3df22bfbb1f79e21491cafb348c"
 dependencies = [
  "clap",
  "neat-core",
@@ -1459,8 +1454,8 @@ dependencies = [
 
 [[package]]
 name = "neat_ai_discovery"
-version = "0.74.414"
-source = "git+https://github.com/stSoftwareAU/NEAT-AI-Discovery?rev=b535c8083f588e61463de876eefd031c011d3b39#b535c8083f588e61463de876eefd031c011d3b39"
+version = "0.74.416"
+source = "git+https://github.com/stSoftwareAU/NEAT-AI-Discovery?rev=fe2b660df42e823f62d86d85d4646a44e3cd470f#fe2b660df42e823f62d86d85d4646a44e3cd470f"
 dependencies = [
  "anyhow",
  "arrow",
@@ -1469,7 +1464,7 @@ dependencies = [
  "dashmap",
  "libc",
  "lz4_flex",
- "neat-compact-f32 0.50.14",
+ "neat-compact-f32",
  "parking_lot",
  "parquet",
  "pollster",
@@ -1943,8 +1938,8 @@ checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
 name = "rust_scorer"
-version = "1.1.143"
-source = "git+https://github.com/stSoftwareAU/NEAT-AI-scorer?rev=16c93486b72368e8a04a84ddb8476a1a0c2af348#16c93486b72368e8a04a84ddb8476a1a0c2af348"
+version = "1.1.145"
+source = "git+https://github.com/stSoftwareAU/NEAT-AI-scorer?rev=e6c804d3580ec9f3154170f1b184e3b04cc02713#e6c804d3580ec9f3154170f1b184e3b04cc02713"
 dependencies = [
  "neat-core",
 ]
