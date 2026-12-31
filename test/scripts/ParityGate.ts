@@ -72,6 +72,13 @@ const TRAINING_TEST = "test/architecture/training/TrainingLifecycleParity.ts";
  * commands it runs are replaced by ones that only write down their arguments.
  */
 async function parityTestsRun(script: string): Promise<string[]> {
+  const calls = await commandsRun(script);
+  const last = calls.at(-1)!;
+  return last.split(" ").filter((word) => word.startsWith("test/"));
+}
+
+/** Every command that a parity gate script gives to `deno` and `cargo`. */
+async function commandsRun(script: string): Promise<string[]> {
   const dir = await Deno.makeTempDir({ prefix: "parity-gate-" });
   try {
     await Promise.all(
@@ -80,12 +87,12 @@ async function parityTestsRun(script: string): Promise<string[]> {
     await Deno.writeTextFile(`${dir}/scripts/parity-gate.sh`, script);
     const calls = `${dir}/calls`;
     const executable = { mode: 0o755 };
-    await Deno.writeTextFile(
-      `${dir}/bin/deno`,
-      '#!/bin/sh\necho "$*" >> "$CALLS"\n',
-      executable,
+    const writeDown = '#!/bin/sh\necho "$(basename "$0") $*" >> "$CALLS"\n';
+    await Promise.all(
+      ["deno", "cargo"].map((name) =>
+        Deno.writeTextFile(`${dir}/bin/${name}`, writeDown, executable)
+      ),
     );
-    await Deno.writeTextFile(`${dir}/bin/cargo`, "#!/bin/sh\n", executable);
     await Deno.writeTextFile(`${dir}/build.sh`, "#!/bin/sh\n", executable);
     const { success, stderr } = await new Deno.Command("bash", {
       args: [`${dir}/scripts/parity-gate.sh`],
@@ -98,8 +105,7 @@ async function parityTestsRun(script: string): Promise<string[]> {
       stderr: "piped",
     }).output();
     assert(success, new TextDecoder().decode(stderr));
-    const last = (await Deno.readTextFile(calls)).trim().split("\n").at(-1)!;
-    return last.split(" ").filter((word) => word.startsWith("test/"));
+    return (await Deno.readTextFile(calls)).trim().split("\n");
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
@@ -114,6 +120,14 @@ async function assertRunsTraining(script: string): Promise<string[]> {
   );
   return files;
 }
+
+Deno.test("parity-gate.sh opens the released library, and builds the Rust tests without fat LTO", async () => {
+  const cargo = (await commandsRun(await Deno.readTextFile(SCRIPT)))
+    .filter((command) => command.startsWith("cargo "));
+  assertEquals(cargo.length, 2);
+  assertStringIncludes(cargo[0], "cargo build --release ");
+  assertStringIncludes(cargo[1], "cargo test --profile release-test ");
+});
 
 Deno.test("parity-gate.sh runs the training fixtures (Issue #4585)", async () => {
   const files = await assertRunsTraining(await Deno.readTextFile(SCRIPT));
