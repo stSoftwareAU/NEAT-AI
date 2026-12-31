@@ -51,7 +51,7 @@ impl Outcomes {
     pub fn success_rate(&self) -> Option<f64> {
         let known = self.improved.len();
         let improved = self.improved.iter().filter(|improved| **improved).count();
-        (known > 0).then(|| improved as f64 / known as f64)
+        (known > 0).then_some(improved as f64 / known as f64)
     }
 
     /// How many candidates to make for a population that is to have `population`
