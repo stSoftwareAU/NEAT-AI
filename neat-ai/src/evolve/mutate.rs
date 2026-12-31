@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use neat_core::Creature;
-use neat_core::creature_load::{LoadOptions, LoadReport};
+use neat_core::creature_load::LoadReport;
 use neat_core::mutate::{MutationOperator, MutationOptions};
 
 use super::events::Notes;
@@ -143,13 +143,10 @@ impl Mutator {
         planned: Option<&[Planned]>,
         notes: &Notes,
     ) -> Result<bool, Error> {
-        let feedback_loop = self.mutations.rules().choice.feedback_loop;
-        let forward_only = member.creature().structure().forward_only || !feedback_loop;
-        let (mut creature, put_right) = if forward_only && has_loop(member.creature()) {
-            without_loops(member.creature())?
-        } else {
-            (member.creature().clone(), LoadReport::default())
-        };
+        // One that has loops was made to have them, and keeps them in any run.
+        let forward_only = member.creature().structure().forward_only
+            || !self.mutations.rules().choice.feedback_loop && !has_loop(member.creature());
+        let mut creature = member.creature().clone();
         let numbers = self.numbers.clone();
         let random = &mut || numbers.next();
         let drawn;
@@ -169,7 +166,7 @@ impl Mutator {
             score: known(member.score()),
             parent_score: known(self.round.parents.get(&member.id()).copied()),
             forward_only,
-            put_right,
+            put_right: LoadReport::default(),
         };
         let mut log = Log::default();
         let by_chance = self.round.by_chance;
@@ -207,15 +204,6 @@ fn has_loop(creature: &Creature) -> bool {
         let from = places.get(synapse.from_uuid.as_str());
         from.is_some_and(|from| Some(from) >= places.get(synapse.to_uuid.as_str()))
     })
-}
-
-fn without_loops(creature: &Creature) -> Result<(Creature, LoadReport), Error> {
-    let options = LoadOptions {
-        strip_recurrent: true,
-        ..LoadOptions::default()
-    };
-    let text = creature.to_json().map_err(|cause| broken(&cause))?;
-    Creature::load(&text, &options).map_err(|cause| broken(&cause))
 }
 
 pub(super) fn broken(cause: &dyn std::fmt::Display) -> Error {
