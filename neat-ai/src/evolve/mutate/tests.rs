@@ -1,3 +1,4 @@
+use neat_core::creature_load::LoadOptions;
 use neat_core::mutate::MutationOperator::*;
 use serde_json::{Value, json};
 
