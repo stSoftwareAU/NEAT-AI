@@ -146,6 +146,7 @@ Deno.test("a late breeding reply cannot publish offspring or read disposed paren
   let dispatched!: () => void;
   const dispatch = new Promise<void>((resolve) => dispatched = resolve);
   const worker = {
+    isHealthy: () => true,
     breed: () => {
       dispatched();
       return new Promise((resolve) => resolveReply = resolve);
@@ -188,6 +189,7 @@ Deno.test("breeding publishes await-breeding-reply while a worker's reply is pen
   let dispatched!: () => void;
   const dispatch = new Promise<void>((resolve) => dispatched = resolve);
   const worker = {
+    isHealthy: () => true,
     breed: () => {
       dispatched();
       return new Promise((resolve) => resolveReply = resolve);
@@ -271,6 +273,7 @@ Deno.test("each worker receives its first breed request before the caller's next
   let abandoned = false;
   const workers = [0, 1].map((index) =>
     ({
+      isHealthy: () => true,
       breed: () => {
         requests.push(index);
         return Promise.resolve({ breed: { success: false } });

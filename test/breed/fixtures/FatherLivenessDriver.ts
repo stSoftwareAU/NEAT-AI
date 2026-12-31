@@ -145,7 +145,7 @@ if (import.meta.main) {
     };
     const workers = Array.from(
       { length: WORKER_COUNT },
-      () => ({ breed }) as unknown as WorkerHandler,
+      () => ({ isHealthy: () => true, breed }) as unknown as WorkerHandler,
     );
     offspring = await new ParallelBreeding(genus, config, workers).breedBatch(
       BATCH,
