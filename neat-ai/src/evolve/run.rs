@@ -13,6 +13,7 @@ use super::events::{Generation, Happening, Notes};
 use super::generation::Step;
 use super::heavy::{Dropped, Ends};
 use super::member::Member;
+use super::play::{Episodes, Milestone, is_milestone};
 use super::regressions::Totals;
 use super::report;
 use super::state::{Given, State};
@@ -91,6 +92,8 @@ pub(super) struct Run {
     scorer: ScorerTotals,
     points: Vec<Point>,
     cut: Option<Cut>,
+    /// The last generation, if the run tells of milestones and has not told of that one.
+    untold: Option<Milestone>,
     /// What still watches a run that is over, until its caller has heard of that.
     watchdog: Option<Watchdog>,
 }
@@ -126,6 +129,7 @@ impl Run {
             scorer: ScorerTotals::default(),
             points: Vec::new(),
             cut: None,
+            untold: None,
             watchdog: None,
         }
     }
@@ -170,11 +174,15 @@ impl Run {
         });
         let training_outcomes = state.heavy.regressions().totals();
         let here = Arc::clone(&state.here);
-        let caller_scores = state.means.corpus.is_none();
+        let plays = state.episodes.as_ref().is_some_and(Episodes::plays);
+        let caller_scores = state.means.corpus.is_none() && !plays;
         self.tear_down(state);
         here.at("caller");
         self.watchdog = watchdog.filter(|_| caller_scores);
         saved?;
+        if let Some(last) = self.untold.take() {
+            self.notes.happened(Happening::EvolverlMilestone(last));
+        }
 
         let time = now() - self.start;
         Ok(Outcome {
@@ -252,9 +260,12 @@ impl Run {
             throughput,
             scorer,
             operators,
+            episode_steps,
         } = step;
         let score = fittest.rank();
         let best_uuid = fittest.uuid().to_owned();
+        let tells = state.episodes.as_ref().is_some_and(|it| it.statistics);
+        let milestone = tells.then(|| Milestone::of(self.generation, &fittest, episode_steps));
         let is_better = is_better_champion(score, self.score);
         if is_better {
             self.error = error_of(&fittest, score)?;
@@ -277,6 +288,8 @@ impl Run {
                 score,
             });
         }
+        // Somebody may set the clock back in the meantime.
+        let elapsed_ms = (now - self.completed).max(0.0);
         let (average_neurons, average_synapses) = report::sizes(&state.members);
         let warmup = (state.warmup.generations > 0.0).then_some(&state.warmup);
         self.notes
@@ -288,8 +301,7 @@ impl Run {
                 population_size: state.members.len(),
                 average_neurons,
                 average_synapses,
-                // Somebody may set the clock back in the meantime.
-                elapsed_ms: (now - self.completed).max(0.0),
+                elapsed_ms,
                 phase_timing: phases,
                 throughput,
                 current_generation: warmup.map(|warmup| warmup.current),
@@ -298,6 +310,15 @@ impl Run {
                 mutation_operators: operators,
             })));
         self.completed = now;
+        if let Some(mut milestone) = milestone {
+            milestone.generation_wall_clock_ms = elapsed_ms;
+            if is_milestone(self.generation) {
+                self.untold = None;
+                self.notes.happened(Happening::EvolverlMilestone(milestone));
+            } else {
+                self.untold = Some(milestone);
+            }
+        }
         if state.plateau.is_flat() {
             self.notes.happened(Happening::PlateauDetected {
                 generation: self.generation,

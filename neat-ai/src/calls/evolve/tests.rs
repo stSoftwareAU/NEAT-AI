@@ -201,3 +201,83 @@ fn a_caller_can_say_that_it_cannot_score() {
     assert!(failure.contains("no simulator"), "{failure}");
     assert_eq!(last.len(), 1, "no generation was complete");
 }
+
+#[test]
+fn a_run_of_episodes_says_which_ones_the_caller_plays() {
+    let data = TempDir::new().unwrap();
+    let options = json!({
+        "iterations": 2, "seed": 9, "episodesPerCreature": 2, "statistics": true,
+    });
+    let (mut request, creature) = asked(data.path(), &options);
+    let fields = request.as_object_mut().unwrap();
+    fields.remove("data");
+    fields.insert("episodes".to_owned(), json!(true));
+    let run = &ask(&format!("{request}\n{creature}"))[0]["run"];
+    let next = json!({"call": "evolve.next", "run": run, "waitMs": 60_000}).to_string();
+    let (mut seeds, mut events) = (Vec::new(), Vec::new());
+    let last = loop {
+        let answer = ask(&next);
+        let head = &answer[0];
+        events.extend(head["notes"].as_array().unwrap().iter().filter_map(|note| {
+            let event = note.get("event")?;
+            let kind = event["kind"].as_str()?;
+            ["episode_trials", "evolverl_milestone"]
+                .contains(&kind)
+                .then(|| event.clone())
+        }));
+        if head.get("outcome").is_some() {
+            break answer;
+        }
+        let Some(generation) = head.get("generation") else {
+            continue;
+        };
+        // The first one cannot play, and the others are the better the later they are.
+        let trials = |place: usize| match place {
+            0 => json!([{"reward": null, "steps": 0}, {"reward": null, "steps": 0}]),
+            _ => {
+                let reward = place as f64 - 50.0;
+                json!([{"reward": reward, "steps": 4}, {"reward": reward + 2.0, "steps": 6}])
+            }
+        };
+        let candidates = head["candidates"].as_array().unwrap().len();
+        let trials: Vec<_> = (0..candidates).map(trials).collect();
+        let scored = json!({
+            "call": "evolve.scored", "run": run, "generation": generation, "trials": trials,
+        });
+        assert_eq!(ask(&scored.to_string())[0]["taken"], true);
+        seeds.push((head["seeds"].clone(), candidates));
+    };
+    let [(first, count), (second, others)] = &seeds[..] else {
+        panic!("{seeds:?}")
+    };
+    // The error is what the mean reward falls short of 0.
+    let error_of_the_last = |count: usize| 50.0 - count as f64;
+    let least = error_of_the_last(*count.max(others));
+    assert_eq!(last[0]["outcome"]["error"], least);
+    assert_eq!(first.as_array().unwrap().len(), 2);
+    assert_ne!(first, second);
+
+    let trial = &events[0];
+    assert_eq!(
+        (&trial["kind"], &trial["generation"]),
+        (&json!("episode_trials"), &json!(1))
+    );
+    // Nothing is told of the one that cannot play.
+    assert_eq!(trial["trialRewards"], json!([-49, -47]));
+    assert_eq!(
+        (&trial["meanReward"], &trial["stdReward"], &trial["error"]),
+        (&json!(-48), &json!(1), &json!(48))
+    );
+    let milestones = events
+        .iter()
+        .filter(|event| event["kind"] == "evolverl_milestone");
+    let milestones: Vec<_> = milestones.collect();
+    let told: Vec<_> = milestones
+        .iter()
+        .map(|one| one["generation"].as_u64())
+        .collect();
+    assert_eq!(told, [Some(1), Some(2)]);
+    let steps = milestones[0]["meanEpisodeSteps"].as_f64().unwrap();
+    let all = *count as f64;
+    assert!((steps - 5.0 * (all - 1.0) / all).abs() < 1e-9, "{steps}");
+}

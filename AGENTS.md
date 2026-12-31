@@ -572,7 +572,7 @@ const elapsedMs = performance.now() - start;
 **Canonical "do NOT migrate" examples** (these measure elapsed time, not
 wall-clock instants):
 
-- `src/creature/EpisodeScorer.ts` — how long it goes on before others get a
+- `src/creature/EpisodePlayer.ts` — how long it goes on before others get a
   turn.
 - `src/workers/WorkerHandlerBase.ts` — how long a worker takes to start.
 

@@ -7,12 +7,14 @@
 mod agree;
 mod config;
 mod environment;
+mod episodes;
 mod rules;
 mod scorer;
 mod value;
 
 pub use config::*;
 pub use environment::Environment;
+pub use episodes::EpisodeOptions;
 pub use scorer::RustScorer;
 pub use value::Value;
 pub(crate) use value::parse_number;

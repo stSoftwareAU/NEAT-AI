@@ -74,10 +74,9 @@ export type {
   EpisodeResult,
   TruncationReason,
 } from "@creature/EpisodeRunner.ts";
-export type { EvolveRLOptions } from "@creature/EvolveRL.ts";
+export type { EvolveRLMilestone, EvolveRLOptions } from "@creature/EvolveRL.ts";
 // Issue #3210: whole-run per-phase timing totals returned by the evolve* fns.
 export type { PhaseTimingTotals } from "@creature/PhaseTimingTotals.ts";
-export type { EvolveRLMilestone } from "@creature/EvolveRLStatistics.ts";
 // Issue #3422: run-level tuning statistics recorded on every evolve* result.
 export type {
   EvolveResult,
@@ -91,7 +90,6 @@ export type {
 // no-change, skipped) recorded on every evolve* result.
 export type { TrainingOutcomeTotals } from "@creature/TrainingOutcomeTotals.ts";
 export type { EpisodeTrialsEvent } from "@creature/EpisodeTrials.ts";
-export { defaultRewardToError } from "@creature/EpisodeTrials.ts";
 
 /**
  * Creature Interfaces

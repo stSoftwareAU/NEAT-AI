@@ -431,8 +431,8 @@ export interface TrainingSkippedEvent {
  * caller opts in via `EvolveRLOptions.statistics === true` (Issue #2629).
  *
  * The schedule is geometric — `1, 2, 5, 10, 20, 50, 100, 200, 500, 1000`
- * followed by powers of ten beyond `1000`. See `EvolveRLStatistics.ts` for
- * the predicate, payload field semantics, and rationale.
+ * followed by powers of ten beyond `1000`. A run that ends at another
+ * generation has a milestone for that one too.
  */
 export interface EvolveRLMilestoneEvent {
   readonly kind: "evolverl_milestone";

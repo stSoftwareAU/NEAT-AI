@@ -14,6 +14,7 @@ import type { NeatOptions } from "@config/NeatOptions.ts";
 import type { TrainingEvent } from "@config/TrainingEvent.ts";
 import { Creature } from "@creature";
 import { captureHardwareDescriptors } from "@creature/EvolveHardwareDescriptors.ts";
+import type { EpisodeTrialsEvent } from "@creature/EpisodeTrials.ts";
 import { serialiseOptionsEcho } from "@creature/EvolveOptionsEcho.ts";
 import type { EvolveResult } from "@creature/EvolveRunStatistics.ts";
 import { Activations } from "@methods/activations/Activations.ts";
@@ -44,9 +45,14 @@ type Outcome =
 
 type Note =
   | { level: keyof Logger; text: string; event?: undefined }
-  | { event: TrainingEvent };
+  | { event: TrainingEvent | EpisodeTrialsNote };
 
-/** A creature that the caller of a run is to score. */
+type EpisodeTrialsNote = EpisodeTrialsEvent & {
+  readonly kind: "episode_trials";
+  readonly timestamp: string;
+};
+
+/** A creature that is to play episodes. */
 export interface Candidate {
   uuid: string;
   creature: CreatureExport;
@@ -57,6 +63,8 @@ interface News {
   generation?: number;
   /** The creature of each is on a line of its own. */
   candidates?: { uuid: string }[];
+  /** Of the episodes that each candidate is to play. */
+  seeds?: number[];
   outcome?: Outcome;
   failure?: Failure;
   score?: number | null;
@@ -68,14 +76,20 @@ export interface EvolveRun {
   label: string;
   /** When the run began, in milliseconds since 1970. */
   start: number;
-  /** The folder with the training data, unless the caller scores the creatures. */
+  /** The folder with the training data, unless the creatures play episodes. */
   data?: string;
   /** Hears the number of the run once it goes. */
   onStart?: (run: number) => void;
   /** Hears each event after the callback in the options has. */
   onEvent?: (event: TrainingEvent) => void;
-  /** Takes the creatures that the caller is to score. It must not wait for them. */
-  onCandidates?: (generation: number, candidates: Candidate[]) => void;
+  /** Hears what each creature's episodes came to. */
+  onEpisodeTrials?: (event: EpisodeTrialsEvent) => void;
+  /** Has each creature play an episode for each seed. The run doesn't wait for it. */
+  onCandidates?: (
+    generation: number,
+    candidates: Candidate[],
+    seeds: number[],
+  ) => void;
 }
 
 /**
@@ -99,6 +113,7 @@ export async function evolveToTheEnd(
     {
       ...settings(options, config),
       data: about.data,
+      episodes: about.onCandidates !== undefined,
       mutate: config.mutation.map(({ name }) => name),
       squashDraws: Activations.squashDraws() ?? undefined,
       dna: config.CRISPRs.map((dna) => toPlain(dna)),
@@ -170,7 +185,7 @@ async function follow(
           uuid,
           creature: lines.next().value as CreatureExport,
         }));
-        about.onCandidates?.(news.generation!, candidates);
+        about.onCandidates?.(news.generation!, candidates, news.seeds!);
         continue;
       }
       const best = lines.next().value as CreatureExport | undefined;
@@ -187,13 +202,18 @@ async function follow(
 function tell(
   note: Note,
   { onTrainingEvent }: NeatConfig,
-  { onEvent }: EvolveRun,
+  { onEvent, onEpisodeTrials }: EvolveRun,
 ): void {
   if (!note.event) {
     getLogger()[note.level](note.text);
     return;
   }
   let { event } = note;
+  if (event.kind === "episode_trials") {
+    const { kind: _kind, timestamp: _timestamp, ...trials } = event;
+    onEpisodeTrials?.(trials);
+    return;
+  }
   if (event.kind === "generation_complete") {
     // JSON has no word for these.
     event = {

@@ -10,6 +10,7 @@ use super::events::Notes;
 use super::fitness::{Entrant, Scored, Scores};
 use crate::discovery::log::Log;
 use crate::discovery::scoring::score_of;
+use crate::episodes::{Player, Trial, mean};
 use crate::error::Error;
 use crate::js_text::number;
 
@@ -17,13 +18,17 @@ use crate::js_text::number;
 mod tests;
 
 /// Who says how good the creatures of a run are.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub enum Judge {
     /// The training data in this folder.
     Data(PathBuf),
     /// Whoever started the run. It gets an [`Ask`] in each generation. There is nothing
     /// to train or to search with in such a run.
     Caller,
+    /// The rewards of the episodes that they play. How many, and what the run tells of
+    /// them, is in [`EpisodeOptions`](crate::options::EpisodeOptions), which are options
+    /// of the run like any other. There is nothing to train or to search with here either.
+    Episodes(Player),
 }
 
 /// A question for the caller: how good are these?
@@ -34,6 +39,9 @@ pub struct Ask {
     /// The creatures by the UUIDs of their contents. No two are the same. There may be
     /// none, when the generation has nothing new.
     pub creatures: Vec<(Arc<str>, Arc<Creature>)>,
+    /// The seeds of the episodes that each of them has to play, in a run where the
+    /// caller plays them. Another one has none.
+    pub seeds: Vec<u32>,
 }
 
 /// What the caller found out about a creature.
@@ -44,7 +52,35 @@ pub struct Verdict {
     pub error: f64,
     /// Tags for it.
     pub tags: Vec<(String, String)>,
+    /// The episodes that it played, if it did.
+    pub trials: Vec<Trial>,
 }
+
+impl Verdict {
+    /// The verdict on a creature that played these episodes. The mean of their rewards
+    /// decides. From zero up there is no error, and below it is as large as the mean is
+    /// low.
+    pub fn of_trials(trials: Vec<Trial>) -> Self {
+        let rewards = trials.iter().map(|trial| trial.reward);
+        let mean = mean(rewards.clone());
+        let rewards: Vec<_> = rewards.map(number).collect();
+        Self {
+            error: match mean {
+                mean if !mean.is_finite() => f64::INFINITY,
+                mean if mean >= 0.0 => 0.0,
+                mean => -mean,
+            },
+            tags: vec![
+                ("trialRewards".to_owned(), rewards.join(",")),
+                (MEAN_REWARD.to_owned(), number(mean)),
+            ],
+            trials,
+        }
+    }
+}
+
+/// The tag with the mean reward of a creature.
+pub(super) const MEAN_REWARD: &str = "meanReward";
 
 /// How often a run that waits for its caller looks at the clock.
 const LOOK: Duration = Duration::from_millis(100);
@@ -107,25 +143,21 @@ impl Hearing {
         self.changed.notify_all();
     }
 
-    /// Asks the caller about the `entrants` of a `generation`, and waits for the answer.
-    /// It is `None` once `go_on` answered `false`.
+    /// Puts a question to the caller, and waits for the answer. It is `None` once `go_on`
+    /// answered `false`.
     pub(super) fn ask(
         &self,
-        generation: u32,
-        creatures: Vec<(Arc<str>, Arc<Creature>)>,
+        ask: Ask,
         notes: &Notes,
         go_on: &dyn Fn() -> bool,
     ) -> Result<Option<Vec<Verdict>>, Error> {
         let mut now = self.now();
         if !matches!(*now, Now::Failed(_)) {
             *now = Now::Asked {
-                generation,
-                count: creatures.len(),
+                generation: ask.generation,
+                count: ask.creatures.len(),
             };
-            notes.ask(Ask {
-                generation,
-                creatures,
-            });
+            notes.ask(ask);
         }
         loop {
             match &mut *now {
