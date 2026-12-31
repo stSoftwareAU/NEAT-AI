@@ -1,5 +1,5 @@
 /**
- * Tests for `Creature.evolveRL()` and supporting seed-set helper
+ * Tests for `Creature.evolveRL()`
  * (Issue #2628, part of #2624).
  *
  * Covers the nine scenarios listed in the issue:
@@ -19,18 +19,13 @@
  * 9. AbortSignal interrupts the run (instead of SIGTERM: sending an OS
  *    signal from a worker would abort the parallel test runner).
  *
- * Also covers the reward → error mapping and the `generation_complete`
- * lifecycle event, both moved here from the retired `evolveEnv()` tests.
+ * Also covers the `generation_complete` lifecycle event.
  */
 
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { EpisodeAdapter, type StepResult } from "@creature/EpisodeAdapter.ts";
-import { buildRLSeedSet, deriveRLSeed } from "@creature/EvolveRLSeedSet.ts";
-import {
-  defaultRewardToError,
-  type EpisodeTrialsEvent,
-} from "@creature/EpisodeTrials.ts";
+import type { EpisodeTrialsEvent } from "@creature/EpisodeTrials.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
 await initWasmForTests();
@@ -93,7 +88,7 @@ class SeedRewardAdapter extends EpisodeAdapter<{ seed: number }, number> {
       observation: new Float32Array([0]),
       // Reward depends only on the seed so each trial is distinct yet
       // reproducible. The `+1` makes the reward strictly negative for every
-      // seed (range `[-1.000, -0.001]`), so `defaultRewardToError` always
+      // seed (range `[-1.000, -0.001]`), so the error always
       // produces a strictly positive error and tests that loop until the
       // iterations cap fires never accidentally hit `targetError = 0`.
       reward: -(((state.seed >>> 0) % 1000) + 1) / 1001,
@@ -112,48 +107,6 @@ class SeedRewardAdapter extends EpisodeAdapter<{ seed: number }, number> {
     return 1;
   }
 }
-
-// ---------------------------------------------------------------------------
-// Seed-set helper unit tests
-// ---------------------------------------------------------------------------
-
-Deno.test("evolveRL seed helper: deriveRLSeed is deterministic", () => {
-  assertEquals(deriveRLSeed(42, 1, 0), deriveRLSeed(42, 1, 0));
-  assert(deriveRLSeed(42, 1, 0) !== deriveRLSeed(42, 1, 1));
-  assert(deriveRLSeed(42, 1, 0) !== deriveRLSeed(42, 2, 0));
-  assert(deriveRLSeed(42, 1, 0) !== deriveRLSeed(43, 1, 0));
-});
-
-Deno.test("evolveRL seed helper: buildRLSeedSet length and rotation", () => {
-  const a = buildRLSeedSet(7, 1, 3);
-  const b = buildRLSeedSet(7, 2, 3);
-  assertEquals(a.length, 3);
-  assertEquals(b.length, 3);
-  // Every entry should differ between adjacent generations.
-  for (let i = 0; i < a.length; i++) assert(a[i] !== b[i]);
-  // Reproducible.
-  const aAgain = buildRLSeedSet(7, 1, 3);
-  assertEquals(a, aAgain);
-});
-
-Deno.test("evolveRL seed helper: fixedSeedSet collapses to generation 0", () => {
-  const a = buildRLSeedSet(11, 1, 3, true);
-  const b = buildRLSeedSet(11, 5, 3, true);
-  const c = buildRLSeedSet(11, 99, 3, true);
-  assertEquals(a, b);
-  assertEquals(a, c);
-});
-
-Deno.test("evolveRL seed helper: rejects invalid episodesPerCreature", () => {
-  let threw = false;
-  try {
-    buildRLSeedSet(1, 1, 0);
-  } catch (e) {
-    threw = true;
-    assert(e instanceof Error);
-  }
-  assert(threw, "Expected non-positive episodesPerCreature to throw");
-});
 
 // ---------------------------------------------------------------------------
 // 1. Happy path — convergence within 10 generations
@@ -264,7 +217,7 @@ Deno.test("evolveRL: episodesPerCreature=3 returns the mean of the seed set", as
   assert(trials.length > 0, "Expected onEpisodeTrials to fire");
 
   // Generation 1 seeds are deterministic from baseSeed=12345.
-  const expectedSeeds = buildRLSeedSet(12345, 1, 3);
+  const expectedSeeds = [1866007691, 837560331, 3923043996];
   const expectedRewards = expectedSeeds.map((s) =>
     -(((s >>> 0) % 1000) + 1) / 1001
   );
@@ -287,6 +240,15 @@ Deno.test("evolveRL: episodesPerCreature=3 returns the mean of the seed set", as
 // 6. Seed rotation across 5 generations
 // ---------------------------------------------------------------------------
 
+/** The seeds of the first generations, from the base seed 999. */
+const SEEDS_OF_999 = [
+  [2287830975, 1259336984, 49787279],
+  [2281572591, 3310036375, 224650776],
+  [3313904630, 2285442204, 1256980534],
+  [1160116873, 131623481, 3398162077],
+  [2743909265, 3772352817, 686906486],
+];
+
 Deno.test("evolveRL: seed set rotates per generation and is reproducible", async () => {
   const creature = new Creature(1, 1);
   const adapter = new SeedRewardAdapter();
@@ -304,13 +266,13 @@ Deno.test("evolveRL: seed set rotates per generation and is reproducible", async
     onEpisodeTrials: (e) => {
       // Recover the seed set used for this creature from the deterministic
       // reward function: reward(seed) = -(((seed >>> 0) % 1000) + 1)/1001.
-      // We compare against the helper directly using the generation we are
-      // told rather than inverting the reward function.
-      const expected = buildRLSeedSet(999, e.generation, 3);
+      // We compare against the seeds of the generation we are told rather than
+      // inverting the reward function.
+      const expected = SEEDS_OF_999[e.generation - 1];
       const expectedRewards = expected.map((s) =>
         -(((s >>> 0) % 1000) + 1) / 1001
       );
-      // Every per-trial reward must match the helper-derived seed set.
+      // Every per-trial reward must match that seed set.
       for (let i = 0; i < 3; i++) {
         assertEquals(e.trialRewards[i], expectedRewards[i]);
       }
@@ -462,13 +424,6 @@ Deno.test("evolveRL: abort signal interrupts the run", async () => {
 // ---------------------------------------------------------------------------
 // Reward → error mapping and lifecycle events (moved from the evolveEnv tests)
 // ---------------------------------------------------------------------------
-
-Deno.test("evolveRL: defaultRewardToError flattens non-negative rewards to 0", () => {
-  assertEquals(defaultRewardToError(5), 0);
-  assertEquals(defaultRewardToError(0), 0);
-  assertEquals(defaultRewardToError(-2), 2);
-  assertEquals(defaultRewardToError(Number.NaN), Number.MAX_SAFE_INTEGER);
-});
 
 Deno.test("evolveRL: emits generation_complete events", async () => {
   const creature = new Creature(1, 1);

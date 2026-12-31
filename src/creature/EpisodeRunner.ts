@@ -66,8 +66,8 @@ export interface EpisodeResult {
  *
  * Loop semantics, in order, on each tick:
  *
- * 1. `output = creature.activate(observation, true)` (feedback loop on, per
- *    `docs/REINFORCEMENT_LEARNING.md`).
+ * 1. `output = creature.activate(observation, steps > 0)`: it remembers the steps of
+ *    this episode, and nothing from before (`docs/REINFORCEMENT_LEARNING.md`).
  * 2. `action = adapter.decodeAction(output, state)`.
  * 3. `result = adapter.step(state, action)`.
  * 4. Accumulate `returnValue += result.reward`; advance `state` and
@@ -113,7 +113,8 @@ export function runEpisode<S, A>(
   let truncationReason: TruncationReason | undefined;
 
   while (true) {
-    const output = creature.activate(observation, true);
+    // Nothing that it remembers is of this episode when that begins.
+    const output = creature.activate(observation, steps > 0);
     const action = adapter.decodeAction(output, state);
     const result = adapter.step(state, action);
 

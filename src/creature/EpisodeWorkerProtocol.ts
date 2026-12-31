@@ -10,10 +10,9 @@
  * runs every episode through the library-owned {@link runEpisode} runner and
  * returns the per-trial reward vector to the main thread.
  *
- * Determinism: the per-trial seeds are computed on the main thread (see
- * `EvolveRLSeedSet.ts`) and shipped intact, so changing the worker count
- * does not perturb the seed sequence. The mean and any reward → error
- * mapping happen on the main thread for a single source of truth.
+ * Determinism: the run chooses the per-trial seeds, and they are shipped
+ * intact, so changing the worker count does not perturb the seed sequence. The
+ * run also makes the mean and the error of the rewards.
  *
  * Wire safety: every field below is a primitive, plain object, or
  * `CreatureExport` (already structured-clone-safe), so the pool works with

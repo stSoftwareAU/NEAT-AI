@@ -181,7 +181,7 @@ fn a_run_whose_caller_stops_answering_keeps_what_was_complete() {
                 if generations.len() < 2 {
                     let verdict = Verdict {
                         error: 0.5,
-                        tags: Vec::new(),
+                        ..Verdict::default()
                     };
                     let verdicts = vec![verdict; ask.creatures.len()];
                     assert!(hearing.answer(ask.generation, verdicts).unwrap());

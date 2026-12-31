@@ -1,0 +1,594 @@
+{
+  "episodes": [
+    {
+      "name": "still",
+      "creature": {
+        "input": 2,
+        "output": 1,
+        "neurons": [
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0,
+            "squash": "IDENTITY",
+            "id": -1
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "output-0",
+            "weight": 0
+          }
+        ]
+      },
+      "episodes": [
+        {
+          "seed": 1,
+          "reward": -7.421417236328125,
+          "steps": 40,
+          "terminated": false
+        },
+        {
+          "seed": 7,
+          "reward": -28.046417236328125,
+          "steps": 40,
+          "terminated": false
+        },
+        {
+          "seed": 4508,
+          "reward": -7.5375366210937464,
+          "steps": 20,
+          "terminated": true
+        },
+        {
+          "seed": 4294967295,
+          "reward": -7.422637939453125,
+          "steps": 40,
+          "terminated": false
+        }
+      ]
+    },
+    {
+      "name": "steers",
+      "creature": {
+        "input": 2,
+        "output": 1,
+        "neurons": [
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0,
+            "squash": "IDENTITY",
+            "id": -1
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "output-0",
+            "weight": -1.5
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "output-0",
+            "weight": -0.4
+          }
+        ]
+      },
+      "episodes": [
+        {
+          "seed": 1,
+          "reward": -0.497448992729187,
+          "steps": 7,
+          "terminated": true
+        },
+        {
+          "seed": 7,
+          "reward": -0.8950762927532193,
+          "steps": 11,
+          "terminated": true
+        },
+        {
+          "seed": 4508,
+          "reward": -1.6477764666080477,
+          "steps": 9,
+          "terminated": true
+        },
+        {
+          "seed": 4294967295,
+          "reward": -0.4975143462419509,
+          "steps": 7,
+          "terminated": true
+        }
+      ]
+    },
+    {
+      "name": "remembers",
+      "creature": {
+        "input": 2,
+        "output": 1,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "past",
+            "bias": 0.01,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0,
+            "squash": "TANH",
+            "id": -1
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "past",
+            "weight": 0.7
+          },
+          {
+            "fromUUID": "past",
+            "toUUID": "past",
+            "weight": 0.6
+          },
+          {
+            "fromUUID": "past",
+            "toUUID": "output-0",
+            "weight": -1.2
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "output-0",
+            "weight": -0.3
+          }
+        ]
+      },
+      "episodes": [
+        {
+          "seed": 1,
+          "reward": -0.4441600352525711,
+          "steps": 5,
+          "terminated": true
+        },
+        {
+          "seed": 7,
+          "reward": -0.9009841591119765,
+          "steps": 7,
+          "terminated": true
+        },
+        {
+          "seed": 4508,
+          "reward": -1.9124333322048188,
+          "steps": 6,
+          "terminated": true
+        },
+        {
+          "seed": 4294967295,
+          "reward": -0.5034307777881623,
+          "steps": 5,
+          "terminated": true
+        }
+      ]
+    }
+  ],
+  "run": {
+    "options": {
+      "seed": 4508,
+      "iterations": 12,
+      "populationSize": 12,
+      "episodesPerCreature": 2,
+      "statistics": true,
+      "threads": 1,
+      "costOfGrowth": 0.0001,
+      "feedbackLoop": false
+    },
+    "creature": {
+      "semanticVersion": "4.0.0",
+      "neurons": [
+        {
+          "type": "output",
+          "uuid": "output-0",
+          "bias": 0,
+          "squash": "IDENTITY"
+        }
+      ],
+      "synapses": [
+        {
+          "weight": 0,
+          "fromUUID": "input-0",
+          "toUUID": "output-0"
+        }
+      ],
+      "input": 2,
+      "output": 1
+    },
+    "trials": [
+      {
+        "generation": 1,
+        "creatureUuid": "e476e000-3a71-5abe-af8c-e2671c2bad2d",
+        "trialRewards": [
+          -14.137359619140616,
+          -29.913482666015625
+        ],
+        "meanReward": -22.02542114257812,
+        "stdReward": 7.888061523437504,
+        "error": 22.02542114257812
+      },
+      {
+        "generation": 1,
+        "creatureUuid": "ed4b4708-480c-52e3-ad48-cd35fe610640",
+        "trialRewards": [
+          -5.170799086987973,
+          -7.543889082781971
+        ],
+        "meanReward": -6.357344084884971,
+        "stdReward": 1.1865449978969989,
+        "error": 6.357344084884971
+      },
+      {
+        "generation": 1,
+        "creatureUuid": "d64f810b-9ce1-5f0f-93a8-efceb87d73d1",
+        "trialRewards": [
+          -14.671633455902331,
+          -30.447756502777374
+        ],
+        "meanReward": -22.559694979339852,
+        "stdReward": 7.888061523437521,
+        "error": 22.559694979339852
+      },
+      {
+        "generation": 1,
+        "creatureUuid": "8f51b8f6-4f6d-5021-8e54-2de69676c465",
+        "trialRewards": [
+          -19.83305372297764,
+          -23.590103432536107
+        ],
+        "meanReward": -21.711578577756875,
+        "stdReward": 1.8785248547792346,
+        "error": 21.711578577756875
+      },
+      {
+        "generation": 1,
+        "creatureUuid": "7bf95905-a6a2-5c84-a65b-c6d08a07762b",
+        "trialRewards": [
+          -5.859288135170936,
+          -8.732356978021564
+        ],
+        "meanReward": -7.295822556596249,
+        "stdReward": 1.4365344214253137,
+        "error": 7.295822556596249
+      },
+      {
+        "generation": 1,
+        "creatureUuid": "1e2542bd-5319-58dd-91e4-7a947e8a20fc",
+        "trialRewards": [
+          -0.7299524396657944,
+          -13.5299932897091
+        ],
+        "meanReward": -7.129972864687447,
+        "stdReward": 6.400020425021653,
+        "error": 7.129972864687447
+      },
+      {
+        "generation": 1,
+        "creatureUuid": "32b9dd63-8627-5cd2-8dad-eb3e17713ea4",
+        "trialRewards": [
+          -32.50104689598082,
+          -48.27716994285577
+        ],
+        "meanReward": -40.38910841941829,
+        "stdReward": 7.888061523437475,
+        "error": 40.38910841941829
+      },
+      {
+        "generation": 1,
+        "creatureUuid": "3bc27b4b-509b-5a06-adb3-56e2e616cead",
+        "trialRewards": [
+          -11.64777743816376,
+          -29.287152618169806
+        ],
+        "meanReward": -20.467465028166785,
+        "stdReward": 8.819687590003022,
+        "error": 20.467465028166785
+      },
+      {
+        "generation": 1,
+        "creatureUuid": "a6c547ff-ed47-512d-bb1d-5972606d5221",
+        "trialRewards": [
+          -14.850479398574677,
+          -32.07908138558269
+        ],
+        "meanReward": -23.464780392078683,
+        "stdReward": 8.614300993504006,
+        "error": 23.464780392078683
+      },
+      {
+        "generation": 1,
+        "creatureUuid": "4fb57434-b879-5e07-b191-39fb1c6f08d5",
+        "trialRewards": [
+          -15.905287110432981,
+          -35.335417582467194
+        ],
+        "meanReward": -25.620352346450087,
+        "stdReward": 9.715065236017105,
+        "error": 25.620352346450087
+      },
+      {
+        "generation": 1,
+        "creatureUuid": "33c2dde6-a463-56a9-b7e5-0f72b530a4b7",
+        "trialRewards": [
+          -87.15781295299533,
+          -102.93393599987023
+        ],
+        "meanReward": -95.04587447643277,
+        "stdReward": 7.88806152343745,
+        "error": 95.04587447643277
+      },
+      {
+        "generation": 1,
+        "creatureUuid": "314ca8f7-21fb-5211-b47a-142b05f8a6d1",
+        "trialRewards": [
+          -6.935411366820334,
+          -10.735569605231285
+        ],
+        "meanReward": -8.83549048602581,
+        "stdReward": 1.9000791192054756,
+        "error": 8.83549048602581
+      },
+      {
+        "generation": 2,
+        "creatureUuid": "47ee8582-2b45-5f16-b8f7-4d6c01f11aa2",
+        "trialRewards": [
+          -1.6441792160272597,
+          -13.561433273553837
+        ],
+        "meanReward": -7.602806244790548,
+        "stdReward": 5.9586270287632885,
+        "error": 7.602806244790548
+      },
+      {
+        "generation": 2,
+        "creatureUuid": "2c75cae5-3690-5e61-af86-e2aa8d306722",
+        "trialRewards": [
+          -2.1729488223791122,
+          -12.549249714612964
+        ],
+        "meanReward": -7.361099268496038,
+        "stdReward": 5.188150446116926,
+        "error": 7.361099268496038
+      },
+      {
+        "generation": 2,
+        "creatureUuid": "48aee5fc-5f42-585b-b67a-a818d5e4b3a9",
+        "trialRewards": [
+          -2.8312282428145408,
+          -12.141333368420613
+        ],
+        "meanReward": -7.486280805617577,
+        "stdReward": 4.655052562803036,
+        "error": 7.486280805617577
+      },
+      {
+        "generation": 2,
+        "creatureUuid": "023aef07-2346-57e2-80be-86b16047a0b9",
+        "trialRewards": [
+          -15.689787775278093,
+          -30.20202141404152
+        ],
+        "meanReward": -22.945904594659808,
+        "stdReward": 7.256116819381714,
+        "error": 22.945904594659808
+      },
+      {
+        "generation": 2,
+        "creatureUuid": "4fb57434-b879-5e07-b191-39fb1c6f08d5",
+        "trialRewards": [
+          -20.951775397174064,
+          -67.79960675910112
+        ],
+        "meanReward": -44.37569107813759,
+        "stdReward": 23.42391568096353,
+        "error": 44.37569107813759
+      },
+      {
+        "generation": 2,
+        "creatureUuid": "6175e4a4-a086-56ef-81e4-4989b794f6d2",
+        "trialRewards": [
+          -1.5460744082927698,
+          -8.7726203083992
+        ],
+        "meanReward": -5.159347358345984,
+        "stdReward": 3.6132729500532146,
+        "error": 5.159347358345984
+      },
+      {
+        "generation": 2,
+        "creatureUuid": "808dce4f-11ee-5a4f-a1f0-38de5e7f9782",
+        "trialRewards": [
+          -23.631543084979025,
+          -46.01946887373926
+        ],
+        "meanReward": -34.82550597935914,
+        "stdReward": 11.193962894380116,
+        "error": 34.82550597935914
+      },
+      {
+        "generation": 2,
+        "creatureUuid": "3bc27b4b-509b-5a06-adb3-56e2e616cead",
+        "trialRewards": [
+          -20.39701751619579,
+          -55.05144645273688
+        ],
+        "meanReward": -37.724231984466336,
+        "stdReward": 17.327214468270547,
+        "error": 37.724231984466336
+      },
+      {
+        "generation": 2,
+        "creatureUuid": "7e49b57e-bbe7-5cbe-bb00-ccf8b63de8f6",
+        "trialRewards": [
+          -24.410993099212615,
+          -46.237531960010564
+        ],
+        "meanReward": -35.32426252961159,
+        "stdReward": 10.913269430398975,
+        "error": 35.32426252961159
+      },
+      {
+        "generation": 12,
+        "creatureUuid": "50fcea3f-385b-5d95-a76b-64beac1462f6",
+        "trialRewards": [
+          -2.507537841796875,
+          -4.143273198604585
+        ],
+        "meanReward": -3.32540552020073,
+        "stdReward": 0.817867678403855,
+        "error": 3.32540552020073
+      },
+      {
+        "generation": 12,
+        "creatureUuid": "a528f7ea-fe6c-5290-8108-82c70b67ed85",
+        "trialRewards": [
+          -2.297869849205018,
+          -2.192802834510804
+        ],
+        "meanReward": -2.245336341857911,
+        "stdReward": 0.052533507347106934,
+        "error": 2.245336341857911
+      },
+      {
+        "generation": 12,
+        "creatureUuid": "1913417c-32f7-5789-84a1-fa6cfb21723d",
+        "trialRewards": [
+          -6.762704765796667,
+          -4.734239536523822
+        ],
+        "meanReward": -5.748472151160245,
+        "stdReward": 1.0142326146364224,
+        "error": 5.748472151160245
+      },
+      {
+        "generation": 12,
+        "creatureUuid": "3ccddabc-d6b4-5e84-bf5f-c92471f4a7b3",
+        "trialRewards": [
+          -1.4603413283824926,
+          -4.758694577217102
+        ],
+        "meanReward": -3.109517952799797,
+        "stdReward": 1.6491766244173045,
+        "error": 3.109517952799797
+      },
+      {
+        "generation": 12,
+        "creatureUuid": "27708ee0-011a-5dbf-813e-4d536471aa65",
+        "trialRewards": [
+          -2.387779427319767,
+          -2.6860507190227514
+        ],
+        "meanReward": -2.536915073171259,
+        "stdReward": 0.1491356458514923,
+        "error": 2.536915073171259
+      },
+      {
+        "generation": 12,
+        "creatureUuid": "a675780c-543a-5e20-bdaf-cc24dc8c0e8f",
+        "trialRewards": [
+          -1.5791997671127325,
+          -4.760320222377777
+        ],
+        "meanReward": -3.1697599947452546,
+        "stdReward": 1.5905602276325221,
+        "error": 3.1697599947452546
+      },
+      {
+        "generation": 12,
+        "creatureUuid": "b77a30d6-9d8e-580c-be34-a44db1921a3a",
+        "trialRewards": [
+          -2.2796779096126567,
+          -2.022488462924958
+        ],
+        "meanReward": -2.1510831862688073,
+        "stdReward": 0.12859472334384936,
+        "error": 2.1510831862688073
+      },
+      {
+        "generation": 12,
+        "creatureUuid": "13fefa3b-d8fc-5e7d-8c8e-ba16cfb19056",
+        "trialRewards": [
+          -3.3091302528977415,
+          -2.0310082316398628
+        ],
+        "meanReward": -2.670069242268802,
+        "stdReward": 0.6390610106289394,
+        "error": 2.670069242268802
+      },
+      {
+        "generation": 12,
+        "creatureUuid": "e1dc61a0-108d-5c1f-a950-9f3eb9d3accc",
+        "trialRewards": [
+          -1.674822521209717,
+          -2.193972274661065
+        ],
+        "meanReward": -1.934397397935391,
+        "stdReward": 0.25957487672567403,
+        "error": 1.934397397935391
+      },
+      {
+        "generation": 12,
+        "creatureUuid": "24b088a0-ee1e-5996-894f-1be78829c354",
+        "trialRewards": [
+          -101.54821515679359,
+          -9.757278931140899
+        ],
+        "meanReward": -55.652747043967246,
+        "stdReward": 45.89546811282634,
+        "error": 55.652747043967246
+      }
+    ],
+    "milestones": [
+      {
+        "generation": 1,
+        "bestScore": -6.357344084884971,
+        "bestNeurons": 3,
+        "bestSynapses": 1,
+        "meanEpisodeSteps": 36.541666666666664
+      },
+      {
+        "generation": 2,
+        "bestScore": -5.159347358345984,
+        "bestNeurons": 3,
+        "bestSynapses": 1,
+        "meanEpisodeSteps": 33.05555555555556
+      },
+      {
+        "generation": 5,
+        "bestScore": -1.379041337966919,
+        "bestNeurons": 3,
+        "bestSynapses": 1,
+        "meanEpisodeSteps": 25.35
+      },
+      {
+        "generation": 10,
+        "bestScore": -0.16183838844299314,
+        "bestNeurons": 3,
+        "bestSynapses": 1,
+        "meanEpisodeSteps": 21.65
+      },
+      {
+        "generation": 12,
+        "bestScore": -0.16183838844299314,
+        "bestNeurons": 3,
+        "bestSynapses": 1,
+        "meanEpisodeSteps": 20.5
+      }
+    ],
+    "outcome": {
+      "error": 0.16183838844299314,
+      "score": 0.8377142262442098,
+      "generation": 12
+    }
+  }
+}

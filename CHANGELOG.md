@@ -115,6 +115,15 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   depth-aware squash bias (#3974) went with it. Their results stay in
   `docs/evidence/`.
 
+- **BREAKING — Issue #4508:** creatures can learn by playing without any
+  JavaScript. Write a `neat_ai::episodes::Environment` in Rust, and a run plays
+  the episodes on its own threads; `neat-ai/examples/walk` shows how. `evolveRL`
+  and `EpisodeAdapter` stay for environments in JavaScript, and Rust now chooses
+  their seeds and makes fitness and milestones of the rewards.
+  `defaultRewardToError` is gone: the error is `max(0, -meanReward)`, as before.
+  With an `rng` option the episodes follow from it too, so such a run can be
+  repeated. `onEpisodeTrials` hears of the episodes through the run, so shortly
+  after they were played.
 - **BREAKING — Issue #4506:** Rust, in `libneat_ai`, runs the whole of
   `evolveDir` and `evolveDataSet`: every generation, its trainings and
   discoveries, the deadlines, and the saving of the population. The TypeScript
@@ -716,12 +725,14 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4508:** a creature with loops no longer takes what it remembers of
+  one episode into the next. What it got depended on the episodes that it had
+  played before.
 - **One fine-tuned candidate that can't be repaired no longer ends the run**
   (Issue #4646). It used to end the whole `evolveDir` with a `TopologyError`
   (`INVALID_STATE`). Now only that candidate is dropped and the others are kept.
   One warning per dropped candidate names the source creature and the cause. An
   info summary counts the drops with `unrepairableDropped=<n>`.
-
 - **A lane that is shut out takes no more of a generation's children.** A
   training that never answers has its lane quarantined, and the lane refuses
   what comes later. Breeding went on asking it, and as each refusal came at

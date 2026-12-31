@@ -2,6 +2,7 @@
 //! meanwhile.
 
 use std::fmt;
+use std::io::{IsTerminal, stderr};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -15,6 +16,7 @@ use super::events::{Note, Notes};
 use super::heavy::{Controls, Ends, Means};
 use super::judge::{Hearing, Judge, Verdict};
 use super::mutate::Operators;
+use super::play::Episodes;
 use super::run::{Outcome, Run};
 use super::state::{Given, Piece};
 use super::watchdog::Watchdog;
@@ -22,10 +24,10 @@ use crate::budget::Deadlines;
 use crate::colour::Colours;
 use crate::crispr::Dna;
 use crate::discovery::gpu::Gpu;
-use crate::discovery::search::Usage;
+use crate::discovery::search::{Usage, now};
 use crate::error::{Error, Refusal};
 use crate::ffi::panic_message;
-use crate::options::{self, Host, Value};
+use crate::options::{self, Environment, Host, Value};
 use crate::random::Numbers;
 use crate::training::refusal::{Ask, Candidacy, check};
 
@@ -52,6 +54,30 @@ pub struct Setup {
     pub start: f64,
     /// How to colour what it says.
     pub colours: Colours,
+}
+
+impl Setup {
+    /// What a run that starts now works with in this process: all that the machine has,
+    /// and the usual operators.
+    pub fn new(options: Value, judge: Judge) -> Self {
+        Self {
+            options,
+            host: Host {
+                cores: std::thread::available_parallelism().map_or(1, |cores| cores.get() as u64),
+                env: Environment::of_process(),
+                debug: false,
+            },
+            judge,
+            operators: Operators::usual(),
+            dna: Vec::new(),
+            gpu: std::env::current_exe().map_or_else(
+                |cause| Gpu::Missing(format!("this program cannot be found: {cause}")),
+                Gpu::Beside,
+            ),
+            start: now(),
+            colours: Colours(stderr().is_terminal() && std::env::var_os("NO_COLOR").is_none()),
+        }
+    }
 }
 
 /// How a run ended.
@@ -143,7 +169,8 @@ fn given(
         operators,
         ..
     } = setup;
-    let seed = options::seed(&options)?.map(|seed| seed as u32);
+    let asked = options::seed(&options)?;
+    let seed = asked.map(|seed| seed as u32);
     let numbers = Numbers::new(seed);
     let options::Resolved { config, warnings } =
         options::resolve(&options, &host, &mut || numbers.next())?;
@@ -162,13 +189,20 @@ fn given(
             let corpus = Corpus::open(folder, first.structure().input, outputs)?;
             Some(Arc::new(corpus))
         }
-        Judge::Caller if config.output_weights.is_some() => {
-            let message = "outputWeights applies to dataset scoring and training only; a run whose \
-                           caller scores its creatures cannot apply it. Remove outputWeights from \
-                           the options.";
+        Judge::Caller | Judge::Episodes(_) if config.output_weights.is_some() => {
+            let message = "outputWeights applies to dataset scoring and training only; a run \
+                           without data cannot apply it. Remove outputWeights from the options.";
             return Err(Error::option(Refusal::CrossField, message));
         }
-        Judge::Caller => None,
+        Judge::Caller | Judge::Episodes(_) => None,
+    };
+    let episodes = match setup.judge {
+        Judge::Data(_) | Judge::Caller => None,
+        Judge::Episodes(player) => {
+            // Without a seed two runs play other episodes.
+            let base = asked.unwrap_or(setup.start) as u64 as u32;
+            Some(Episodes::new(player, &options, base, first)?)
+        }
     };
     let dna = setup.dna.iter().map(|dna| Piece {
         name: dna.get("id").as_text().unwrap_or("undefined").to_owned(),
@@ -186,6 +220,7 @@ fn given(
         ends: Ends::default(),
         controls,
         hearing,
+        episodes,
         operators,
         dna: dna.collect(),
         seed,

@@ -1,27 +1,21 @@
 /**
  * Evolution against a simulator: the run in {@link evolveToTheEnd}, with creatures
- * that are scored here by the episodes they play.
+ * that play their episodes here.
  */
 
 import { createNeatConfig, type NeatConfig } from "@config/NeatConfig.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
-import type { TrainingEvent } from "@config/TrainingEvent.ts";
+import type { EvolveRLMilestoneEvent } from "@config/TrainingEvent.ts";
 import { refuseOutputWeights } from "@costs/OutputWeights.ts";
 import { Creature } from "@creature";
 import type { EpisodeAdapter } from "@creature/EpisodeAdapter.ts";
-import { type EpisodeScore, EpisodeScorer } from "@creature/EpisodeScorer.ts";
+import { EpisodePlayer, type Trial } from "@creature/EpisodePlayer.ts";
 import type { EpisodeTrialsEvent } from "@creature/EpisodeTrials.ts";
 import { EpisodeWorkerPool } from "@creature/EpisodeWorkerPool.ts";
 import type { AdapterDescription } from "@creature/EpisodeWorkerProtocol.ts";
 import { type Candidate, evolveToTheEnd } from "@creature/EvolveRun.ts";
 import type { EvolveResult } from "@creature/EvolveRunStatistics.ts";
-import { buildRLSeedSet } from "@creature/EvolveRLSeedSet.ts";
-import {
-  type EvolveRLMilestone,
-  MilestoneRecorder,
-} from "@creature/EvolveRLStatistics.ts";
 import { assertEvolveCallerUsable } from "@creature/EvolveCaller.ts";
-import { emitTrainingEvent } from "@neat/TrainingEventEmitter.ts";
 import { getLogger } from "@utils/Logger.ts";
 import { callNeatAi } from "@utils/NeatAiLibrary.ts";
 import { clearWasmCompilationCache } from "@wasm/WasmCompilationCache.ts";
@@ -67,9 +61,8 @@ export interface EvolveRLOptions extends NeatOptions {
   statistics?: boolean;
   /**
    * Optional callback fired once per scored creature per generation with the
-   * per-episode reward breakdown so callers can chart variance. Fired
-   * synchronously inside the fitness phase; throwing here aborts the
-   * generation, so wrap any noisy I/O.
+   * per-episode reward breakdown so callers can chart variance. Throwing here
+   * ends the run, so wrap any noisy I/O.
    */
   onEpisodeTrials?: (event: EpisodeTrialsEvent) => void;
   /**
@@ -98,6 +91,12 @@ export interface EvolveRLOptions extends NeatOptions {
   adapterDescription?: AdapterDescription;
 }
 
+/** How far a run has come at one of its milestones (Issue #2629). */
+export type EvolveRLMilestone = Omit<
+  EvolveRLMilestoneEvent,
+  "kind" | "timestamp"
+>;
+
 /** What {@link evolveRL} came to. */
 export type EvolveRLResult = EvolveResult & {
   /**
@@ -115,8 +114,8 @@ export type EvolveRLResult = EvolveResult & {
  * The run is the one of `evolveDir`: it stops for the same reasons (`targetError`,
  * `timeoutMinutes`, `iterations`, SIGTERM), has the same deadlines and tells the same
  * events. Only the scoring differs. Each creature plays `episodesPerCreature`
- * episodes, and the mean of what they return becomes its error with
- * {@link defaultRewardToError}, so `targetError` keeps its meaning.
+ * episodes, and the mean of what they return becomes its error: 0 from zero up, and
+ * `-mean` below it. So `targetError` keeps its meaning.
  *
  * All creatures of a generation play the same seeds, so they can be compared, and
  * each generation has other seeds, so none gets used to one map.
@@ -137,40 +136,20 @@ export async function evolveRL<S, A>(
   const start = deps?.startTimeMS ?? Date.now();
   const config = createNeatConfig(options);
   refuseOutputWeights(config.outputWeights, "evolveRL");
-  const recorder = options.statistics ? new MilestoneRecorder() : undefined;
-  const scorer = new EpisodeScorer({
+  const player = new EpisodePlayer({
     adapter,
-    onEpisodeTrials: options.onEpisodeTrials,
     workerPool: await episodeWorkers(options, config),
   });
-  const seeds = seedsOf(options);
 
   let run: number | undefined;
   let fault: { error: unknown } | undefined;
-  const judge = async (generation: number, candidates: Candidate[]) => {
-    try {
-      const scores = await play(scorer, generation, seeds, candidates);
-      if (!scores) return;
-      recorder?.scored(generation, candidates, scores);
-      callNeatAi("evolve.scored", {
-        run,
-        generation,
-        verdicts: scores.map(({ error, tags }) => ({ error, tags })),
-      });
-    } catch (error) {
-      if (scorer.isStopped) return;
-      fault = { error };
-      callNeatAi("evolve.fail", { run, why: String(error) });
-    }
+  // The run only knows the words of what went wrong here.
+  const giveUp = (error: unknown) => {
+    if (fault) return;
+    fault = { error };
+    callNeatAi("evolve.fail", { run, why: String(error) });
   };
-  const tell = (milestone: EvolveRLMilestone | undefined) => {
-    if (!milestone) return;
-    emitTrainingEvent(config.onTrainingEvent, {
-      kind: "evolverl_milestone",
-      timestamp: Temporal.Now.instant().toString(),
-      ...milestone,
-    });
-  };
+  const milestones: EvolveRLMilestone[] = [];
   const interrupt = () => {
     getLogger().info("AbortSignal received, stopping evolveRL...");
     callNeatAi("evolve.stop", { run });
@@ -185,22 +164,35 @@ export async function evolveRL<S, A>(
         if (signal?.aborted) interrupt();
         else signal?.addEventListener("abort", interrupt);
       },
-      onEvent: (event: TrainingEvent) => {
-        if (event.kind === "generation_complete") {
-          tell(recorder?.complete(event));
+      onEvent: (event) => {
+        if (event.kind !== "evolverl_milestone") return;
+        const { kind: _kind, timestamp: _timestamp, ...milestone } = event;
+        milestones.push(milestone);
+      },
+      onEpisodeTrials: (event) => {
+        if (fault) return;
+        try {
+          options.onEpisodeTrials?.(event);
+        } catch (error) {
+          giveUp(error);
         }
       },
-      onCandidates: judge,
+      onCandidates: async (generation, candidates, seeds) => {
+        try {
+          const trials = await play(player, seeds, candidates);
+          if (trials) callNeatAi("evolve.scored", { run, generation, trials });
+        } catch (error) {
+          if (!player.isStopped) giveUp(error);
+        }
+      },
     });
-    if (!recorder) return result;
-    tell(recorder.finish());
-    return { ...result, milestones: recorder.milestones };
+    if (fault) throw fault;
+    return options.statistics ? { ...result, milestones } : result;
   } catch (error) {
-    // The run only knows the words of what went wrong here.
     throw fault ? fault.error : error;
   } finally {
     signal?.removeEventListener("abort", interrupt);
-    scorer.stop();
+    player.stop();
     // The next run compiles creatures of its own.
     clearWasmCompilationCache();
   }
@@ -227,31 +219,20 @@ async function episodeWorkers(
   );
 }
 
-/** The seeds of the episodes in each generation. */
-function seedsOf(
-  { episodesPerCreature = 3, seed, fixedSeedSet }: EvolveRLOptions,
-): (generation: number) => number[] {
-  const episodes = Math.max(1, Math.floor(episodesPerCreature));
-  // Without a seed two runs differ.
-  const base = Math.floor(seed ?? Date.now()) >>> 0;
-  return (generation) =>
-    buildRLSeedSet(base, generation, episodes, fixedSeedSet === true);
-}
-
+/** Has the candidates play, unless the run ends first. */
 async function play<S, A>(
-  scorer: EpisodeScorer<S, A>,
-  generation: number,
-  seeds: (generation: number) => number[],
+  player: EpisodePlayer<S, A>,
+  seeds: number[],
   candidates: Candidate[],
-): Promise<EpisodeScore[] | undefined> {
+): Promise<(readonly Trial[])[] | undefined> {
   const creatures = candidates.map(({ uuid, creature }) => {
-    const player = Creature.fromJSON(creature);
-    player.uuid = uuid;
-    return player;
+    const candidate = Creature.fromJSON(creature);
+    candidate.uuid = uuid;
+    return candidate;
   });
   try {
-    return await scorer.score(generation, seeds(generation), creatures);
+    return await player.play(seeds, creatures);
   } finally {
-    for (const player of creatures) player.dispose();
+    for (const candidate of creatures) candidate.dispose();
   }
 }
