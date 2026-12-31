@@ -151,8 +151,8 @@ Runs the TypeScript-side tests that cross the native boundary:
   caller, that the best creature so far is kept, that the threads for episodes
   end, and that a signal and the deadline end a run. The run itself is held by
   step 3.
-- `test/creature/RecordedEpisodes_test.ts` — episodes, and a run that learns from
-  them, recorded from the TypeScript that played them before (Issue #4508).
+- `test/creature/RecordedEpisodes_test.ts` — episodes, and a run that learns
+  from them, recorded from the TypeScript that played them before (Issue #4508).
   Asserts the same rewards, steps, statistics and best creature.
   `neat-ai/tests/episodes.rs` asserts them for a simulator in Rust.
 - `test/intelligentDesign/ImproveSquashScan.ts`, `ImproveSquashCombine.ts` and
