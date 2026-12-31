@@ -8,6 +8,7 @@ use super::retry::{Past, choose, front};
 use super::step::StepSize;
 use super::tuner::{Scored, Tuner};
 use crate::Error;
+use crate::discovery::log::Log;
 use crate::identity::identity;
 
 /// How often to choose another two creatures while there are too few candidates.
@@ -212,6 +213,7 @@ impl Generation {
 
     /// The candidates made with the creature that [`Self::partner`] named last.
     /// `creature` is that one, and is not looked at for [`Partner::Restored`].
+    /// `log` gets what [`Tuner::improve`] says of those that it drops.
     ///
     /// # Errors
     /// No creature was asked for, it was not given, or [`Tuner::improve`] failed.
@@ -220,6 +222,7 @@ impl Generation {
         creature: Option<Scored>,
         random: &mut dyn FnMut() -> f64,
         stop: &dyn Fn() -> bool,
+        log: &mut Log,
     ) -> Result<Vec<Creature>, Error> {
         let wanted = self.wanted.take();
         let wanted = wanted.ok_or_else(|| Error::invalid("No creature is wanted for tuning"))?;
@@ -227,12 +230,17 @@ impl Generation {
         let tuner = &mut self.tuner;
         let found = match (&wanted.partner, &self.restored) {
             (Partner::Restored, Some((_, restored))) => {
-                tuner.improve(restored, wanted.count, false, random, stop)?
+                tuner.improve(restored, wanted.count, false, random, stop, log)?
             }
-            (Partner::Retry(_), _) => {
-                retry(given()?, tuner.for_another(), wanted.count, random, stop)?
-            }
-            _ => tuner.improve(&given()?, wanted.count, false, random, stop)?,
+            (Partner::Retry(_), _) => retry(
+                given()?,
+                tuner.for_another(),
+                wanted.count,
+                random,
+                stop,
+                log,
+            )?,
+            _ => tuner.improve(&given()?, wanted.count, false, random, stop, log)?,
         };
         self.found += found.len();
         Ok(found)
@@ -342,6 +350,7 @@ fn retry(
     count: usize,
     random: &mut dyn FnMut() -> f64,
     stop: &dyn Fn() -> bool,
+    log: &mut Log,
 ) -> Result<Vec<Creature>, Error> {
     let Some((_, before)) = restored(&creature)? else {
         return Ok(vec![]);
@@ -352,7 +361,7 @@ fn retry(
     } else {
         ("backtrack", before, creature)
     };
-    let mut found = tuner(fittest).improve(&other, count, !better, random, stop)?;
+    let mut found = tuner(fittest).improve(&other, count, !better, random, stop, log)?;
     for candidate in &mut found {
         candidate.tags_mut().set("approach", approach);
     }
