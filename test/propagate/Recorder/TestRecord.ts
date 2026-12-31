@@ -7,7 +7,6 @@ import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCr
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 import { hasScalarSquash } from "@methods/activations/TypeGuards.ts";
-import { upgrade } from "@upgrade/Upgrade.ts";
 import { ReplaySquash } from "./ReplaySquash.ts";
 import { initWasmForTests } from "../../_initWasm.ts";
 
@@ -20,11 +19,11 @@ Deno.test("record - playback error remains consistent after recording and replay
     await Deno.readTextFile("test/propagate/large/td.json"),
   );
 
-  const creature = upgrade(Creature.fromJSON(
+  const creature = Creature.fromJSON(
     JSON.parse(
       await Deno.readTextFile("test/propagate/large/creature.json"),
     ),
-  ));
+  );
   await Deno.remove(directory, { recursive: true }).catch(() => {
     // Directory may not exist yet; safe to ignore.
   });

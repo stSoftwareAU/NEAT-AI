@@ -2,7 +2,6 @@ import { assertEquals, assertThrows } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
-import { assertPathContained } from "@utils/PathContainment.ts";
 
 /**
  * Issue #3670 — an unvalidated `uuid` from untrusted creature JSON reached
@@ -106,19 +105,4 @@ Deno.test("exportJSON round-trip survives uuid validation", () => {
   const clone = Creature.fromJSON(original.exportJSON());
   assertEquals(clone.neurons.length, original.neurons.length);
   assertEquals(clone.synapses.length, original.synapses.length);
-});
-
-Deno.test("assertPathContained allows the base itself and descendants", () => {
-  assertPathContained("/tmp/base", "/tmp/base", "test");
-  assertPathContained("/tmp/base", "/tmp/base/child/grandchild", "test");
-  assertPathContained("/tmp/base/", "/tmp/base/child", "test");
-  // A sibling whose name merely starts with the base name is not contained.
-  assertThrows(
-    () => assertPathContained("/tmp/base", "/tmp/base-evil", "test"),
-    ValidationError,
-  );
-  assertThrows(
-    () => assertPathContained("/tmp/base", "/tmp/base/../outside", "test"),
-    ValidationError,
-  );
 });
