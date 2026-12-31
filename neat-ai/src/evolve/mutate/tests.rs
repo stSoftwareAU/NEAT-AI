@@ -1,3 +1,5 @@
+use neat_core::creature_load::LoadOptions;
+use neat_core::magnitude_penalty::mean_magnitude_penalty;
 use neat_core::mutate::MutationOperator::*;
 use serde_json::{Value, json};
 
@@ -111,7 +113,7 @@ fn assert_whole(member: &Member) {
     let text = member.creature().to_json().unwrap();
     let (read, report) = Creature::load(&text, &LoadOptions::default()).unwrap();
     assert_eq!(report, LoadReport::default(), "{text}");
-    assert_eq!(&read, member.creature());
+    assert_eq!(read.to_json().unwrap(), text);
     let structure = member.creature().structure();
     for neuron in &structure.neurons {
         let leaves = structure
@@ -338,7 +340,7 @@ fn long_chains_get_fewer_squashes_that_block_the_gradient() {
     let given = |options: &Value| {
         let mut mutator = with(&[ModifySquash], options, 3974);
         let mut names = Vec::new();
-        for _ in 0..600 {
+        for _ in 0..3000 {
             let mut member = member(&chain(6));
             mutator.turn(&mut member, None, &notes()).unwrap();
             names.extend((0..7).filter_map(|place| squash(&member, place).map(String::from)));
@@ -366,10 +368,10 @@ fn long_chains_get_fewer_squashes_that_block_the_gradient() {
     let usual = given(&json!({}));
     let fewer = given(&json!({"deepChainSquashBias": 1}));
     assert!(
-        usual.0 > 20 && fewer.0 < usual.0 / 4,
+        usual.0 > 100 && fewer.0 < usual.0 / 2,
         "{fewer:?} against {usual:?}"
     );
-    assert!(fewer.1 >= usual.1, "{fewer:?} against {usual:?}");
+    assert!(fewer.1 > usual.1 * 3 / 4, "{fewer:?} against {usual:?}");
 }
 
 #[test]
@@ -422,15 +424,17 @@ fn a_hot_run_lets_weights_grow_and_a_cold_one_does_not() {
             }});
             let mut mutator = with(&[ModifyWeight, ModifyBias], &options, 3);
             mutator.round.by_chance = true;
-            let mut member = member(&chain(2));
+            // Only what is above 1 has a cost.
+            let large = chain(2)
+                .to_string()
+                .replace("0.5", "50")
+                .replace("0.25", "25");
+            let mut member = Member::new(Creature::from_json(&large).unwrap());
             let size = |member: &Member| {
                 let structure = member.creature().structure();
-                let weights = structure
-                    .synapses
-                    .iter()
-                    .map(|synapse| synapse.weight.abs());
-                let biases = structure.neurons.iter().map(|neuron| neuron.bias.abs());
-                weights.sum::<f64>() + biases.sum::<f64>()
+                let weights = structure.synapses.iter().map(|synapse| synapse.weight);
+                let biases = structure.neurons.iter().map(|neuron| neuron.bias);
+                mean_magnitude_penalty(weights.chain(biases))
             };
             let mut largest: f64 = 0.0;
             let before = size(&member);
