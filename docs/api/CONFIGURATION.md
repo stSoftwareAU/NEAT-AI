@@ -71,7 +71,7 @@ and
 | Field                          | Type      | Default | Description                                                                                             |
 | ------------------------------ | --------- | ------- | ------------------------------------------------------------------------------------------------------- |
 | `structuralWeightScale`        | `number`  | `1`     | Scale for the **outward** synapse of `AddNeuron` and for `AddConnection` on the main mutation path (>0) |
-| `structuralNewbornGraceRounds` | `integer` | `0`     | Compaction passes a newly inserted neuron is exempt from `compactUnused` removal                        |
+| `structuralNewbornGraceRounds` | `integer` | `0`     | Trainings a newly inserted neuron is safe from being left out of the smaller copy                       |
 | `skipConnectionRate`           | `number`  | `0`     | Selection rate for the targeted `ADD_SKIP_CONN` operator; `0` keeps it out of the operator mix (0..1)   |
 | `skipMinRunLength`             | `integer` | `4`     | Shortest serial run `AddSkipConnection` considers worth bypassing, in hidden neurons (≥2)               |
 | `deepChainSquashBias`          | `number`  | `0`     | Down-weighting `ModSquash` applies to gradient-blocking activations inside a long serial run (0..1)     |
@@ -266,10 +266,10 @@ Give only the fields to change: each one left out takes its default.
 `DiversityAwareMCMCConfig` extends MCMC acceptance with
 population-diversity-aware temperature scaling.
 
-### `outputRanges` — OutputRange / RequiredOutputRange
+### Output ranges — OutputRange / RequiredOutputRange
 
-Issue #1620: per-output range constraints. Creatures producing outputs outside
-these ranges receive a fitness penalty proportional to the excess. Use
+The ranges that `Creature.evaluateDir` takes (Issue #1620): outputs outside them
+add to the error it reports. A run no longer has an option for them. Use
 `calculateOutputRangePenalty(outputs, ranges)` to compute the penalty manually —
 `outputs` is one record's output values (`Float32Array | number[]`), not a
 creature. A range without a `penaltyWeight` weighs `1`.

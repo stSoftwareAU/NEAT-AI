@@ -154,16 +154,15 @@ export type { NeatConfig } from "@config/NeatConfig.ts";
 /**
  * Output Range Constraints
  *
- * Issue #1620: Per-output range constraints for evolution. When specified,
- * creatures that produce outputs outside these ranges receive a fitness
- * penalty proportional to the excess.
+ * Issue #1620: the ranges that `Creature.evaluateDir` takes. Outputs outside
+ * them add to the error it reports.
  *
- * @see {@link module:src/config/OutputRangeConfig}
+ * @see {@link module:src/architecture/OutputRangePenalty}
  */
 export type {
   OutputRange,
   RequiredOutputRange,
-} from "@config/OutputRangeConfig.ts";
+} from "@architecture/OutputRangePenalty.ts";
 export { calculateOutputRangePenalty } from "@architecture/OutputRangePenalty.ts";
 
 /**
@@ -369,7 +368,7 @@ export type {
 export { ScorerStrictError } from "@errors/ScorerStrictError.ts";
 export type { ScorerStrictReason } from "@errors/ScorerStrictError.ts";
 // Issue #4241: trainDir runs only on the Rust trainer; a request it cannot
-// take (or a host without libneat_ai_backpropagation) throws this.
+// take throws this.
 export { RustTrainDirError } from "@errors/RustTrainDirError.ts";
 export type { RustTrainDirErrorReason } from "@errors/RustTrainDirError.ts";
 export { WorkerInitFailedError } from "@errors/WorkerInitFailedError.ts";
@@ -388,9 +387,8 @@ export { validateDNA } from "@reconstruct/validateDNA.ts";
  * rather than returning a creature worse than it was given (Issue #3848, see
  * `docs/REPAIR_CONTRACT.md`). `Upgrade.CRISPR(dna)` migrates legacy CRISPR (targeted
  * gene-editing, see `docs/GLOSSARY.md`) data to the current format: it renames
- * the old `nodes`/`connections` keys to `neurons`/`synapses`, defaults any
- * `mode` other than `insert` to `append`, and resolves UUID endpoints to
- * runtime integer ids.
+ * the old `nodes`/`connections` keys to `neurons`/`synapses`, and defaults any
+ * `mode` other than `insert` to `append`. Endpoints stay as they are.
  *
  * @see {@link module:src/reconstruct/Upgrade}
  */
@@ -527,15 +525,15 @@ export type { DiscoveryEvaluationSummary } from "@discovery/DiscoveryRunner.ts";
  * CPU fallback. Call this before relying on discovery proposals to learn which
  * wgpu backend was selected, or why none was. The probe never throws: without
  * the Rust library, or without FFI permission, it reports
- * `{ available: false, reason }`. The result is cached after the first probe.
- * With `NEAT_AI_DISCOVERY_GPU=off` the probe is skipped and reports
+ * `{ available: false, reason }`. A GPU that was found is remembered. With
+ * `NEAT_AI_DISCOVERY_GPU=off` the probe is skipped and reports
  * `{ available: false, reason }` naming the variable (Issue #4200).
  *
  * @see {@link module:docs/GPU_ACCELERATION}
  */
-export { getGpuBackendInfo } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
+export { getGpuBackendInfo } from "@discovery/DiscoveryGpu.ts";
 
-export type { GpuBackendInfo } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
+export type { GpuBackendInfo } from "@discovery/DiscoveryGpu.ts";
 
 /**
  * Discovery cleanup utilities for orphaned temp directory management.
@@ -681,8 +679,8 @@ export { getCacheStats } from "@cache/getCacheStats.ts";
 export {
   fetchWasmForWorkers,
   loadWasmActivationInitPayloadAsync,
-} from "@multithreading/workers/WorkerHandler.ts";
-export type { WasmActivationInitPayload } from "@workers/WasmActivationPayload.ts";
+  type WasmActivationInitPayload,
+} from "@workers/WasmActivationPayload.ts";
 export { initialiseWasmActivationFromPayload } from "@workers/WasmWorkerInit.ts";
 /**
  * The failure a worker task is settled with when its response can never

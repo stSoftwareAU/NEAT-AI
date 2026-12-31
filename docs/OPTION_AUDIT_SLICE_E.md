@@ -206,9 +206,14 @@ exists to prevent, and NEAT-AI's own CI would not catch it.
 > **Updated by Issue #3865.** When this slice was written there was no
 > `rustScorer` key in `NeatOptions` and the config was reachable only through
 > `NEAT_AI_RUST_SCORER_*`. That is no longer true: `NeatOptions.rustScorer`
-> (`src/config/NeatOptions.ts`) is resolved by `resolveRustScorerConfig`
-> (`src/score/RustScorerBridge.ts`) into `NeatArguments.rustScorer`, and the
-> audit no longer reports the key as env-only.
+> (`src/config/NeatOptions.ts`) is resolved by `resolveRustScorerConfig` into
+> `NeatArguments.rustScorer`, and the audit no longer reports the key as
+> env-only.
+>
+> **Updated by Issue #4506.** Scoring is in Rust.
+> `src/multithreading/EvaluationScheduling.ts`, `bench/ParallelEvaluation.ts`
+> and `bench/ScorerBatchThroughput.ts`, which this page names, are gone, and
+> `topologyGrouping` is accepted without effect.
 
 The resolution order is **explicit option → environment → built-in default**. An
 option field the caller sets wins outright; a field they omit falls through to

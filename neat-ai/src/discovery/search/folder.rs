@@ -1,11 +1,12 @@
 //! The folder that a search keeps its files in while it runs.
 
 use std::fmt::Display;
-use std::fs;
-use std::io::ErrorKind;
+use std::fs::{self, File, TryLockError};
+use std::io::{ErrorKind, Write};
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 use std::thread::sleep;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use jiff::Timestamp;
 use neat_core::{JsonObject, JsonValue};
@@ -13,12 +14,12 @@ use serde_json::json;
 
 use super::journal::Journal;
 use crate::Error;
-use crate::discovery::log::Level::{Debug, Info};
+use crate::discovery::log::Level::{Debug, Info, Warn};
 use crate::discovery::recording::RECORDING;
 use crate::js_text::{compact, to_fixed};
 
-/// Marks a folder that is in use. Whoever clears away the folders of searches
-/// that never ended leaves those with this file alone while its process lives.
+/// Marks a folder that is in use. The search holds a lock on this file, which the
+/// system lifts when the process ends, however that happens.
 const LOCK: &str = ".discovery.lock";
 
 /// The file with the error of each neuron over the recording beside it.
@@ -35,6 +36,7 @@ const NAMED: usize = 20;
 #[derive(Debug, Clone)]
 pub(super) struct Folder {
     path: PathBuf,
+    lock: Arc<File>,
 }
 
 impl Folder {
@@ -64,9 +66,20 @@ impl Folder {
             "pid": std::process::id(),
             "startedAt": Timestamp::now().to_string(),
         });
-        fs::write(&lock, holder.to_string())
-            .map_err(|cause| Error::file(&lock, "marking the folder as in use", cause))?;
-        Ok(Self { path })
+        let mark = || {
+            let mut file = File::create(&lock)?;
+            file.write_all(holder.to_string().as_bytes())?;
+            // Where files cannot be locked, only its age protects the folder.
+            let _ = file.try_lock();
+            Ok(file)
+        };
+        let lock = mark().map_err(|cause: std::io::Error| {
+            Error::file(&lock, "marking the folder as in use", cause)
+        })?;
+        Ok(Self {
+            path,
+            lock: Arc::new(lock),
+        })
     }
 
     pub(super) fn path(&self) -> &Path {
@@ -128,7 +141,8 @@ impl Folder {
 
     /// Says that the folder is no longer in use.
     pub(super) fn release(&self) {
-        // Without it, the folder is cleared away once this process has ended.
+        // What stays of it goes with the next clean-up of old folders.
+        let _ = self.lock.unlock();
         let _ = fs::remove_file(self.path.join(LOCK));
     }
 
@@ -169,6 +183,76 @@ impl Folder {
             names => names.join(", "),
         }
     }
+}
+
+/// Which of the folders in a base to clear away.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Leftovers {
+    /// Those that no search uses and that nothing was added to for so long.
+    Unused(Duration),
+    /// All of them, also those that are in use.
+    All,
+}
+
+impl Leftovers {
+    /// What a search clears away before it starts.
+    pub(super) const OLD: Self = Self::Unused(Duration::from_secs(24 * 60 * 60));
+
+    /// Removes these folders from `base`, and answers with their names. One that
+    /// cannot be removed is no reason to fail.
+    pub(crate) fn clear(self, base: &Path, journal: &Journal) -> Vec<String> {
+        let mut removed = vec![];
+        // Without a base, there is nothing to clear away.
+        for entry in fs::read_dir(base).into_iter().flatten().flatten() {
+            let is_folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
+            let path = entry.path();
+            if !(is_folder && self.has(&path)) {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            match fs::remove_dir_all(&path) {
+                Ok(()) => removed.push(name),
+                // Another search was faster.
+                Err(cause) if cause.kind() == ErrorKind::NotFound => {}
+                Err(cause) => journal.say(
+                    Warn,
+                    format!("[DiscoveryCleanup] Failed to remove directory {name}: {cause}"),
+                ),
+            }
+        }
+        if !removed.is_empty() {
+            journal.say(
+                Info,
+                format!(
+                    "[DiscoveryCleanup] Removed {} left behind by earlier searches: {}.",
+                    match removed.len() {
+                        1 => "a folder".to_string(),
+                        count => format!("{count} folders"),
+                    },
+                    removed.join(", ")
+                ),
+            );
+        }
+        removed
+    }
+
+    fn has(self, folder: &Path) -> bool {
+        let Self::Unused(least) = self else {
+            return true;
+        };
+        let changed = fs::metadata(folder).and_then(|found| found.modified());
+        // A time that is still to come has no age.
+        let age = changed
+            .ok()
+            .and_then(|at| SystemTime::now().duration_since(at).ok());
+        age.is_some_and(|age| age >= least) && !is_in_use(folder)
+    }
+}
+
+/// Whether a search that still runs, in any process, holds the lock of `folder`.
+fn is_in_use(folder: &Path) -> bool {
+    let lock = File::open(folder.join(LOCK));
+    lock.is_ok_and(|lock| matches!(lock.try_lock(), Err(TryLockError::WouldBlock)))
 }
 
 /// How many files are in `folder`, at any depth, and how many bytes they have.
@@ -257,6 +341,50 @@ mod tests {
         }
         assert!(folder.left().starts_with("a, b, c00"), "{}", folder.left());
         assert!(folder.left().ends_with("c17, …"), "{}", folder.left());
+    }
+
+    #[test]
+    fn old_folders_go_unless_a_search_still_uses_them() {
+        let base = tempfile::tempdir().expect("a folder");
+        let journal = Journal::default();
+        let used = Folder::new(base.path(), "used", false).expect("a folder");
+        let released = Folder::new(base.path(), "released", false).expect("a folder");
+        released.release();
+        let ended = Folder::new(base.path(), "ended", false).expect("a folder");
+        assert!(is_in_use(ended.path()));
+        // What the end of its process does.
+        let path = ended.path().to_path_buf();
+        drop(ended);
+        assert!(path.join(LOCK).is_file());
+        let unmarked = base.path().join("unmarked");
+        fs::create_dir(&unmarked).expect("a folder");
+        fs::write(base.path().join("a file"), "").expect("a file");
+
+        let young = Leftovers::OLD.clear(base.path(), &journal);
+        assert!(young.is_empty(), "{young:?}");
+        assert!(journal.take().lines.is_empty());
+
+        let day = Duration::from_secs(24 * 60 * 60);
+        let yesterday = SystemTime::now() - day;
+        for path in [used.path(), released.path(), &path, &unmarked] {
+            let folder = File::open(path).expect("the folder");
+            folder.set_modified(yesterday).expect("it is a day older");
+        }
+        let mut old = Leftovers::OLD.clear(base.path(), &journal);
+        old.sort_unstable();
+        assert_eq!(old, ["ended", "released", "unmarked"]);
+        assert!(used.path().is_dir());
+        assert!(base.path().join("a file").is_file());
+        let lines = journal.take().lines;
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].level, Info);
+        let start = "[DiscoveryCleanup] Removed 3 folders left behind by earlier searches: ";
+        assert!(lines[0].text.starts_with(start), "{}", lines[0].text);
+
+        assert_eq!(Leftovers::All.clear(base.path(), &journal), ["used"]);
+        assert!(!used.path().exists());
+        let nowhere = base.path().join("nowhere");
+        assert!(Leftovers::All.clear(&nowhere, &journal).is_empty());
     }
 
     #[test]

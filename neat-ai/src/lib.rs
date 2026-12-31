@@ -8,12 +8,18 @@
 
 pub mod breeding;
 pub mod budget;
+pub mod checkpoint;
+pub mod crispr;
 pub mod design;
 pub mod discovery;
+pub mod evolve;
 pub mod ffi;
 pub mod identity;
+pub mod mutation;
 pub mod options;
 pub mod species;
+pub mod threads;
+pub mod training;
 pub mod tuning;
 
 mod calls;

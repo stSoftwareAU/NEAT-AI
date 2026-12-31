@@ -3,10 +3,10 @@
  * to ignore without a word.
  *
  * Each option below was accepted, given a default, and never reached
- * `libneat_ai_backpropagation`. NEAT-AI removed them, and setting one now
+ * the Rust trainer. NEAT-AI removed them, and setting one now
  * throws a `REMOVED_OPTION` `ConfigurationError` through both `trainDir` and
  * `trainDirAsync` before anything trains: the creature is left exactly as it
- * was. None of these cases needs the library; the request is refused first.
+ * was.
  */
 import { assertEquals, assertRejects, assertThrows } from "@std/assert";
 import { Creature } from "@creature";

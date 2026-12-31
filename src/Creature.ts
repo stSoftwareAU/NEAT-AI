@@ -1172,7 +1172,7 @@ export class Creature implements CreatureInternal {
     cost: CostInterface,
     feedbackLoop: boolean,
     outputRanges?: ReadonlyArray<
-      import("./config/OutputRangeConfig.ts").RequiredOutputRange
+      import("./architecture/OutputRangePenalty.ts").RequiredOutputRange
     >,
     cachedFiles?: string[],
     rustScorer?:

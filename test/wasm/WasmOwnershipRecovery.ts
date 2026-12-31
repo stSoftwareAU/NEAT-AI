@@ -17,10 +17,7 @@ import { Creature } from "@creature";
 import { WasmError } from "@errors/WasmError.ts";
 import { WasmCreatureActivation } from "@wasm/WasmActivation.ts";
 import { compileCreatureToWasm } from "@wasm/CompileToWasm.ts";
-import {
-  getMseSumBatchPackedFn,
-  initWasmActivation,
-} from "@wasm/WasmModuleLoader.ts";
+import { initWasmActivation } from "@wasm/WasmModuleLoader.ts";
 
 await initWasmActivation();
 
@@ -39,30 +36,15 @@ function createActivation(): WasmCreatureActivation {
 }
 
 /**
- * Triggers a WASM trap by calling the standalone mse_sum_batch_packed
- * function with num_outputs far exceeding the network's neuron count.
- *
- * The network has 3 neurons (2 input + 1 output). Passing num_outputs=100
- * causes a subtraction underflow in `activate_into` (self.num_neurons -
- * num_outputs), which panics in WASM. The wasm-bindgen internal borrow
- * count on the CompiledNetwork pointer is left incremented because the
- * panic unwinds before the borrow cleanup runs.
+ * Asks for more outputs than the network has neurons, which panics in WASM. The
+ * borrow that wasm-bindgen counts is left behind, because nothing runs any more
+ * that would give it back.
  */
-function triggerWasmTrap(activation: WasmCreatureActivation): boolean {
-  const fn = getMseSumBatchPackedFn();
-  if (!fn) return false;
-
-  // input_size=2 + num_outputs=100 = 102 values per record.
-  // Provide exactly 102 values = 1 record, forcing the WASM code to
-  // call activate_into with 100 outputs on a 3-neuron network.
-  const records = new Float32Array(102);
-  try {
-    // deno-lint-ignore no-explicit-any
-    fn((activation as any).network, records, 2, 100, true);
-    return false;
-  } catch {
-    return true;
-  }
+function triggerWasmTrap(activation: WasmCreatureActivation) {
+  const { network } = activation as unknown as {
+    network: { activate(input: Float32Array, outputs: number): Float32Array };
+  };
+  assertThrows(() => network.activate(new Float32Array(2), 100));
 }
 
 // ── Normal disposal tests ─────────────────────────────────────────────
@@ -122,11 +104,7 @@ Deno.test("WasmOwnershipRecovery: double Creature.dispose does not throw", () =>
 Deno.test("WasmOwnershipRecovery: free() recovers after WASM trap leaves borrow dangling", () => {
   const activation = createActivation();
 
-  const trapped = triggerWasmTrap(activation);
-  if (!trapped) {
-    activation.free();
-    return;
-  }
+  triggerWasmTrap(activation);
 
   // Critical: free() must not throw even though the CompiledNetwork's
   // wasm-bindgen borrow count is stuck at 1. Before the fix, this threw:
@@ -161,37 +139,12 @@ Deno.test("WasmOwnershipRecovery: Symbol.dispose works after WASM trap", () => {
   );
 });
 
-Deno.test("WasmOwnershipRecovery: callBatchFn poisons activation after WASM trap", () => {
+Deno.test("WasmOwnershipRecovery: a call after a WASM trap gives the activation up", () => {
   const activation = createActivation();
+  triggerWasmTrap(activation);
 
-  const trapped = triggerWasmTrap(activation);
-  if (!trapped) {
-    activation.free();
-    return;
-  }
-
-  // The stuck borrow causes a second WASM error when the wrapper tries
-  // to call the function. callBatchFn catches it and marks as freed.
-  try {
-    activation.mseSumBatchPacked(
-      new Float32Array([0.5, 0.3, 0.8]),
-      2,
-      true,
-    );
-  } catch {
-    // Expected: wasm-bindgen borrow error caught by callBatchFn
-  }
-
-  // The activation is now freed — subsequent calls get a clean WasmError.
-  assertThrows(
-    () =>
-      activation.mseSumBatchPacked(
-        new Float32Array([0.5, 0.3, 0.8]),
-        2,
-        true,
-      ),
-    WasmError,
-  );
-
+  // The borrow that is left behind makes the next call fail as well.
+  assertThrows(() => activation.activate(new Float32Array([0.5, 0.3])));
+  assertEquals(activation.neurons, 0);
   activation.free();
 });

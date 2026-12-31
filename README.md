@@ -273,10 +273,11 @@ if (result.improvement) {
 }
 ```
 
-Evolution, `scoreDir()` and discovery need NEAT-AI's own Rust library,
+Evolution, training, `scoreDir()` and discovery need NEAT-AI's own Rust library,
 `libneat_ai`, which `./scripts/runlib.sh` in this repository installs.
-[NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) is built
-into it. `activate()` runs in WASM and does not need it. See
+[NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) and
+[NEAT-AI-Backpropagation](https://github.com/stSoftwareAU/NEAT-AI-Backpropagation)
+are built into it. `activate()` runs in WASM and does not need it. See
 [docs/troubleshooting/DISCOVERY.md](./docs/troubleshooting/DISCOVERY.md#-installing-libneat_ai).
 
 > [!TIP]
@@ -296,21 +297,21 @@ NEAT-AI is the primary Deno/TypeScript library at the centre of a small family
 of repositories. Each repo has a focused role; together they form the full
 training, discovery, scoring, visualisation, and example surface.
 
-| Repository                                                                             | Role                                                                                                                                                                             |
-| -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **[NEAT-AI](https://github.com/stSoftwareAU/NEAT-AI)** (this repo)                     | Deno/TypeScript NEAT library — the main library that orchestrates evolution, training, discovery, breeding, and serialisation.                                                   |
-| **[NEAT-AI-core](https://github.com/stSoftwareAU/NEAT-AI-core)**                       | Shared Rust computation crate (`neat-core`) consumed by NEAT-AI as vendored WASM in `wasm_activation/pkg`, pinned by SHA in `deno.json`.                                         |
-| **[NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery)**             | Rust crate for GPU-accelerated structural analysis; built into NEAT-AI's Rust library, `libneat_ai`, and used by `discoveryDir()`.                                               |
-| **[NEAT-AI-Snapshot](https://github.com/stSoftwareAU/NEAT-AI-Snapshot)**               | Snapshot artefacts produced by NEAT-AI training/discovery runs and shared between machines for distributed evolution.                                                            |
-| **[NEAT-AI-scorer](https://github.com/stSoftwareAU/NEAT-AI-scorer)**                   | Rust scoring application; depends on NEAT-AI-core via a path dependency and must pin the same core revision as NEAT-AI.                                                          |
-| **[NEAT-AI-Backpropagation](https://github.com/stSoftwareAU/NEAT-AI-Backpropagation)** | Native Rust backpropagation (`neat_ai_backpropagation`) used by NEAT-AI's `trainDir` for gradient training of evolved topologies; depends on NEAT-AI-core via a path dependency. |
-| **[NEAT-AI-Lamarck](https://github.com/stSoftwareAU/NEAT-AI-Lamarck)**                 | Experimental Rust optimiser (`neat_ai_lamarck`) that refines already-fit NEAT-AI creatures; its results are judged by NEAT-AI-scorer.                                            |
-| **[NEAT-AI-Explore](https://github.com/stSoftwareAU/NEAT-AI-Explore)**                 | TypeScript visualisation tool that consumes NEAT-AI-Snapshot data to inspect creature topology and behaviour.                                                                    |
-| **[NEAT-AI-Examples](https://github.com/stSoftwareAU/NEAT-AI-Examples)**               | TypeScript example projects showing how to use NEAT-AI for real tasks.                                                                                                           |
-| **[NEAT-AI-Forests](https://github.com/stSoftwareAU/NEAT-AI-Forests)**                 | Experimental Rust optimiser that grafts decision-tree residual corrections onto already-fit NEAT-AI creatures; candidates are judged by NEAT-AI-scorer.                          |
-| **[NEAT-AI-Ockham](https://github.com/stSoftwareAU/NEAT-AI-Ockham)**                   | Experimental Rust optimiser that prunes structure that no longer earns its keep from already-fit NEAT-AI creatures; candidates are judged by NEAT-AI-scorer.                     |
-| **[NEAT-AI-Rebase](https://github.com/stSoftwareAU/NEAT-AI-Rebase)**                   | Experimental Rust tool that reapplies useful discoveries onto the latest fittest creature; candidates are judged by NEAT-AI-scorer.                                              |
-| **[NEAT-AI-Refinery](https://github.com/stSoftwareAU/NEAT-AI-Refinery)**               | High-performance Rust tool that produces reproducible sampled, shuffled, quantised, fuzzed, and validated derived training corpora without modifying the source corpus.          |
+| Repository                                                                             | Role                                                                                                                                                                    |
+| -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **[NEAT-AI](https://github.com/stSoftwareAU/NEAT-AI)** (this repo)                     | Deno/TypeScript NEAT library — the main library that orchestrates evolution, training, discovery, breeding, and serialisation.                                          |
+| **[NEAT-AI-core](https://github.com/stSoftwareAU/NEAT-AI-core)**                       | Shared Rust computation crate (`neat-core`) consumed by NEAT-AI as vendored WASM in `wasm_activation/pkg`, pinned by SHA in `deno.json`.                                |
+| **[NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery)**             | Rust crate for GPU-accelerated structural analysis; built into NEAT-AI's Rust library, `libneat_ai`, and used by `discoveryDir()`.                                      |
+| **[NEAT-AI-Snapshot](https://github.com/stSoftwareAU/NEAT-AI-Snapshot)**               | Snapshot artefacts produced by NEAT-AI training/discovery runs and shared between machines for distributed evolution.                                                   |
+| **[NEAT-AI-scorer](https://github.com/stSoftwareAU/NEAT-AI-scorer)**                   | Rust scoring application; depends on NEAT-AI-core via a path dependency and must pin the same core revision as NEAT-AI.                                                 |
+| **[NEAT-AI-Backpropagation](https://github.com/stSoftwareAU/NEAT-AI-Backpropagation)** | Rust crate for gradient training of evolved topologies; built into NEAT-AI's Rust library, `libneat_ai`, and used by `trainDir()`.                                      |
+| **[NEAT-AI-Lamarck](https://github.com/stSoftwareAU/NEAT-AI-Lamarck)**                 | Experimental Rust optimiser (`neat_ai_lamarck`) that refines already-fit NEAT-AI creatures; its results are judged by NEAT-AI-scorer.                                   |
+| **[NEAT-AI-Explore](https://github.com/stSoftwareAU/NEAT-AI-Explore)**                 | TypeScript visualisation tool that consumes NEAT-AI-Snapshot data to inspect creature topology and behaviour.                                                           |
+| **[NEAT-AI-Examples](https://github.com/stSoftwareAU/NEAT-AI-Examples)**               | TypeScript example projects showing how to use NEAT-AI for real tasks.                                                                                                  |
+| **[NEAT-AI-Forests](https://github.com/stSoftwareAU/NEAT-AI-Forests)**                 | Experimental Rust optimiser that grafts decision-tree residual corrections onto already-fit NEAT-AI creatures; candidates are judged by NEAT-AI-scorer.                 |
+| **[NEAT-AI-Ockham](https://github.com/stSoftwareAU/NEAT-AI-Ockham)**                   | Experimental Rust optimiser that prunes structure that no longer earns its keep from already-fit NEAT-AI creatures; candidates are judged by NEAT-AI-scorer.            |
+| **[NEAT-AI-Rebase](https://github.com/stSoftwareAU/NEAT-AI-Rebase)**                   | Experimental Rust tool that reapplies useful discoveries onto the latest fittest creature; candidates are judged by NEAT-AI-scorer.                                     |
+| **[NEAT-AI-Refinery](https://github.com/stSoftwareAU/NEAT-AI-Refinery)**               | High-performance Rust tool that produces reproducible sampled, shuffled, quantised, fuzzed, and validated derived training corpora without modifying the source corpus. |
 
 ### Dependency graph
 

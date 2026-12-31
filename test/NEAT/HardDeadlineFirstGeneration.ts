@@ -3,11 +3,12 @@ import type { NeatOptions } from "@config/NeatOptions.ts";
 import { Neat } from "@neat/Neat.ts";
 import { isPastRunDeadline } from "@neat/HardDeadline.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
+import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
+import { terminateWorkers, TestWorker } from "../_worker.ts";
 
 /**
  * The first generation is never abandoned — Issue #3940.
@@ -34,14 +35,7 @@ function createTestDataDir(input: number, output: number): string {
 }
 
 function createTestWorkers(dataDir: string): WorkerHandler[] {
-  return [new WorkerHandler(dataDir, "MSE", true)];
-}
-
-async function terminateWorkers(workers: WorkerHandler[]): Promise<void> {
-  await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
-  for (const w of workers) {
-    w.terminate();
-  }
+  return [new TestWorker(dataDir, "MSE")];
 }
 
 Deno.test("isPastRunDeadline: never fires before the first generation completes", () => {
@@ -62,7 +56,7 @@ Deno.test("isPastRunDeadline: unchanged once a generation is in hand", () => {
   assertEquals(isPastRunDeadline(5, 0, Number.MAX_SAFE_INTEGER), false);
 });
 
-Deno.test("abandonInFlightPastHardDeadline: refuses while no generation has completed", async () => {
+Deno.test("abandonInFlightPastHardDeadline: refuses while no generation has completed", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -118,11 +112,11 @@ Deno.test("abandonInFlightPastHardDeadline: refuses while no generation has comp
     assertEquals(neat.trainingInProgress.size, 0);
     assertEquals(neat.terminationReason, "hard-deadline");
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
-Deno.test("hard-deadline watchdog: does not interrupt fitness during the first generation", async () => {
+Deno.test("hard-deadline watchdog: does not interrupt fitness during the first generation", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -150,11 +144,11 @@ Deno.test("hard-deadline watchdog: does not interrupt fitness during the first g
     assert(neat.pollHardDeadlineWatchdog(neat.hardDeadlineTS + 60_000));
     assert(signal.aborted, "a stall after the first generation is interrupted");
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
-Deno.test("abandonWedgedFirstGeneration: interrupts a stalled phase and names an empty in-flight set (Issue #4053)", async () => {
+Deno.test("abandonWedgedFirstGeneration: interrupts a stalled phase and names an empty in-flight set (Issue #4053)", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
   const originalLogger = getLogger();
@@ -191,6 +185,6 @@ Deno.test("abandonWedgedFirstGeneration: interrupts a stalled phase and names an
     assert(log.includes("in-flight: none"), log);
   } finally {
     setLogger(originalLogger);
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });

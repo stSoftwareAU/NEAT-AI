@@ -5,14 +5,16 @@
 //! name that the caller gives as `breeding`.
 
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 use neat_core::JsonValue;
+use neat_core::crossover::BreedOptions;
 
 use super::kept::Kept;
 use super::species::{genus, scores, shares};
 use super::{Answer, Request};
 use crate::Error;
-use crate::breeding::{Breeding, Candidates, Fitness, Hidden, Pair, Rules, Survivors};
+use crate::breeding::{self, Breeding, Candidates, Fitness, Hidden, Pair, Rules, Survivors};
 use crate::options::{CompatibilityGating, FitnessSharing, Mcmc, SelectionPressure};
 use crate::random::Numbers;
 
@@ -24,7 +26,7 @@ static BREEDINGS: Kept<Option<(Breeding, Numbers)>> = Kept::new();
 /// generation.
 pub(super) fn survivors(request: &Request) -> Answer {
     let survivors = Survivors::of(&scores(request)?)?;
-    let elitists = survivors.elitists(request.count("elitism")?, request.flag("first"));
+    let elitists = survivors.elitists(request.count("elitism")?, request.truthy("first"));
     let to_train = survivors.to_train(request.count("trainPerGen")?);
     let order = survivors.order().iter().map(|&place| number(place));
     Ok(vec![
@@ -33,6 +35,50 @@ pub(super) fn survivors(request: &Request) -> Answer {
         ("elitists", number(elitists.len())),
         ("toTrain", number(to_train.len())),
     ])
+}
+
+/// Makes the `creature` that is a child of the two `parents`, the mother first. The
+/// answer has none when they have none this time. `options` say how they are crossed,
+/// and `motherScore` is for what a child remembers.
+///
+/// `crossMs` is how long that took, and `readMs` how long it took to read the parents.
+pub(super) fn child(request: &Request) -> Answer {
+    let start = Instant::now();
+    let parents = request.list("parents", |parent| parent.creature())?;
+    let [mother, father] = parents.as_slice() else {
+        return Err(Error::invalid("a child has two parents"));
+    };
+    let options = Request(request.object("options")?);
+    let options = BreedOptions {
+        genetic_compatibility_threshold: options.number("geneticCompatibilityThreshold")?,
+        inter_species_crossover_threshold: options.number("interSpeciesCrossoverThreshold")?,
+        forward_only: Some(options.truthy("forwardOnly")),
+    };
+    let score = request.optional("motherScore");
+    let score = score.map(|_| request.score("motherScore")).transpose()?;
+    let random = Numbers::new(request.seed());
+    let mut uuids = Numbers::uuids(request.seed());
+
+    let read = Instant::now();
+    let child = breeding::child(
+        mother,
+        father,
+        score,
+        &options,
+        &mut || random.next(),
+        &mut uuids,
+    )?;
+    let milliseconds = |span: Duration| JsonValue::Number(span.as_secs_f64() * 1000.0);
+    let mut answer = vec![
+        ("readMs", milliseconds(read - start)),
+        ("crossMs", milliseconds(read.elapsed())),
+    ];
+    if let Some(child) = child {
+        let child = child.to_json();
+        let child = child.map_err(|cause| Error::invalid(format!("a child is broken: {cause}")))?;
+        answer.push(("creature", JsonValue::String(child)));
+    }
+    Ok(answer)
 }
 
 /// Starts on the pairs for `count` children of a `genus`, as it is now. `places` has
@@ -69,7 +115,7 @@ pub(super) fn start(request: &Request) -> Answer {
 /// that was the last one. With `corrupt`, the father of the last answer could not be
 /// used, and this is in place of him.
 pub(super) fn next(request: &Request) -> Answer {
-    let corrupt = request.flag("corrupt");
+    let corrupt = request.truthy("corrupt");
     BREEDINGS.with(request, "breeding", |kept| {
         let Some((breeding, numbers)) = kept else {
             return Err(Error::invalid("this breeding has not started"));

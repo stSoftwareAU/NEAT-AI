@@ -18,11 +18,11 @@ import type {
   TrainingEvent,
   TrainingSkippedEvent,
 } from "@config/TrainingEvent.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
+import { TestWorker } from "../_worker.ts";
 
 function createTestDataDir(input: number, output: number): string {
   const records: DataRecordInterface[] = [];
@@ -39,25 +39,24 @@ function createTestDataDir(input: number, output: number): string {
   return makeDataDir(records, 2000);
 }
 
-async function withNeat(
+function withNeat(
   options: NeatOptions,
   fn: (neat: Neat) => void,
-): Promise<void> {
+): void {
   const dataDir = createTestDataDir(2, 1);
-  const workers = [new WorkerHandler(dataDir, "MSE", true)];
+  const workers = [new TestWorker(dataDir, "MSE")];
   try {
     fn(new Neat(2, 1, options, workers));
   } finally {
-    await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
     for (const w of workers) w.terminate();
   }
 }
 
 Deno.test(
   "population-wide no-progress stops further training dispatches (Issue #3779)",
-  async () => {
+  () => {
     const skips: TrainingSkippedEvent[] = [];
-    await withNeat({
+    withNeat({
       populationSize: 4,
       skipTrainingAfterConsecutiveRegressions: 0,
       skipTrainingAfterPopulationNoProgress: 3,
@@ -94,8 +93,8 @@ Deno.test(
 
 Deno.test(
   "an improving population keeps dispatching training (Issue #3779)",
-  async () => {
-    await withNeat({
+  () => {
+    withNeat({
       populationSize: 4,
       skipTrainingAfterConsecutiveRegressions: 0,
       skipTrainingAfterPopulationNoProgress: 3,
@@ -126,8 +125,8 @@ Deno.test(
 
 Deno.test(
   "the population gate is disabled by default (Issue #3779)",
-  async () => {
-    await withNeat({ populationSize: 4 }, (neat) => {
+  () => {
+    withNeat({ populationSize: 4 }, (neat) => {
       assertEquals(neat.config.skipTrainingAfterPopulationNoProgress, 0);
       for (let i = 0; i < 25; i++) {
         neat.trainingRegressionTracker.recordRegression(`uuid-${i}`);
@@ -147,9 +146,9 @@ Deno.test(
 
 Deno.test(
   "a per-creature regression skip is reported as an event (Issue #3779)",
-  async () => {
+  () => {
     const skips: TrainingSkippedEvent[] = [];
-    await withNeat({
+    withNeat({
       populationSize: 4,
       skipTrainingAfterConsecutiveRegressions: 2,
       onTrainingEvent: (event: TrainingEvent) => {

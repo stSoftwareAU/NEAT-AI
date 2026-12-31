@@ -10,9 +10,9 @@
 import { assert } from "@std/assert";
 import { Creature, type CreatureExport } from "../../mod.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
-import { coreSquashOptions } from "@mutate/CoreOptions.ts";
-import { usualConfig } from "@config/NeatConfig.ts";
-import { takeMutationTurn } from "@mutate/MutationTurn.ts";
+import { Mutation } from "@neat/Mutation.ts";
+import { createNeatConfig } from "@config/NeatConfig.ts";
+import { Mutator } from "@neat/Mutator.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 
 function createTestCreature(): Creature {
@@ -49,10 +49,14 @@ function createTestCreature(): Creature {
   return Creature.fromJSON(json);
 }
 
-function modSquash(creature: Creature): boolean {
-  const options = coreSquashOptions(undefined, usualConfig());
-  return takeMutationTurn(creature, [{ operator: "MOD_SQUASH" }], options)
-    .changed;
+/** Changes a squash, as a run does that allows only these. */
+function squashes(
+  allowedSquashes: string[],
+): (creature: Creature) => boolean {
+  const mutator = new Mutator(
+    createNeatConfig({ squashBudget: { allowedSquashes } }),
+  );
+  return (creature) => mutator.mutateCreature(creature, Mutation.MOD_SQUASH);
 }
 
 Deno.test("ModSquash: never emits a disallowed squash when a budget is set", () => {
@@ -61,10 +65,10 @@ Deno.test("ModSquash: never emits a disallowed squash when a budget is set", () 
     // IDENTITY / RELU are not all in the allow-list) so at least some
     // mutations must move onto allowed squashes only.
     const allowed = ["TANH", "ReLU", "SELU"];
-    Activations.setAllowedSquashes(allowed);
     const allowedSet = new Set(allowed);
 
     const creature = createTestCreature();
+    const modSquash = squashes(allowed);
 
     for (let i = 0; i < 300; i++) {
       modSquash(creature);
@@ -93,10 +97,10 @@ Deno.test("ModSquash: never emits a disallowed squash when a budget is set", () 
 Deno.test("ModSquash: with a two-squash budget the population converges to allowed set", () => {
   try {
     const allowed = ["TANH", "ReLU"];
-    Activations.setAllowedSquashes(allowed);
     const allowedSet = new Set(allowed);
 
     const creature = createTestCreature();
+    const modSquash = squashes(allowed);
 
     // Enough iterations that every mutable neuron is very likely reassigned.
     const observed = new Set<string>();

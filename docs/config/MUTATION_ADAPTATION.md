@@ -171,10 +171,10 @@ flowchart LR
     W -.->|"reference cohort"| R
 ```
 
-**Measured** on the synthetic convergence harness
-`bench/MCMCAdvantageConvergence.ts` (population 32, 500 iterations, 12 seeded
-trials). Higher mean score is better; the cost-scale sweep multiplies the whole
-objective while holding the temperature curriculum fixed:
+**Measured** on a synthetic convergence harness, since removed (population 32,
+500 iterations, 12 seeded trials). Higher mean score is better; the cost-scale
+sweep multiplies the whole objective while holding the temperature curriculum
+fixed:
 
 | Mode              | mean score | acceptance | mean score at ×1 / ×1 000 / ×1 000 000 |
 | ----------------- | ---------- | ---------- | -------------------------------------- |
@@ -206,7 +206,7 @@ _sees_, and shrinking it would flatten the gradient the new structure needs.
 | Option                         | Type      | Default | Description                                                                                                                                                    |
 | ------------------------------ | --------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `structuralWeightScale`        | `number`  | `1`     | Scale passed to `Synapse.randomWeight()` for the outward synapse of `AddNeuron`, and for `AddConnection` on the main mutation path. Must be greater than zero. |
-| `structuralNewbornGraceRounds` | `integer` | `0`     | Compaction passes a newly inserted neuron is exempt from `compactUnused` removal (min: 0).                                                                     |
+| `structuralNewbornGraceRounds` | `integer` | `0`     | Trainings that a newly inserted neuron is safe from being left out of the smaller copy (min: 0).                                                               |
 
 Both defaults reproduce the historical behaviour exactly, bit-for-bit on a fixed
 seed.
@@ -214,32 +214,27 @@ seed.
 ```ts
 const config = createNeatConfig({
   // Near-identity initialisation, matching the creative-thinking path's
-  // 1 / synapseCount scale, with one compaction pass of newborn protection.
+  // 1 / synapseCount scale, with one training of newborn protection.
   structuralWeightScale: 0.0001,
   structuralNewbornGraceRounds: 1,
 });
 ```
 
-**Why the grace period is needed.** `compactUnused` ranks hidden neurons by
-`|activation range| × min(maxOutgoingWeight, 1) − plankConstant × fanIn` and
-removes the smallest. A neuron with a near-zero outward weight scores ~0, so it
-is the _first_ candidate — it would be compacted away before the gradient step
-that was meant to give it a job. `structuralNewbornGraceRounds` tags the newborn
-so compaction skips it. The budget is spent one round at a time, on every
-lineage that leaves a training round: `compactUnused` spends a round on the
-compacted copy it returns, the training teardown spends a round on the trained
-(uncompacted) creature, and — when `compactUnused` found nothing to remove and
-the teardown fell back to `compactVariants` — the teardown spends a round on
-that fallback creature too. No lineage that completes a training round can end
-up exempt from compaction for the rest of the run. A run the native trainer
+**Why the grace period is needed.** After a training, Rust makes a smaller copy
+of the creature without the hidden neuron that did least. It ranks them by
+`|activation range| × min(maxOutgoingWeight, 1) − plankConstant × fanIn`. A
+neuron with a near-zero outward weight scores ~0, so it is the _first_ candidate
+— it would go before the gradient step that was meant to give it a job.
+`structuralNewbornGraceRounds` tags the newborn so that this choice skips it.
+The trained creature, its trace and the smaller copy each spend one round of it,
+so no neuron stays exempt for the rest of the run. A run that the trainer
 stopped with no completed epoch and unchanged weights trained nothing, so it
 returns the input creature with its grace unspent (Issue #4394).
 
 > [!NOTE]
-> The grace is honoured by `compactUnused` only. When `compactUnused` finds no
-> removal candidate at all, both training paths fall back to `compactVariants`,
-> which prunes structurally rather than by activation trace and has no newborn
-> awareness.
+> The grace counts only in that choice. When no neuron did little enough to go,
+> the smaller copy comes from the exact folds of `compactVariants` instead. They
+> go by structure rather than by activation, and have no newborn awareness.
 
 ```mermaid
 flowchart LR
@@ -248,7 +243,7 @@ flowchart LR
     B --> C[Scores level with parent]
     C --> D[Selected for training]
     D --> E[Backprop learns the residual F]
-    B -.->|grace skips it| F[compactUnused]
+    B -.->|grace skips it| F[Choice of the least used neuron]
     F -.->|grace spent| G[Ordinary removal candidate]
 ```
 
@@ -427,8 +422,8 @@ on 3973, the null arm wins on 17. That is why the operator ships **off by
 default**: switch it on alongside a measurement on your own workload.
 
 > [!NOTE]
-> `skipConnectionRate` is not damped for large creatures. `selectMutationMethod`
-> applies the rate before the `adaptiveMutationThresholds` weight/bias
+> `skipConnectionRate` is not damped for large creatures. The choice of a
+> mutation applies the rate before the `adaptiveMutationThresholds` weight/bias
 > preference and before the `large` creature topology-expansion suppression, and
 > `isTopologyMutation` reports `ADD_SKIP_CONN` as structural, so MCMC accepts it
 > unconditionally like every other topology mutation. A rate of `0.1` on a
@@ -517,10 +512,6 @@ exists to exclude, and `TANH` saturates to an exactly-zero derivative at the
 magnitudes this run reaches. Reproduce with:
 
 ```bash
-# Step 1: what the existing SquashEffectivenessTracker roles can see of the run.
-deno task bench:squash-bias --step1 true \
-  --output docs/evidence/deep-chain-squash-bias-3974-step1.md
-
 # Draws aimed at the run — the mechanism.
 deno task bench:squash-bias --focus chain --mutations 100 --population 4 \
   --samples 16 --output docs/evidence/deep-chain-squash-bias-3974-chain.md
@@ -531,13 +522,12 @@ deno task bench:squash-bias --focus any --mutations 2000 --population 4 \
   --output docs/evidence/deep-chain-squash-bias-3974-uniform.md
 ```
 
-**Step 1 — the tracker cannot see the run.** #2457's
-`SquashEffectivenessTracker` buckets a neuron by `layer × fan-in` and by nothing
-else, so chain membership is not expressible in a role at all. On the GRQ
-creature 26 of the run's 28 members land in three `mid` roles holding 1,229
-mutable neurons between them, 0.8–3.4% of each. Tuning `minSamples` or
-`boltzmannBeta` cannot recover a distinction the key does not carry, which is
-why Step 2 was built.
+**Step 1 — the squash record cannot see the run.** #2457's record of which
+squashes work buckets a neuron by `layer × fan-in` and by nothing else, so chain
+membership is not expressible in a role at all. On the GRQ creature 26 of the
+run's 28 members land in three `mid` roles holding 1,229 mutable neurons between
+them, 0.8–3.4% of each. Tuning `minSamples` or `boltzmannBeta` cannot recover a
+distinction the key does not carry, which is why Step 2 was built.
 
 **The bias does change what is proposed.** Aimed at the run, blocking proposals
 fall from **5.8% (23 of 400)** to **1.3% (5 of 400)**.

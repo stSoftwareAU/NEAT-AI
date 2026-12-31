@@ -93,7 +93,7 @@ export function magnitudePenalty(value: number): number {
  * skipping non-finite entries.
  *
  * Core's `neat-core/src/score.rs` owns the aggregate, also used by the MCMC
- * path's `computeCreatureWeightBiasPenalty`.
+ * path's penalty in `neat-ai/src/mutation/acceptance.rs`.
  *
  * @param values - Weights and biases; signs are ignored
  * @returns The mean penalty in [0, 1), or 0 when there are no finite values

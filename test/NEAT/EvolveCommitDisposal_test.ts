@@ -17,11 +17,11 @@ import type { NeatOptions } from "../../src/config/NeatOptions.ts";
 import { Neat } from "../../src/NEAT/Neat.ts";
 import { evolve } from "../../src/NEAT/NeatEvolution.ts";
 import type { ResponseData } from "../../src/multithreading/workers/WorkerHandler.ts";
-import { WorkerHandler } from "../../src/multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "../../src/architecture/DataSet.ts";
+import { TestWorker } from "../_worker.ts";
 
 function createTestDataDir(): string {
   const records: DataRecordInterface[] = [];
@@ -65,7 +65,7 @@ function makeTrainingResult(id: string, uuids: Set<string>): ResponseData {
 
 Deno.test("evolve: a committed generation disposes the members it drops and keeps the ones it carries forward", async () => {
   const dataDir = createTestDataDir();
-  const workers = [new WorkerHandler(dataDir, "MSE", true)];
+  const workers = [new TestWorker(dataDir, "MSE")];
   const originalDispose = Creature.prototype.dispose;
 
   try {
@@ -131,7 +131,6 @@ Deno.test("evolve: a committed generation disposes the members it drops and keep
     }
   } finally {
     Creature.prototype.dispose = originalDispose;
-    await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
     for (const w of workers) {
       w.terminate();
     }

@@ -22,8 +22,12 @@ import {
   ConfigurationError,
   type ConfigurationErrorReason,
 } from "@errors/ConfigurationError.ts";
-import { enterDiscoveryNativeCall } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
+import { DatasetError, type DatasetErrorReason } from "@errors/DatasetError.ts";
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
+import {
+  ScorerStrictError,
+  type ScorerStrictReason,
+} from "@errors/ScorerStrictError.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
 import { getLogger } from "@utils/Logger.ts";
@@ -66,12 +70,39 @@ export const INSTALL_NEAT_AI =
 type NeatAiLibrary = Deno.DynamicLibrary<typeof NEAT_AI_SYMBOLS>;
 
 /** What `neat_ai_call` answers when it fails. */
-interface Failure {
-  kind: "invalid" | "file" | "option" | "analysis" | "panic";
+export interface Failure {
+  kind:
+    | "invalid"
+    | "file"
+    | "option"
+    | "data"
+    | "scorer"
+    | "analysis"
+    | "training"
+    | "threads"
+    | "panic"
+    | "overdue";
   message: string;
-  /** With `option`: why it was refused. */
-  why?: ConfigurationErrorReason | "OTHER";
+  /** With `option`, `data` and `scorer`: what is wrong. */
+  why?: string;
+  /** The file or folder a `file` or `data` failure is about. */
+  path?: string;
+  /** With `scorer`: the exit code of the scorer program, when it had one. */
+  exitCode?: number | null;
+  /** With `scorer`: what the program wrote to its standard error. */
+  stderr?: string;
 }
+
+type FileError = (message: string, path: string) => Error;
+
+/**
+ * Makes a call on another thread: sends its `lines`, the request and any creatures
+ * after it, and gives back those of the answer.
+ */
+export type Sender = (
+  call: string,
+  lines: unknown[],
+) => Promise<Generator<unknown>>;
 
 let library: NeatAiLibrary | undefined;
 
@@ -97,12 +128,7 @@ function neatAiLibrarySearchPaths(): string[] {
   ].filter((path): path is string => Boolean(path));
 }
 
-/**
- * The first library among `searched`, or undefined when there is none.
- *
- * Discovery's calls are in the same file, so
- * `ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts` finds it here too.
- */
+/** The first library among `searched`, or undefined when there is none. */
 export function findNeatAiLibrary(
   searched: string[] = neatAiLibrarySearchPaths(),
 ): string | undefined {
@@ -161,15 +187,19 @@ export function closeNeatAiLibrary(): void {
 /**
  * Makes one of the calls in `neat-ai/src/calls.rs` and returns its answer.
  *
+ * @param fileError - The error for a file Rust could not use; by default the
+ *   file is taken to be a cache.
  * @throws TopologyError when the request makes no sense, ConfigurationError or
  *   ValidationError when an option of evolution is refused, and DiscoveryError
- *   when a file cannot be used, the library fails or there is none.
+ *   when a file cannot be used (unless `fileError` says otherwise), the library
+ *   fails or there is none.
  */
 export function callNeatAi<Answer>(
   call: string,
   fields: Record<string, unknown>,
+  fileError?: FileError,
 ): Answer {
-  return send(call, [{ call, ...fields }]).next().value as Answer;
+  return send(call, [{ call, ...fields }], fileError).next().value as Answer;
 }
 
 /**
@@ -186,17 +216,52 @@ export function callNeatAiAbout<Answer>(
   base: CreatureExport,
   fields: Record<string, unknown>,
 ): { answer: Answer; creatures: Iterable<CreatureExport> } {
-  const lines = send(call, [{ call, ...fields }, base]);
+  return apart(send(call, [{ call, ...fields }, base]));
+}
+
+/**
+ * Makes a call that gives back creatures it wasn't sent. They come as they do
+ * from {@link callNeatAiAbout}.
+ *
+ * @throws what `callNeatAi` throws.
+ */
+export function callNeatAiForCreatures<Answer>(
+  call: string,
+  fields: Record<string, unknown>,
+): { answer: Answer; creatures: Iterable<CreatureExport> } {
+  return apart(send(call, [{ call, ...fields }]));
+}
+
+function apart<Answer>(
+  lines: Generator<unknown>,
+): { answer: Answer; creatures: Generator<CreatureExport> } {
   const answer = lines.next().value as Answer;
-  return { answer, creatures: lines as Iterable<CreatureExport> };
+  return { answer, creatures: lines as Generator<CreatureExport> };
 }
 
 /** The same as {@link callNeatAi} for a call that takes a while. */
 export async function callNeatAiAsync<Answer>(
   call: string,
   fields: Record<string, unknown>,
+  sendBy: Sender = sendAsync,
 ): Promise<Answer> {
-  const lines = await sendAsync(call, [{ call, ...fields }]);
+  const lines = await sendBy(call, [{ call, ...fields }]);
+  return lines.next().value as Answer;
+}
+
+/**
+ * The same as {@link callNeatAiAsync} for a call about `creatures`, one for each of
+ * the `candidates` in `fields` and in the same order.
+ */
+export async function callNeatAiOnEachAsync<Answer>(
+  call: string,
+  creatures: CreatureExport[],
+  fields: Record<string, unknown>,
+  sendBy: Sender = sendAsync,
+): Promise<Answer> {
+  // The call has no creature of its own, so none of the lines is for it.
+  const request = { call, creature: null, ...fields };
+  const lines = await sendBy(call, [request, ...creatures]);
   return lines.next().value as Answer;
 }
 
@@ -205,32 +270,18 @@ export async function callNeatAiAboutAsync<Answer>(
   call: string,
   base: CreatureExport,
   fields: Record<string, unknown>,
-): Promise<{ answer: Answer; creatures: Iterator<CreatureExport> }> {
-  const lines = await sendAsync(call, [{ call, ...fields }, base]);
-  const answer = lines.next().value as Answer;
-  return { answer, creatures: lines as Iterator<CreatureExport> };
+  sendBy: Sender = sendAsync,
+): Promise<{ answer: Answer; creatures: Generator<CreatureExport> }> {
+  return apart(await sendBy(call, [{ call, ...fields }, base]));
 }
 
-/**
- * The same as {@link send}, on another thread: this one goes on in the meantime.
- *
- * A worker whose end has begun is refused, because its memory would go while
- * the library still reads and writes it.
- */
-async function sendAsync(
+/** The same as {@link send}, on another thread: this one goes on in the meantime. */
+export async function sendAsync(
   call: string,
   lines: unknown[],
 ): Promise<Generator<unknown>> {
   const native = neatAi();
-  // Before the check, so that a teardown which begins in the meantime is seen.
   const request = encode(lines);
-  const release = enterDiscoveryNativeCall();
-  if (release === undefined) {
-    throw new DiscoveryError(
-      `${call} refused: worker teardown has begun`,
-      "FFI_CRASH",
-    );
-  }
   const buffer = new Uint8Array(BUFFER_BYTES);
   try {
     const status = await native.neat_ai_call_async(
@@ -242,12 +293,15 @@ async function sendAsync(
   } finally {
     // The other thread has only the address, which does not keep it in memory.
     void request.byteLength;
-    release();
   }
 }
 
 /** Sends `lines`, each as JSON, and reads the answer a line at a time. */
-function send(call: string, lines: unknown[]): Generator<unknown> {
+export function send(
+  call: string,
+  lines: unknown[],
+  fileError?: FileError,
+): Generator<unknown> {
   const native = neatAi();
   const request = encode(lines);
   const buffer = new Uint8Array(BUFFER_BYTES);
@@ -256,7 +310,7 @@ function send(call: string, lines: unknown[]): Generator<unknown> {
     BigInt(request.byteLength),
     buffer,
   );
-  return readAnswer(call, status, buffer, native);
+  return readAnswer(call, status, buffer, native, fileError);
 }
 
 function encode(lines: unknown[]) {
@@ -273,6 +327,7 @@ function readAnswer(
   status: number,
   buffer: Uint8Array<ArrayBuffer>,
   native: NeatAiLibrary["symbols"],
+  fileError?: FileError,
 ): Generator<unknown> {
   let answer: Generator<unknown>;
   try {
@@ -281,19 +336,34 @@ function readAnswer(
     native.neat_ai_buffer_free(buffer);
   }
   if (status === OK) return answer;
+  throw failed(call, answer.next().value as Failure, fileError);
+}
 
-  const { kind, message, why } = answer.next().value as Failure;
+/** The error that says how `call` failed. */
+export function failed(
+  call: string,
+  { kind, message, why, path, exitCode, stderr }: Failure,
+  fileError: FileError = (message) =>
+    new DiscoveryError(message, "CACHE_UNUSABLE"),
+): Error {
   switch (kind) {
     case "invalid":
-      throw new TopologyError(message, "INVALID_STATE");
+      return new TopologyError(message, "INVALID_STATE");
     case "file":
-      throw new DiscoveryError(message, "CACHE_UNUSABLE");
+      return fileError(message, path ?? "");
     case "option":
-      throw why === undefined || why === "OTHER"
+      return why === undefined || why === "OTHER"
         ? new ValidationError(message, "OTHER")
-        : new ConfigurationError(message, why);
+        : new ConfigurationError(message, why as ConfigurationErrorReason);
+    case "data":
+      return new DatasetError(message, why as DatasetErrorReason, path ?? "");
+    case "scorer":
+      return new ScorerStrictError(message, why as ScorerStrictReason, {
+        exitCode: exitCode ?? undefined,
+        stderr,
+      });
     default:
-      throw new DiscoveryError(`${call} failed: ${message}`, "FFI_CRASH");
+      return new DiscoveryError(`${call} failed: ${message}`, "FFI_CRASH");
   }
 }
 

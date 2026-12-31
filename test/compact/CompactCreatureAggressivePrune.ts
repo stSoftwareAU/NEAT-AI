@@ -6,7 +6,6 @@ import {
   compactCreature,
   compactCreatureVariants,
 } from "@compact/CompactCreature.ts";
-import { selectCompactVariant } from "@compact/CompactVariants.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
 // Issue #3038: the aggressive compaction variant speculatively prunes
@@ -17,7 +16,8 @@ import { initWasmForTests } from "../_initWasm.ts";
 
 // Primitive pruning contracts execute in core's compact_aggressive_prune.rs:
 // aggressive_maximum, aggressive_frozen and aggressive_last_input captures.
-// This suite retains the public variant selection and safe-floor contracts.
+// This suite retains the public safe-floor contract; Rust chooses between the
+// two after a training (`neat-ai/src/training/smaller.rs`).
 const TINY = 1e-6; // below the canonical default threshold (1e-3)
 
 /**
@@ -101,28 +101,6 @@ Deno.test(
       CreatureUtil.makeUUID(variants.safe!),
       CreatureUtil.makeUUID(safeOnly!),
       "the safe floor is identical with or without the aggressive pass",
-    );
-  },
-);
-
-Deno.test(
-  "compactCreatureVariants: a harmful aggressive prune is rejected by selection",
-  async () => {
-    await initWasmForTests();
-
-    const variants = compactCreatureVariants(
-      aggressivelyPrunableCreature(),
-      false,
-    );
-
-    // Construct the prune to hurt the score: the safe floor scores higher.
-    variants.safe!.score = 10;
-    variants.aggressive!.score = 5;
-
-    assertEquals(
-      selectCompactVariant(variants),
-      variants.safe,
-      "score-gated selection falls back to the safe floor",
     );
   },
 );

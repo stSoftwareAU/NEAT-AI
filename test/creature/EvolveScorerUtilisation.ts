@@ -3,7 +3,7 @@
  * scorer-utilisation totals alongside `phaseTimingTotals` (Issue #3234).
  *
  * The run-level totals must match the backend `quality.sh` selected: WASM
- * comparison runs score on the per-creature path (zero batch invocations);
+ * comparison runs score on the library (zero batch invocations);
  * the default rust_scorer run batch-scores `forwardOnly` creatures. The
  * counts must also accumulate across generations — `generations` matches the
  * number of `generation_complete` events.
@@ -15,7 +15,7 @@ import type {
   GenerationCompleteEvent,
   TrainingEvent,
 } from "@config/TrainingEvent.ts";
-import { getEnvRustScorerConfig } from "../../src/score/RustScorerBridge.ts";
+import { createNeatConfig } from "@config/NeatConfig.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
 Deno.test("evolveDataSet returns run-level scorerUtilisation", async () => {
@@ -62,7 +62,7 @@ Deno.test("evolveDataSet returns run-level scorerUtilisation", async () => {
     assertEquals(value, Math.trunc(value), `${name} must be an integer`);
   }
 
-  const rust = getEnvRustScorerConfig();
+  const rust = createNeatConfig({}).rustScorer;
   assert(
     util.creaturesBatchScored + util.creaturesPerCreatureScored > 0,
     "creatures must be scored on at least one backend",
@@ -89,7 +89,7 @@ Deno.test("evolveDataSet returns run-level scorerUtilisation", async () => {
     );
     assert(
       util.creaturesPerCreatureScored > 0,
-      "creatures must be scored on the per-creature path",
+      "the library must score the creatures",
     );
   }
 });

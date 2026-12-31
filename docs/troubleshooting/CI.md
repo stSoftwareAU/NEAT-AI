@@ -272,40 +272,6 @@ The gate's decision logic is unit-tested in
 `test/ci/CoverageShardArtifactPaths.ts` fails CI if a hidden path is ever
 re-introduced into the shard artifact.
 
-## 🧱 Native engine caches (Issue #4407)
-
-The commit-pinned Rust engines the native tests load are restored from the
-Actions cache, or built on a miss, by the local composite action
-`.github/actions/native-engine`. It covers the NEW and LEGACY
-`libneat_ai_backpropagation.so` libraries. The workflows `coverage.yaml` and
-`native-backprop.yml` call it. NEAT-AI-Discovery is not one of them: it is part
-of `libneat_ai`, which `coverage.yaml` builds once and hands to every shard.
-
-- **Key.**
-  `native-<engine>-<rev>-<runner OS>-<ImageOS>-<arch>-<rustc version>-<RUSTFLAGS>-<script hash>`.
-  Any change to the pin, the runner image, the compiler, the flags or the build
-  script misses the cache.
-- **Pins.** The two commits and the portable `RUSTFLAGS` live in the `prepare`
-  step of `.github/actions/native-engine/action.yml`. The build commands live in
-  `scripts/native_engine.sh`. The workflows hold no pin of their own.
-- **Who writes.** Only a push to Develop saves. On each Develop push the
-  `seed-native-engines.yml` workflow builds and saves either engine whose key is
-  not cached yet. A pull request restores the Develop cache and never writes
-  one.
-- **Moving a pin.** The pull request that moves a pin misses the cache and
-  builds from source. Its build is not saved, so later runs on that branch build
-  again. The seed run after the pin merges to Develop saves the new engine.
-
-```mermaid
-flowchart TD
-    A["Workflow calls the native-engine action"] --> B{"Cache key hit?"}
-    B -- "yes" --> C["Use the cached engine; skip the build"]
-    B -- "no" --> D["Build from the pinned commit"]
-    D --> E{"Push to Develop?"}
-    E -- "yes" --> F["Save to the Actions cache"]
-    E -- "no (pull request)" --> G["Use the build; do not save"]
-```
-
 ## 🔧 quality.sh failures
 
 The `quality.sh` script runs these steps in order:
@@ -323,10 +289,10 @@ The `quality.sh` script runs these steps in order:
 ### 🦀 `ScorerStrictError` during `deno test` (Issue #3815)
 
 A `rust_scorer` exec or parse failure throws instead of logging a warning and
-falling back to WASM scoring. The failure text carries the scorer's stderr
-verbatim under a `--- rust_scorer stderr ---` heading — read that first: it is
-the real fault, and a fallback would otherwise have reconciled an entirely dead
-native scoring path to a green run (Issue #3810).
+scoring another way. The failure text carries the scorer's stderr verbatim under
+a `--- rust_scorer stderr ---` heading — read that first: it is the real fault,
+and a fallback would otherwise have reconciled an entirely dead native scoring
+path to a green run (Issue #3810).
 
 **There is no longer an opt-out** (Issue #3871). Issue #3815 made the throw
 opt-in, Issue #3864 made it the default, and Issue #3871 deleted the degrading
@@ -336,12 +302,12 @@ an operator who asked for a degraded run instead of a failed one has to be told
 the choice no longer exists. `=1` is still accepted, as a no-op.
 
 A missing or too-old binary is still a graceful skip for the **library** — the
-request never reached the native engine, so the TypeScript/WASM engine serves
-it. `quality.sh` is stricter: `rust_scorer` is a hard requirement of the test
-run and the gate fails loud when it cannot be resolved from `PATH`,
-`--rust-scorer-bin=`, or a sibling `../NEAT-AI-scorer` checkout. The
-`--wasm-scorer` and `--test-both-scorers` comparison lanes were removed with the
-fallback; passing either now names the removal and exits 1.
+request never reached the program, so `libneat_ai` scores instead. `quality.sh`
+is stricter: `rust_scorer` is a hard requirement of the test run and the gate
+fails loud when it cannot be resolved from `PATH`, `--rust-scorer-bin=`, or a
+sibling `../NEAT-AI-scorer` checkout. The `--wasm-scorer` and
+`--test-both-scorers` comparison lanes were removed with the fallback; passing
+either now names the removal and exits 1.
 
 **A corrupt dataset is not a `ScorerStrictError`** (Issue #3831). `evaluateDir`
 checks each `.bin` file's length against the record size before the native

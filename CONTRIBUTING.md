@@ -69,13 +69,10 @@ flowchart LR
   deno --version   # Must be 2.x or later
   ```
 
-- **Rust toolchain** — Install via [rustup](https://rustup.rs/). `trainDir` runs
-  only on `libneat_ai_backpropagation` from
-  [NEAT-AI-Backpropagation](https://github.com/stSoftwareAU/NEAT-AI-Backpropagation)
-  (Issue #4241), so the test suite needs that library. Clone it beside this
-  repository (`../NEAT-AI-Backpropagation`) and `./quality.sh` builds it, or
-  point `NEAT_AI_BACKPROP_LIB_PATH` at a built library. NEAT-AI's own library,
-  `libneat_ai`, needs it too.
+- **Rust toolchain** — Install via [rustup](https://rustup.rs/). Training and
+  much of evolution run in NEAT-AI's own Rust library, `libneat_ai`, so the test
+  suite needs it. `./quality.sh` builds it from `neat-ai/` (Issues #4489,
+  #4620).
 
 ### 🔧 Setup
 
@@ -120,9 +117,9 @@ To refresh the pinned artifacts:
 ### 🦀 The `neat-ai` Rust Library
 
 Parts of NEAT-AI are moving to Rust, in the crate at [`neat-ai/`](./neat-ai)
-([docs/RUST_LIBRARY.md](./docs/RUST_LIBRARY.md)). The discovery tests need its
-library, so [install Rust](https://rustup.rs/) and build it once, and again
-after changing it:
+([docs/RUST_LIBRARY.md](./docs/RUST_LIBRARY.md)). The discovery and training
+tests need its library, so [install Rust](https://rustup.rs/) and build it once,
+and again after changing it:
 
 ```bash
 cargo build --release
@@ -287,7 +284,7 @@ this repository's public actions. Private actions in another repository would
 need a token with read access there.
 
 Run the wrapper after changing a local composite action too. The runner requires
-pins for remote steps inside `setup-neat` and `native-engine` in each calling
+pins for remote steps inside a local action such as `setup-neat` in each calling
 workflow. The CLI follows `$/` references but skips workspace references (`./`).
 The wrapper uses `$/` for those calls in a temporary copy so the CLI includes
 their dependencies. The actual workflows keep loading the checked-out actions
@@ -353,11 +350,9 @@ The quality gate runs (see `quality.sh` for the canonical step list):
 4. Bash script syntax checks
 5. Type checking (`deno check`)
 6. WASM package sync from pinned NEAT-AI-core (`./build.sh --verify-only`)
-7. Native `libneat_ai_backpropagation` build and load check (required by
-   `trainDir`, Issue #4241)
-8. NEAT-AI's own Rust library: its checks and tests, then a build of
+7. NEAT-AI's own Rust library: its checks and tests, then a build of
    `libneat_ai`
-9. All tests in parallel (`DENO_JOBS` sized from host RAM so each worker can
+8. All tests in parallel (`DENO_JOBS` sized from host RAM so each worker can
    keep an 8 GB heap; a 24 GB laptop gets one worker). `--trace-leaks` is on
    only when the host has ≥ 32 GiB; set `QUALITY_TRACE_LEAKS=1` to force it. If
    the runner is jetsammed (`Killed: 9`), leftover files in

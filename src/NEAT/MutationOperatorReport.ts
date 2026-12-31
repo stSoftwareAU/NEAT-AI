@@ -6,22 +6,24 @@
  * the report on `generation_complete` without pulling the evolution graph into
  * the config layer.
  *
- * The aggregate `MCMCDiagnostics` counters (Issue #2201) answer "how often was
- * a mutation accepted?" but not "which operator was rejected?". This report is
- * the per-operator breakdown: it distinguishes an operator that never changed
+ * A single acceptance rate answers "how often was a mutation accepted?" but not
+ * "which operator was rejected?". `neat-ai/src/mutation/report.rs` counts per
+ * operator: it distinguishes an operator that never changed
  * anything (`noChange`) from one whose change was thrown away (`reverted` /
  * `rejected`), and records the score-delta distribution and depth bucket of the
  * structural changes that did survive.
  */
-
-import type { LayerBucket } from "@neat/LayerBucket.ts";
 
 /**
  * Depth bucket of a mutation site. `unknown` covers operators that do not
  * name a neuron site (weight/bias mutations) and sites that could not be
  * resolved.
  */
-export type MutationDepthBucket = LayerBucket | "unknown";
+export type MutationDepthBucket =
+  | "input-adjacent"
+  | "mid"
+  | "output-adjacent"
+  | "unknown";
 
 /** Every bucket a mutation site can fall into, in report order. */
 export const MUTATION_DEPTH_BUCKETS: readonly MutationDepthBucket[] = Object
@@ -127,9 +129,7 @@ export interface MutationOperatorSummary {
 /**
  * Aggregate Metropolis-Hastings decision counts for the generation.
  *
- * These are per-*decision*, not per-operator, so they reconcile exactly with
- * `MCMCDiagnostics.getGenerationStats()`. A discrepancy means attribution is
- * dropping or double-counting decisions.
+ * These are per-*decision*, not per-operator.
  */
 export interface MutationMcmcTotals {
   /** Decisions taken (accepted + rejected). */
@@ -180,7 +180,7 @@ export interface MutationAttributionSummary {
 export interface MutationOperatorReport {
   /** Operator name (e.g. `ADD_NODE`) → its outcome counters. */
   readonly operators: Readonly<Record<string, MutationOperatorSummary>>;
-  /** Aggregate M-H decisions, for reconciliation against `MCMCDiagnostics`. */
+  /** Aggregate M-H decisions. */
   readonly mcmc: MutationMcmcTotals;
   /** Attribution bookkeeping, including the multi-operator ambiguity note. */
   readonly attribution: MutationAttributionSummary;

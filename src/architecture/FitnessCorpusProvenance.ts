@@ -5,8 +5,7 @@
  * directory a run is given. The cheaper-fidelity knob therefore lives in the
  * data pipeline, not in the scorer argv: NEAT-AI-Refinery publishes a sampled
  * corpus, and evolution is pointed at that directory instead of the full one.
- * `RustScorerConfig`, `RustScorerBridge` and `BatchRustScorerBridge` are
- * untouched by that choice — the directory is the only thing that changes.
+ * No option changes with that choice — the directory is the only thing that does.
  *
  * The cost of that simplicity is ambiguity: two directories of `.bin` files
  * look identical, so a run cannot say which fidelity produced its score. A
@@ -30,8 +29,9 @@
  *    class Issue #3234 forbids.
  *
  * This is **not** `trainingSampleRate`. That option
- * (`src/architecture/training/TrainingSetup.ts`) samples records for
- * **backpropagation** and never reaches the scoring path. See
+ * (resolved and applied in `neat-ai/src/training/`, `settings.rs` and
+ * `request.rs`) samples records for **backpropagation** and never reaches the
+ * scoring path. See
  * [`docs/config/TRAINING.md`](../../docs/config/TRAINING.md).
  *
  * @module FitnessCorpusProvenance
@@ -362,7 +362,7 @@ export function readFitnessCorpusProvenance(
   };
 }
 
-/** Extension the training path treats as corpus data (`dataFiles`). */
+/** Extension treated as corpus data (`dataFiles`). */
 const CORPUS_EXTENSION = ".bin";
 
 /**
@@ -375,7 +375,7 @@ const CORPUS_EXTENSION = ".bin";
  *
  * Every `.bin` in the directory is measured, not just the one the manifest
  * names: fitness reads the whole directory
- * ({@link module:architecture/training/TrainingSetup.dataFiles}), so a leftover
+ * ({@link module:architecture/DatasetIO.dataFiles}), so a leftover
  * shard beside the published corpus is scored even though the manifest never
  * mentions it. Weighing only the named file would pass a directory holding
  * twice the records it claims.

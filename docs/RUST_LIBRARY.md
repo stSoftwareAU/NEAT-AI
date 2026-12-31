@@ -105,7 +105,8 @@ recording, the choice of neurons to look at and the analysis of them
 around them ([#4472](https://github.com/stSoftwareAU/NEAT-AI/issues/4472)), and
 the replay of what helped before
 ([#4473](https://github.com/stSoftwareAU/NEAT-AI/issues/4473)), parts of #4455.
-From #4456 it has fine tuning
+From #4456 it has the training orchestration
+([#4489](https://github.com/stSoftwareAU/NEAT-AI/issues/4489)), fine tuning
 ([#4491](https://github.com/stSoftwareAU/NEAT-AI/issues/4491)) and Intelligent
 Design ([#4492](https://github.com/stSoftwareAU/NEAT-AI/issues/4492)). The
 options of evolution
@@ -118,7 +119,39 @@ So did the budgets
 each species and of each kind of creature, and how long a run and its training
 tasks may take. Then came the breeding of a generation
 ([#4500](https://github.com/stSoftwareAU/NEAT-AI/issues/4500)): who lives on as
-they are, who breeds with whom, and in which order.
+they are, who breeds with whom, and in which order. The latest is the saving of
+the population ([#4504](https://github.com/stSoftwareAU/NEAT-AI/issues/4504)).
+
+Native Rust callers use the public `training` modules: `training::run` trains a
+creature from a folder of data, and the others hold the dataset policy,
+settings, outcomes, finalisation and trace alignment. The JSON handlers call
+those same functions. The host still supplies the live-creature adapters; shared
+newborn-grace arithmetic is re-exported from core rather than copied.
+
+### What a run can be resumed from
+
+`neat_ai::checkpoint` saves a population as a folder with one file per creature,
+and loads it again with the fittest one as its champion. A run that starts from
+such a folder has:
+
+- **Each creature whole:** its structure, biases and weights, its score and
+  error, all its tags, what it remembers of its past changes, and the version
+  that wrote it.
+- **How far the warm-up is:** the generation count, as a tag on each creature.
+
+The rest starts afresh, as it did in TypeScript:
+
+| Not saved                                        | What the next run does                          |
+| ------------------------------------------------ | ----------------------------------------------- |
+| Species, and how long each has been stuck        | Sorts the creatures again, with no history      |
+| Training and discovery tasks that were under way | Schedules new ones                              |
+| The state of the random numbers                  | Starts from `seed`, or from a new one           |
+| The time used, and the number of generations     | Has the whole `timeoutMinutes` and `iterations` |
+| The course of the score, and the plateau check   | Begins a new one                                |
+| Rates that adapt during a run                    | Go back to the options                          |
+
+What discovery learnt is not part of this. Its success and failure caches are
+folders of their own, which any run can read.
 
 ## 🔌 The smallest public interface
 
@@ -211,8 +244,13 @@ Both routes are in use today.
 
 - **One native library, not one per engine.** `libneat_ai` holds the crate and
   the engines that it calls. When a step moves to the crate, TypeScript stops
-  opening that engine's own library. NEAT-AI-Discovery is the first engine in it
-  ([#4471](https://github.com/stSoftwareAU/NEAT-AI/issues/4471)).
+  opening that engine's own library. NEAT-AI-Discovery was the first engine in
+  it ([#4471](https://github.com/stSoftwareAU/NEAT-AI/issues/4471)), and
+  NEAT-AI-Backpropagation is the second
+  ([#4620](https://github.com/stSoftwareAU/NEAT-AI/issues/4620)).
+- **The engines and the crate pin the same NEAT-AI-core.** Otherwise the library
+  would hold two copies of it, and a creature from one is not the same type as a
+  creature from the other.
 - **It is installed like the other engines.** `./scripts/runlib.sh` builds the
   library and puts it in `~/.cargo/lib/`. `NEAT_AI_LIB_PATH` names another
   place. The package on JSR does not carry it.

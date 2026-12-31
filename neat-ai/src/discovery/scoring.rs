@@ -145,14 +145,18 @@ impl Scoring<'_> {
             self.control.journal.say(Level::Warn, warning);
             error = WORST_ERROR;
         }
-        let structure = creature.structure();
-        let refused = |cause: ScoreError| {
-            Error::Analysis(format!("a creature cannot be given a score: {cause}"))
-        };
-        let components = compute_score_components(structure).map_err(refused)?;
-        let version = structure.semantic_version.as_deref();
-        let score = calculate_score(error, &components, self.cost_of_growth, version);
-        let score = score.map_err(refused)?;
+        let score = score_of(creature, error, self.cost_of_growth)?;
         Ok(Some(Score { error, score }))
     }
+}
+
+/// The score of `creature` with this mean `error`, less `cost_of_growth` for each
+/// neuron and synapse.
+pub(crate) fn score_of(creature: &Creature, error: f64, cost_of_growth: f64) -> Result<f64, Error> {
+    let refused =
+        |cause: ScoreError| Error::Analysis(format!("a creature cannot be given a score: {cause}"));
+    let structure = creature.structure();
+    let components = compute_score_components(structure).map_err(refused)?;
+    let version = structure.semantic_version.as_deref();
+    calculate_score(error, &components, cost_of_growth, version).map_err(refused)
 }

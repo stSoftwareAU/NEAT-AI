@@ -98,10 +98,8 @@ Deno.bench({
 //   ? >10 µs per call? Depends on output size (small outputs < 1 µs)
 //   ✗ Caching layer? NO
 //
-// Verdict: ALREADY IN WASM. The fused batch loss functions
-// (mseSumBatchPacked, etc.) in wasm_activation/src/loss.rs are used for
-// all forward-only creatures via evaluateDir(). JS cost functions are
-// only a fallback for unsupported cost types or non-forward-only networks.
+// Verdict: ALREADY IN RUST. The library scores with every built-in cost function.
+// The JS cost functions are only for a caller's own and for output ranges.
 // ═══════════════════════════════════════════════════════════════════════════
 
 Deno.bench({

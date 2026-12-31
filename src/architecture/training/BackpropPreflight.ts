@@ -1,66 +1,39 @@
 /**
  * Start-up checks for a run that trains (Issues #4262, #4309). Without them,
  * `evolveDir` kept evolving while every scheduled training task only logged an
- * error: once when `libneat_ai_backpropagation` cannot be loaded (#4262), and
- * on every task when the run's cost is one the Rust trainer does not take
- * (#4309).
+ * error: with a cost that the Rust trainer does not take, or with a `libneat_ai`
+ * that cannot train.
  *
  * @module BackpropPreflight
  */
 
 import { RustTrainDirError } from "../../errors/RustTrainDirError.ts";
-import {
-  checkNativeBackpropLoadable,
-  defaultNativeBackpropSearchOptions,
-  type NativeBackpropSearchOptions,
-  unsupportedTrainCostMessage,
-} from "./NativeBackpropLibrary.ts";
+import { trainingCheck } from "./RustTrainingPolicy.ts";
 
 /**
- * Return when the run does not train (`trainPerGen <= 0`), or when it trains
- * with a cost the Rust trainer takes and the library loads. The cost is
- * checked first and needs no library, so a run with an unsupported cost is
- * refused for the cost even when the library is missing (Issue #4309).
+ * Returns when the run does not train (`trainPerGen <= 0`), or when `libneat_ai`
+ * can train with its cost.
  *
  * @throws RustTrainDirError `COST`, naming the cost and the supported costs.
- * @throws RustTrainDirError `LIBRARY_MISSING`, naming the paths searched.
+ * @throws RustTrainDirError `LIBRARY_MISSING` when the `libneat_ai` that was
+ *   found is too old for this package.
+ * @throws DiscoveryError `LIBRARY_NOT_FOUND` when there is no `libneat_ai`.
  */
 export function assertBackpropReadyForRun(
   entryPoint: string,
   trainPerGen: number,
   costName: string,
-  options?: NativeBackpropSearchOptions,
 ): void {
   if (trainPerGen <= 0) return;
 
-  const costMessage = unsupportedTrainCostMessage(costName);
-  if (costMessage !== undefined) {
+  const refusal = trainingCheck(costName, true, {});
+  if (refusal !== undefined) {
     throw new RustTrainDirError(
       `${entryPoint}: trainPerGen is ${trainPerGen}, so every generation ` +
-        `trains on libneat_ai_backpropagation, which cannot take this run: ` +
-        `${costMessage}. Use one of those costs, or set trainPerGen: 0 to ` +
+        `trains on the Rust trainer, which cannot take this run: ` +
+        `${refusal.message}. Use one of those costs, or set trainPerGen: 0 to ` +
         `evolve without backprop.`,
-      "COST",
+      refusal.reason,
     );
   }
-
-  const check = checkNativeBackpropLoadable(
-    options ?? defaultNativeBackpropSearchOptions(),
-  );
-  if (check.loadable) return;
-
-  const problem = check.path === undefined
-    ? "was not found"
-    : `failed to load from ${check.path}: ${check.cause}`;
-  throw new RustTrainDirError(
-    `${entryPoint}: trainPerGen is ${trainPerGen}, so every generation trains ` +
-      `on libneat_ai_backpropagation, but it ${problem}. Searched: ${
-        check.searched.join(", ")
-      }. Build it with \`cargo build --release -p neat_ai_backpropagation\` ` +
-      `in NEAT-AI-Backpropagation and point NEAT_AI_BACKPROP_LIB_PATH at the ` +
-      `library (or its directory), or put it in one of the searched ` +
-      `locations; the process also needs --allow-ffi. Set trainPerGen: 0 to ` +
-      `evolve without backprop.`,
-    "LIBRARY_MISSING",
-  );
 }

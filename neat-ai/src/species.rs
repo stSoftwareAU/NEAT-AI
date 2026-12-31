@@ -203,6 +203,11 @@ impl Genus {
         &self.species[self.creatures[place].species]
     }
 
+    /// The place of the creature called `uuid`, if it is there.
+    pub fn place_of(&self, uuid: &str) -> Option<usize> {
+        self.by_creature.get(uuid).copied()
+    }
+
     /// The species with the `key`, if there is one.
     pub fn species_with(&self, key: &str) -> Option<&Species> {
         self.by_key.get(key).map(|&at| &self.species[at])

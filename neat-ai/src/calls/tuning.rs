@@ -81,7 +81,7 @@ pub(super) fn start(request: &Request) -> Answer {
         fittest,
         peers,
         size(request)?,
-        request.flag("feedbackLoop"),
+        request.truthy("feedbackLoop"),
         step(request)?,
     )?;
     let Some(mut generation) = generation else {
@@ -140,7 +140,7 @@ pub(super) fn result(request: &Request) -> Answer {
     let control = control(request.text("run")?);
     let source = scored(request, "source", "score")?;
     let trained = scored(request, "trained", "trainedScore")?;
-    let mut tuner = Tuner::new(source, request.flag("feedbackLoop"), step(request)?);
+    let mut tuner = Tuner::new(source, request.truthy("feedbackLoop"), step(request)?);
     let mut random = Random(request.seeded(0));
     let stopped = Cell::new(false);
     let stop = || {
@@ -148,7 +148,7 @@ pub(super) fn result(request: &Request) -> Answer {
         stopped.get()
     };
     let found = request.list("rounds", |round| {
-        let (count, backtrack) = (round.count("count")?, round.flag("backtrack"));
+        let (count, backtrack) = (round.count("count")?, round.truthy("backtrack"));
         tuner.improve(&trained, count, backtrack, &mut || random.next(), &stop)
     })?;
     let counts = found

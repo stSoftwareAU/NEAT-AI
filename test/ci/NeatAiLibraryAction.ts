@@ -1,8 +1,8 @@
 /**
- * Evolution, scoring and discovery run on this repository's own Rust library
- * (Issue #4494). Every job that runs one of them outside the coverage shards
- * builds it first, through one shared action. `CoverageBackpropEnv.ts` checks
- * how the shards get it.
+ * Evolution, training, scoring and discovery run on this repository's own Rust
+ * library (Issue #4494). Every job that runs one of them outside the coverage
+ * shards builds it first, through one shared action. The shards get the one that
+ * `neat-ai-lib` built.
  */
 import { assert, assertEquals } from "@std/assert";
 import { parse } from "@std/yaml";
@@ -22,7 +22,6 @@ const ACTION = "./.github/actions/neat-ai-library";
 const JOBS = [
   ["bench.yaml", "score-per-hour-regression"],
   ["coverage.yaml", "neat-ai-lib"],
-  ["native-backprop.yml", "native-deadline"],
 ];
 
 for (const [file, name] of JOBS) {

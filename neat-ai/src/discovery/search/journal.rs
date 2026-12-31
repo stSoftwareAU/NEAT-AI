@@ -11,7 +11,7 @@ pub(crate) struct Journal(Mutex<Log>);
 
 impl Journal {
     /// The lines since the last call, in order.
-    pub(super) fn take(&self) -> Log {
+    pub(crate) fn take(&self) -> Log {
         std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner))
     }
 

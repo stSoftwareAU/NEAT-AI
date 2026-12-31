@@ -8,16 +8,12 @@ import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { recordDirectory } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts";
 import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
-import {
-  adoptDiscoveryTeardownLatch,
-  DiscoveryTeardownLatch,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
-import { isRustGpuAvailable } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
-import { buildDiscoverResponsePayload } from "@multithreading/workers/WorkerProcessor.ts";
+import { buildDiscoverResponsePayload } from "@discovery/DiscoverResponse.ts";
+import { getGpuBackendInfo } from "@discovery/DiscoveryGpu.ts";
 import { chooseDiscoveryCompleteOutcome } from "@neat/DiscoveryOutcome.ts";
 import type { Logger } from "@utils/Logger.ts";
 
@@ -117,11 +113,6 @@ function toldOutcome(result: DiscoverResult): string {
   return chooseDiscoveryCompleteOutcome(buildDiscoverResponsePayload(result));
 }
 
-async function holdsSomething(folder: string): Promise<boolean> {
-  for await (const _ of Deno.readDir(folder)) return true;
-  return false;
-}
-
 Deno.test(
   "recordDirectory labels a pass that searched to the end as completed, or says that it had no GPU",
   HOW,
@@ -130,15 +121,15 @@ Deno.test(
       const result = await search();
       assertEquals(result.ID, creature.uuid);
       // Only a GPU can look for new synapses and neurons.
-      const gpu = await isRustGpuAvailable();
+      const { available } = await getGpuBackendInfo();
       assertEquals(
         result.analysisOutcome,
-        gpu ? "completed" : "native-analysis-unavailable",
+        available ? "completed" : "native-analysis-unavailable",
       );
       assertEquals(result.recordCoverage, undefined);
       assertEquals(
         toldOutcome(result),
-        gpu ? "no_change" : "analysis_incomplete",
+        available ? "no_change" : "analysis_incomplete",
       );
       // The search says this when all is done, after the last regular look.
       assertStringIncludes(lines.join("\n"), "Discovery Performance Summary");
@@ -217,57 +208,4 @@ Deno.test(
       creature.uuid = "../../escape";
       await assertRejects(search, TopologyError, "../../escape");
     }),
-);
-
-/** Runs `work` as a worker that can be told to end. */
-async function inWorker(
-  work: (latch: DiscoveryTeardownLatch) => Promise<void>,
-): Promise<void> {
-  const latch = new DiscoveryTeardownLatch();
-  adoptDiscoveryTeardownLatch(latch.buffer);
-  try {
-    await work(latch);
-  } finally {
-    adoptDiscoveryTeardownLatch(new DiscoveryTeardownLatch().buffer);
-  }
-}
-
-Deno.test(
-  "recordDirectory stops once the worker is about to end",
-  HOW,
-  () =>
-    inWorker((latch) =>
-      withData({ files: 50, records: 200_000 }, async ({ base, search }) => {
-        const begun = performance.now();
-        const searching = assertRejects(
-          () => search({ discoveryRustFlushRecords: 10_000 }),
-          DiscoveryError,
-          "worker teardown has begun",
-        );
-        // Until it has a folder it has not begun.
-        // deno-lint-ignore no-await-in-loop
-        while (!await holdsSomething(base)) {
-          // deno-lint-ignore no-await-in-loop
-          await new Promise((resolve) => setTimeout(resolve, 5));
-        }
-        latch.begin();
-        await searching;
-        assert(performance.now() - begun < 30_000);
-      })
-    ),
-);
-
-// The last one, because the process does not ask for the library again.
-Deno.test(
-  "recordDirectory labels an unavailable discovery library as skipped-discovery-unavailable",
-  HOW,
-  () =>
-    inWorker((latch) =>
-      withData({ files: 1, records: 4 }, async ({ lines, search }) => {
-        latch.begin();
-        const result = await search();
-        assertEquals(result.analysisOutcome, "skipped-discovery-unavailable");
-        assertStringIncludes(lines.join("\n"), "worker teardown has begun");
-      })
-    ),
 );

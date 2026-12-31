@@ -2,7 +2,7 @@
 
 One-off run/log evidence for parent **#3233**: the Rust native scorer's **batch
 path** was used and it scored many creatures in **one pass** over the training
-data. Regenerate with:
+data. Issue #4506 moved scoring to Rust and removed the script. It was run with:
 
 ```bash
 NEAT_AI_RUST_SCORER_BINARY_PATH=/abs/path/to/rust_scorer \

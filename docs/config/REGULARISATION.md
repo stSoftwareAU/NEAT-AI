@@ -51,52 +51,6 @@ Frozen synapses and neurons are skipped, and repair runs only when the matching
 regularisation is enabled. Selection keeps a repair step only when the score
 holds.
 
-## 📐 Output range constraints
-
-Issue #1620: Constrain evolution outputs to domain-specific ranges. When
-`outputRanges` is set, creatures whose outputs fall outside the specified
-`[min, max]` range receive a quadratic fitness penalty proportional to the
-excess, normalised by the range span.
-
-```ts
-const config = createNeatConfig({
-  outputRanges: [
-    { min: -0.35, max: 0.35 },
-    { min: -0.50, max: 0.50, penaltyWeight: 2 },
-  ],
-});
-```
-
-Each element maps to one output neuron, in order. Outputs without a
-corresponding entry are unconstrained.
-
-| Field           | Default | Min | Description                                           |
-| --------------- | ------- | --- | ----------------------------------------------------- |
-| `min`           | —       | —   | Minimum expected output value (inclusive)             |
-| `max`           | —       | —   | Maximum expected output value (inclusive, must ≥ min) |
-| `penaltyWeight` | `1.0`   | `0` | Multiplier for the out-of-range penalty               |
-
-**Penalty formula** (per output, per record):
-
-```
-penalty = penaltyWeight × (excess / rangeSpan)²
-```
-
-where `excess = max(0, min - value) + max(0, value - max)` and
-`rangeSpan = max - min`. The penalty is added to the evaluation error before
-averaging, so it directly reduces the creature's fitness score.
-
-When `outputRanges` is not specified (or empty), existing behaviour is
-completely unchanged.
-
-> [!IMPORTANT]
-> Issue #3854: the native `rust_scorer` has no output-range concept, so setting
-> `outputRanges` keeps dataset scoring on the TypeScript/WASM path — both the
-> per-creature and the once-per-generation batch route. Before that gate the
-> penalty was silently dropped whenever the native scorer was enabled. Expect
-> the slower path (and correct scores) when this option is in use; see
-> [Native scorer off-load](../api/COSTS_AND_ACTIVATIONS.md#-native-scorer-off-load---cost).
-
 ## ⚛️ Quantum step
 
 Controls adaptive step sizing during memetic fine-tuning. Larger steps are used
@@ -123,7 +77,6 @@ effectiveStep = baseStep × (1 + errorScale × normalisedError)
 - `weightRegularisation.maxAbsoluteWeight` must be at least `0.001`.
 - `biasRegularisation.maxAbsoluteBias` must be at least `0.001`.
 - `quantumStep.maxStep` must be greater than or equal to `quantumStep.minStep`.
-- Each `outputRanges` entry must satisfy `max >= min`.
 
 ## 👀 See also
 

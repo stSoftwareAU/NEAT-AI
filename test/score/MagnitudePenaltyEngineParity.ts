@@ -11,7 +11,7 @@
  * a curve that matched case by case but was wired into the score differently
  * would pass the corpus and fail here.
  *
- * The binary is resolved exactly as `RustScorerDatasetParity.ts` resolves it —
+ * The binary is resolved exactly as `RustScorerParity.ts` resolves it —
  * `NEAT_AI_RUST_SCORER_BINARY_PATH`, then `PATH`, then the sibling
  * `../NEAT-AI-scorer` checkout `quality.sh` builds. Without one the lane is
  * skipped rather than failed, so neither a contributor with no scorer checkout

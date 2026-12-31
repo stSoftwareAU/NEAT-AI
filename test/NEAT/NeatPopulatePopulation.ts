@@ -9,11 +9,12 @@ import {
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { Neat } from "@neat/Neat.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
+import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
+import { terminateWorkers, TestWorker } from "../_worker.ts";
 
 /**
  * Unit tests for Neat.populatePopulation method.
@@ -40,14 +41,7 @@ function createTestDataDir(input: number, output: number): string {
 }
 
 function createTestWorkers(dataDir: string): WorkerHandler[] {
-  return [new WorkerHandler(dataDir, "MSE", true)];
-}
-
-async function terminateWorkers(workers: WorkerHandler[]): Promise<void> {
-  await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
-  for (const w of workers) {
-    w.terminate();
-  }
+  return [new TestWorker(dataDir, "MSE")];
 }
 
 Deno.test("populatePopulation: fills population to configured size", async () => {
@@ -71,7 +65,7 @@ Deno.test("populatePopulation: fills population to configured size", async () =>
       `Population should be ${populationSize}`,
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -101,7 +95,7 @@ Deno.test("populatePopulation: seed creature is first in population", async () =
       "First creature UUID should match seed",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -126,7 +120,7 @@ Deno.test("populatePopulation: all creatures have UUIDs", async () => {
       );
     }
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -158,7 +152,7 @@ Deno.test("populatePopulation: creatures have correct input/output dimensions", 
       );
     }
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -184,7 +178,7 @@ Deno.test("populatePopulation: population has diversity (not all identical)", as
       "Population should have diverse creatures (multiple unique UUIDs)",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -211,7 +205,7 @@ Deno.test("populatePopulation: works with existing population", async () => {
       "Population should be filled to populationSize",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -249,7 +243,7 @@ Deno.test("populatePopulation: seeds counter from saved currentGeneration tag (r
       "Next generation should increment to 43",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -280,7 +274,7 @@ Deno.test("populatePopulation: never lowers an already-higher in-memory counter"
       "A lower saved tag must not lower the in-memory counter",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -305,7 +299,7 @@ Deno.test("populatePopulation: missing tag leaves a higher in-memory counter unt
       "A missing tag must not lower the in-memory counter",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -345,7 +339,7 @@ Deno.test("populatePopulation: resumes counter from tagged config.creatures when
       "Counter must resume from the population maximum, not the tagless seed",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -388,7 +382,7 @@ Deno.test("populatePopulation: stamps exports with resumed counter plus generati
       "Counter must read K + G (37 + 4) after running the generations",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -416,7 +410,7 @@ Deno.test("populatePopulation: a fully tagless population still starts at zero",
       "A fully tagless population must start the counter at 0",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -447,7 +441,7 @@ Deno.test("populatePopulation: restores warm-up tags from seed creature", async 
     );
     assertEquals(warmupTag?.value, "20");
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -488,7 +482,7 @@ Deno.test("populatePopulation: start 10 + 50 generations accumulates to 60 (Issu
       "currentGeneration must accumulate start + generations run (10 + 50)",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -525,7 +519,7 @@ Deno.test("populatePopulation: machine A (10) and machine B (20) take the maximu
       "Cross-machine seed must take the maximum (max(10, 20) = 20)",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -568,6 +562,6 @@ Deno.test("populatePopulation: graduated seed ignores a warming immigrant's gene
       "A warming immigrant must not seed currentGeneration once graduated",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });

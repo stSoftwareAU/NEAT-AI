@@ -2,7 +2,7 @@
 name = "neat-ai"
 # Always deno.json's version: one pin names the crate and the package
 # (docs/RUST_LIBRARY.md). test/scripts/RustCrateVersion.ts checks it.
-version = "9.1.186"
+version = "9.1.198"
 edition = "2024"
 # NEAT-AI family Rust floor (NEAT-AI-core#747); keep equal to rust-toolchain.toml.
 rust-version = "1.99"
@@ -27,9 +27,10 @@ name = "neat_ai"
 path = "src/main.rs"
 
 [dependencies]
-neat-core = { git = "https://github.com/stSoftwareAU/NEAT-AI-core", tag = "v0.50.21" }
+neat-core = { git = "https://github.com/stSoftwareAU/NEAT-AI-core", tag = "v0.50.24" }
+neat_ai_backpropagation = { git = "https://github.com/stSoftwareAU/NEAT-AI-Backpropagation", rev = "510365697c19318a5c206981100ded6c1a7c8fe4" }
 neat_ai_discovery = { git = "https://github.com/stSoftwareAU/NEAT-AI-Discovery", rev = "b535c8083f588e61463de876eefd031c011d3b39" }
-rust_scorer = { git = "https://github.com/stSoftwareAU/NEAT-AI-scorer", rev = "f12015199efc37da703a99ed57584641acb3f326", default-features = false }
+rust_scorer = { git = "https://github.com/stSoftwareAU/NEAT-AI-scorer", rev = "16c93486b72368e8a04a84ddb8476a1a0c2af348", default-features = false }
 # The random numbers of the operating system.
 getrandom = "0.4.4"
 # JavaScript's `localeCompare` is the Unicode collation order. Cache file names

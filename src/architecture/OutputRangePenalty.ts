@@ -1,12 +1,20 @@
 /**
- * OutputRangePenalty.ts - Computes fitness penalty for out-of-range outputs.
- *
- * Issue #1620: When outputRanges are configured, creatures whose evaluation
- * outputs fall outside the specified [min, max] range receive an additive
- * penalty proportional to the excess.
+ * What `Creature.evaluateDir` adds to the error of outputs outside the ranges
+ * that its caller gives (Issue #1620). A run has no option for them any more.
  */
 
-import type { RequiredOutputRange } from "@config/OutputRangeConfig.ts";
+/** What one output may be. */
+export interface OutputRange {
+  /** Minimum expected output value (inclusive). */
+  min: number;
+  /** Maximum expected output value (inclusive). */
+  max: number;
+  /** Penalty multiplier for out-of-range outputs (default: 1.0). */
+  penaltyWeight?: number;
+}
+
+/** An output range with every field given. */
+export type RequiredOutputRange = Required<OutputRange>;
 
 /**
  * Calculates the output range penalty for a single activation record.

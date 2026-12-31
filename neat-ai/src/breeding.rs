@@ -1,7 +1,8 @@
-//! Which creatures of a generation breed, and with whom.
+//! Which creatures of a generation breed, and with whom, and what comes of it.
 //!
 //! Each child has a mother, chosen by how well she does, and then a father for her.
-//! The caller breeds the two, and says when a father turns out to be unusable.
+//! The caller has a [`child`] made of the two, on any thread, and says when a father
+//! turns out to be unusable.
 
 use std::collections::{HashMap, VecDeque};
 
@@ -16,8 +17,10 @@ use crate::Error;
 use crate::options::{CompatibilityGating, FitnessSharing, Mcmc, SelectionPressure};
 use crate::species::Genus;
 
+mod child;
 mod survivors;
 
+pub use child::child;
 pub use survivors::Survivors;
 
 /// So many fathers that cannot be used are tried for one mother.

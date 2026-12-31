@@ -2,11 +2,12 @@ import { assert } from "@std/assert";
 import { Creature } from "@creature";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { Neat } from "@neat/Neat.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
+import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
+import { terminateWorkers, TestWorker } from "../_worker.ts";
 
 /**
  * Issue #2167: Invalid CRISPR DNA should warn, not crash the evolution.
@@ -37,14 +38,7 @@ function createTestDataDir(
 }
 
 function createTestWorkers(dataDir: string): WorkerHandler[] {
-  return [new WorkerHandler(dataDir, "MSE", true)];
-}
-
-async function terminateWorkers(workers: WorkerHandler[]): Promise<void> {
-  await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
-  for (const w of workers) {
-    w.terminate();
-  }
+  return [new TestWorker(dataDir, "MSE")];
 }
 
 Deno.test(
@@ -95,7 +89,7 @@ Deno.test(
         "Fittest score should be finite",
       );
     } finally {
-      await terminateWorkers(workers);
+      terminateWorkers(workers);
     }
   },
 );
@@ -153,7 +147,7 @@ Deno.test(
         "Evolution should complete with mixed valid/invalid CRISPRs",
       );
     } finally {
-      await terminateWorkers(workers);
+      terminateWorkers(workers);
     }
   },
 );

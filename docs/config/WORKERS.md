@@ -6,6 +6,12 @@ worker pool. These options size the pool, partition it between fast and heavy
 roles, and control how creatures are distributed across workers during
 evaluation.
 
+A worker of `evolveDir` is not a Deno worker. It is a place in the run that does
+one training at a time, and gives its work to threads inside `libneat_ai` (Issue
+#4502). There are enough threads for every worker to train and to score or breed
+at once, and one more for each discovery that may run at a time. A worker of
+`evolveRL` is still a Deno worker, because it runs your environment.
+
 ```ts
 import { createNeatConfig } from "@stsoftware/neat-ai";
 
@@ -19,15 +25,14 @@ const config = createNeatConfig({
 
 ## 📊 Quick reference
 
-| Option                                       | Type      | Default                                                          | Description                                                               |
-| -------------------------------------------- | --------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `threads`                                    | `integer` | `navigator.hardwareConcurrency + heavyTaskWorkerCount` (default) | Worker threads (min: 1)                                                   |
-| `heavyTaskWorkerCount`                       | `integer` | `2`                                                              | Workers dedicated to discovery/training (min: 1)                          |
-| `workerThreadCap.maxMemoryMB`                | `integer` | `0` (disabled)                                                   | Total memory budget for workers (MB)                                      |
-| `workerThreadCap.estimatedMemoryPerWorkerMB` | `integer` | `2048`                                                           | Estimated memory per worker (MB)                                          |
-| `parallelEvaluation.topologyGrouping`        | `boolean` | `true`                                                           | Group same-topology creatures for WASM cache hits                         |
-| `rustScorer.enabled`                         | `boolean` | `false`                                                          | Score datasets with the external Rust scorer                              |
-| `exitOnUnreclaimableWorkers`                 | `boolean` | `false`                                                          | `evolveDir` only: exit via `Deno.exit()` if a worker could not be stopped |
+| Option                                       | Type      | Default                                                          | Description                                      |
+| -------------------------------------------- | --------- | ---------------------------------------------------------------- | ------------------------------------------------ |
+| `threads`                                    | `integer` | `navigator.hardwareConcurrency + heavyTaskWorkerCount` (default) | Worker threads (min: 1)                          |
+| `heavyTaskWorkerCount`                       | `integer` | `2`                                                              | Workers dedicated to discovery/training (min: 1) |
+| `workerThreadCap.maxMemoryMB`                | `integer` | `0` (disabled)                                                   | Total memory budget for workers (MB)             |
+| `workerThreadCap.estimatedMemoryPerWorkerMB` | `integer` | `2048`                                                           | Estimated memory per worker (MB)                 |
+| `parallelEvaluation.topologyGrouping`        | `boolean` | `true`                                                           | Score same-topology creatures after one another  |
+| `rustScorer.enabled`                         | `boolean` | `false`                                                          | Score datasets with the external Rust scorer     |
 
 ## 🧮 Sizing the pool
 
@@ -92,12 +97,11 @@ so at least one worker remains available for fast tasks.
 
 ## 🚀 Parallel evaluation
 
-Issue #1862: Controls how creatures are distributed across workers during
-fitness evaluation. Topology-aware grouping ensures creatures with identical
-network structure are evaluated on the same worker, maximising WASM
-(WebAssembly) compilation cache hits and improving evaluation throughput.
-
-Pass as `parallelEvaluation` in options.
+`parallelEvaluation.topologyGrouping` had creatures of one shape scored after
+one another, so that a Deno worker could use the WASM (WebAssembly) of one for
+the next as well (Issue #1862). It is still accepted, and no longer does
+anything: the library's threads score without WASM, the largest creature first
+(Issue #4506).
 
 ```ts
 const config = createNeatConfig({
@@ -107,25 +111,26 @@ const config = createNeatConfig({
 });
 ```
 
-| Option             | Type      | Default | Description                                                     |
-| ------------------ | --------- | ------- | --------------------------------------------------------------- |
-| `topologyGrouping` | `boolean` | `true`  | Group creatures by topology hash to improve WASM cache hit rate |
+| Option             | Type      | Default | Description                |
+| ------------------ | --------- | ------- | -------------------------- |
+| `topologyGrouping` | `boolean` | `true`  | Nothing, since Issue #4506 |
 
 > [!TIP]
-> Keep `topologyGrouping` enabled unless you have a specific reason to disable
-> it. Topology grouping improves WASM cache utilisation by batching same-shape
-> creatures together. Every worker handed to evaluation participates — to
-> reserve capacity for concurrent training or discovery, size the heavy pool
-> with `heavyTaskWorkerCount` rather than capping evaluation. (Issue #3566
-> removed the inert `maxConcurrentEvaluations` cap, which defaulted to "no
-> cap".)
+> Every worker handed to evaluation participates. To reserve capacity for
+> concurrent training or discovery, size the heavy pool with
+> `heavyTaskWorkerCount`. (Issue #3566 removed the inert
+> `maxConcurrentEvaluations` cap, which defaulted to "no cap".)
 
 ## 🦀 Native Rust scorer
 
-Issue #3865: `rustScorer` routes dataset scoring through the external
-`rust_scorer` binary instead of the WASM path. It used to be reachable only
-through `NEAT_AI_RUST_SCORER_*` environment variables; it is now an option you
-can pass alongside the rest of your configuration.
+NEAT-AI's library scores creatures by itself. `rustScorer` hands them to the
+external `rust_scorer` binary instead, which can use the GPU. When the binary is
+missing or too old for what is asked, the library scores, and the log says so
+once (Issue #4506).
+
+Issue #3865: it used to be reachable only through `NEAT_AI_RUST_SCORER_*`
+environment variables; it is now an option you can pass alongside the rest of
+your configuration.
 
 ```ts
 const config = createNeatConfig({
@@ -139,14 +144,14 @@ const config = createNeatConfig({
 });
 ```
 
-| Field        | Type      | Default        | Description                                       |
-| ------------ | --------- | -------------- | ------------------------------------------------- |
-| `enabled`    | `boolean` | `false`        | Delegate dataset scoring to the Rust scorer       |
-| `binaryPath` | `string`  | `rust_scorer`  | Scorer executable (resolved via `PATH`)           |
-| `batch`      | `boolean` | `true`         | One invocation per generation, not per creature   |
-| `strict`     | `boolean` | _(retired)_    | Issue #3871 — an explicit `false` is now refused  |
-| `timeoutMs`  | `integer` | `0` (no limit) | Per-invocation timeout in milliseconds (min: `0`) |
-| `env`        | `object`  | `{}`           | Extra environment variables for the child process |
+| Field        | Type      | Default        | Description                                                                                 |
+| ------------ | --------- | -------------- | ------------------------------------------------------------------------------------------- |
+| `enabled`    | `boolean` | `false`        | Delegate dataset scoring to the Rust scorer                                                 |
+| `binaryPath` | `string`  | `rust_scorer`  | Scorer executable (resolved via `PATH`)                                                     |
+| `batch`      | `boolean` | `true`         | Whether it gets a whole generation at once. With `false`, the library scores the generation |
+| `strict`     | `boolean` | _(retired)_    | Issue #3871 — an explicit `false` is now refused                                            |
+| `timeoutMs`  | `integer` | `0` (no limit) | Per-invocation timeout in milliseconds (min: `0`)                                           |
+| `env`        | `object`  | `{}`           | Extra environment variables for the child process                                           |
 
 ### Precedence
 
@@ -162,8 +167,8 @@ flowchart LR
     ENV["NEAT_AI_RUST_SCORER_*<br/>(environment)"] --> RES
     DEF["Built-in default"] --> RES
     RES --> CFG["config.rustScorer<br/>resolved once per run"]
-    CFG --> BATCH["Fitness — batch path"]
-    CFG --> PER["evaluateDir — per-creature path<br/>(propagated to workers)"]
+    CFG --> BATCH["a generation<br/>(evolveDir)"]
+    CFG --> PER["one creature<br/>(your calls of evaluateDir)"]
 ```
 
 Omitting `rustScorer` entirely resolves to exactly the environment-derived
@@ -174,49 +179,20 @@ belongs to one run and never writes back into that cache.
 The environment variables themselves are listed in
 [TROUBLESHOOTING.md](../TROUBLESHOOTING.md#-environment-variables-reference).
 
-## 🛑 Exiting when a worker cannot be stopped
+## 🛑 When a worker does not come back
 
-A worker blocked in a synchronous native (FFI) call can keep Deno alive after
-`evolveDir` returns. The native trainer and discovery analysis are awaited on
-the worker path (Issue #4126), allowing the worker to terminate while native
-work is pending. Other synchronous native calls can still block worker
-termination. Each worker still runs one native training task at a time: tasks
-sent to a busy worker queue behind the running one, so a heavy worker never
-holds more than one native trainer's memory and CPU at once.
+A training that has not answered 30 seconds after its deadline is given up, and
+its worker is quarantined: it gets no more work, and the run goes on with the
+others. The thread is left to end by itself. It never keeps the process alive.
+See
+[Abandoning a task means cancelling it](../TIMEOUTS.md#-abandoning-a-task-means-cancelling-it-grq-4489).
 
-When native training is enabled, `evolveDir` uses a real worker even with
-`threads: 1`. A main-isolate mock cannot drop a pending FFI operation when
-quarantined. Worker initialisation therefore fails loudly rather than falling
-back to in-process execution in this mode. With native training disabled,
-single-thread execution and initialisation fallback can still use mocks.
+When the system refuses some of the threads, the run goes on with those that
+started, and the log says how many are missing. When it refuses all of them,
+`evolveDir` throws a `WorkerInitFailedError`.
 
-Teardown conservatively warns `teardown: N worker(s) could not be stopped` for
-workers quarantined or terminated with unanswered tasks, and for workers
-detached because `terminate()` threw or outlived its teardown budget. This
-warning can also appear for asynchronous training that no longer pins the
-process.
-
-Set `exitOnUnreclaimableWorkers` to have the library call `Deno.exit()` 10
-seconds after teardown when that count is non-zero, preserving `Deno.exitCode`.
-The guard still covers unanswered native training tasks. Native FFI computation
-can continue after quarantine, retaining its buffers, loader reference and
-temporary files until the process exits; see the
-[ownership details](../troubleshooting/PROCESS_DOES_NOT_EXIT.md#cause).
-
-```ts
-const config = createNeatConfig({
-  exitOnUnreclaimableWorkers: true, // default: false
-});
-```
-
-The option takes effect in `evolveDir`, the entry point that schedules
-native-trainer tasks. It is accepted but has no effect in `evolveRL` today: its
-EpisodeWorkerPool does not report unstoppable workers.
-
-The default is `false`, because a library does not exit its host unasked. Enable
-it only in a script that has nothing left to do after `evolveDir` returns, or
-that finishes within the grace period. See
-[Process does not exit](../troubleshooting/PROCESS_DOES_NOT_EXIT.md).
+`exitOnUnreclaimableWorkers` ended the process when a Deno worker could not be
+stopped. It is still accepted, and no longer does anything.
 
 ## ✅ Validation rules
 

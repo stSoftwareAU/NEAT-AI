@@ -67,7 +67,7 @@ async function main(): Promise<void> {
   let armed = false;
   let cancelled = false;
   let lateOperations = 0;
-  let enteredOperators = 0;
+  let enteredTurns = 0;
   try {
     const result = await evolveDir(seed, dataDir, {
       creatures: seeds,
@@ -102,11 +102,11 @@ async function main(): Promise<void> {
           setPhase: (phase, operation) => {
             watchdog.setPhase(phase, operation);
             if (operation && cancelled) lateOperations++;
-            if (operation?.startsWith("operation=mutation-operator:")) {
-              enteredOperators++;
+            if (operation?.startsWith("operation=mutation-turn")) {
+              enteredTurns++;
             }
             const target = mode === "mutation"
-              ? operation?.startsWith("operation=mutation-operator:")
+              ? operation?.startsWith("operation=mutation-turn")
               : phase === mode;
             if (neat && target && !armed) {
               armed = true;
@@ -146,7 +146,7 @@ async function main(): Promise<void> {
       assertEquals(keys(saved), keys(genomes));
       if (mode === "mutation") {
         assert(
-          enteredOperators >= 1 && enteredOperators < 20,
+          enteredTurns >= 1 && enteredTurns < 20,
           "cancellation must stop inside the creature's batch",
         );
       }

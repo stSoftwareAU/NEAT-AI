@@ -32,12 +32,12 @@ Deno.test("TRAINING.md captures the safe/aggressive compaction invariant (#3286)
     "TRAINING.md must state that the safe variant is the score floor",
   );
 
-  // The two variants, their selection entry points, and the aggressive prune
+  // The two variants, how one is chosen, and the aggressive prune
   // threshold constant.
   for (
     const term of [
       "compactVariants",
-      "selectCompactVariant",
+      "score-gated",
       "AGGRESSIVE_PRUNE_WEIGHT_THRESHOLD = 1e-3",
       "dataset-free",
     ]

@@ -1,34 +1,63 @@
-// Child process: real scheduling, worker processing, quarantine and evolveDir teardown.
+// Child process: real scheduling, lanes, quarantine and evolveDir teardown,
+// around a run of the Rust trainer that goes on after its lane was given up.
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
-import { makeDataDir } from "@architecture/DataSet.ts";
 import { evolveDir } from "@creature/CreatureTraining.ts";
-import { dirname } from "@std/path";
+import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
+import { getLogger } from "@utils/Logger.ts";
+import {
+  distantCreature,
+  distantData,
+  ENDLESS,
+} from "../../_endlessTraining.ts";
 import { initWasmForTests } from "../../_initWasm.ts";
+
+/** The threads that are left of the run's pool, by the names they go by. */
+function threadsLeft(): number {
+  return Array.from(Deno.readDirSync("/proc/self/task"))
+    .map(({ name }) => {
+      try {
+        return Deno.readTextFileSync(`/proc/self/task/${name}/comm`);
+      } catch {
+        return ""; // It ended meanwhile.
+      }
+    })
+    .filter((name) => name.startsWith("neat-ai-")).length;
+}
 
 if (import.meta.main) {
   await initWasmForTests();
+  const lateReturn = Deno.args.includes("--late-return");
   const entered = Promise.withResolvers<void>();
-  const startedPath = Deno.env.get("NEAT_TEST_STARTED")!;
-  const watcher = Deno.watchFs(dirname(startedPath));
-  const observeEntry = (async () => {
-    for await (const event of watcher) {
-      if (!event.paths.includes(startedPath)) continue;
-      const pid = Number(await Deno.readTextFile(startedPath));
-      assert(Number.isSafeInteger(pid) && pid > 0);
-      console.log(`NATIVE_CALL_STARTED pid=${pid}`);
-      entered.resolve();
-      return;
-    }
-  })().catch((error) => entered.reject(error));
-  const dir = makeDataDir([
-    { input: new Float32Array([0]), output: new Float32Array([1]) },
-    { input: new Float32Array([1]), output: new Float32Array([0]) },
-  ], 2);
-  const creature = new Creature(1, 1);
+  const logger = {
+    ...getLogger(),
+    warn: (...args: unknown[]) => {
+      if (args.join(" ").includes("1 native call(s) that nobody waits for")) {
+        console.log("LEFT_RUNNING");
+      }
+      console.warn(...args);
+    },
+    info: (...args: unknown[]) => {
+      if (args.join(" ").includes("[training-backend]")) entered.resolve();
+      console.info(...args);
+    },
+  };
+  // The scheduler asks for a few iterations, which would be over at once.
+  const { trainTracked } = WorkerHandler.prototype;
+  WorkerHandler.prototype.trainTracked = function (creature, options, label) {
+    return trainTracked.call(
+      this,
+      creature,
+      { ...options, ...ENDLESS },
+      label,
+    );
+  };
+  const dir = distantData();
+  const creature = distantCreature();
   try {
     const result = await evolveDir(creature, dir, {
+      logger,
       threads: Deno.args.includes("--single-thread") ? 1 : 2,
       heavyTaskWorkerCount: 1,
       populationSize: 4,
@@ -37,14 +66,13 @@ if (import.meta.main) {
       trainPerGen: 0,
       discoverySampleRate: 0,
       rustScorer: { enabled: false },
-      exitOnUnreclaimableWorkers: false,
     }, {
       onNeatReady: (neat) => {
         const evolve = neat.evolve.bind(neat);
         neat.evolve = async (best) => {
           const trainingCreature = Creature.fromJSON(creature.exportJSON());
           const generation = await evolve(best);
-          neat.scheduleTraining(trainingCreature, 5);
+          neat.scheduleTraining(trainingCreature, lateReturn ? 0.1 : 5);
           const uuid = CreatureUtil.makeUUID(trainingCreature);
           const training = neat.trainingInProgress.get(uuid);
           const deadline = neat.trainingDeadlines.get(uuid);
@@ -52,8 +80,13 @@ if (import.meta.main) {
             training && deadline,
             "the production scheduler dispatched training",
           );
-          // The outer harness signals only after C has entered its blocking call.
           await entered.promise;
+          const { worker, taskID } = neat.trainingTasks.get(uuid)!;
+          // Until a thread takes it up, giving it up would leave nothing.
+          while (worker.trainingTimeoutReason?.(taskID, "runs") !== "runs") {
+            // deno-lint-ignore no-await-in-loop
+            await new Promise((resolve) => setTimeout(resolve, 1));
+          }
           assertEquals(neat.abandonStuckTrainingTasks(deadline + 30_001), [
             uuid,
           ]);
@@ -66,17 +99,18 @@ if (import.meta.main) {
     });
     assert(Number.isFinite(result.score));
     assertEquals(result.generation, 1);
+    assert(threadsLeft() > 0, "the training goes on after evolveDir");
     console.log("EVOLVE_RETURNED");
-    if (Deno.args.includes("--late-return")) {
-      // The harness writes only after observing the real native return marker.
-      const released = new Uint8Array(1);
-      assertEquals(await Deno.stdin.read(released), 1);
-      assertEquals(released[0], 1);
+    if (lateReturn) {
+      while (threadsLeft() > 0) {
+        // deno-lint-ignore no-await-in-loop
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      console.log("NATIVE_TRAIN_FINISHED");
     }
   } finally {
-    watcher.close();
-    await observeEntry;
     await Deno.remove(dir, { recursive: true });
   }
+  Deno.exitCode = 7;
   console.log("CALLER_LAST_STATEMENT");
 }

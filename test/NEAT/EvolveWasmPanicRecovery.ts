@@ -12,11 +12,11 @@ import { addTag } from "@stsoftware/tags/mod";
 import { Creature } from "@creature";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { Neat } from "@neat/Neat.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
+import { TestWorker } from "../_worker.ts";
 
 function createTestDataDir(): string {
   const records: DataRecordInterface[] = [];
@@ -35,11 +35,9 @@ function createTestDataDir(): string {
 
 Deno.test("evolve: creatures with -Infinity score are excluded from genus without crashing", async () => {
   const dataDir = createTestDataDir();
-  const workers = [new WorkerHandler(dataDir, "MSE", true)];
+  const workers = [new TestWorker(dataDir, "MSE")];
 
   try {
-    await Promise.all(workers.map((w) => w.waitUntilReady()));
-
     const seedCreature = new Creature(2, 1, { layers: [{ count: 3 }] });
     const options: NeatOptions = {
       creatures: [seedCreature.exportJSON()],
@@ -86,11 +84,9 @@ Deno.test("evolve: creatures with -Infinity score are excluded from genus withou
 
 Deno.test("evolve: majority of creatures with -Infinity score still evolves", async () => {
   const dataDir = createTestDataDir();
-  const workers = [new WorkerHandler(dataDir, "MSE", true)];
+  const workers = [new TestWorker(dataDir, "MSE")];
 
   try {
-    await Promise.all(workers.map((w) => w.waitUntilReady()));
-
     const seedCreature = new Creature(2, 1, { layers: [{ count: 3 }] });
     const options: NeatOptions = {
       creatures: [seedCreature.exportJSON()],

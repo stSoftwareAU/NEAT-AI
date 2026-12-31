@@ -13,7 +13,7 @@ import { format } from "@std/fmt/duration";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { DeDuplicator } from "@architecture/DeDuplicator.ts";
-import { Fitness } from "@architecture/Fitness.ts";
+import { Fitness, type PopulationScorer } from "@architecture/Fitness.ts";
 import { Breed } from "@breed/Breed.ts";
 import { createNeatConfig, type NeatConfig } from "@config/NeatConfig.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
@@ -36,13 +36,10 @@ import {
   type EvolutionWork,
 } from "@neat/EvolutionWork.ts";
 import { Mutator } from "@neat/Mutator.ts";
-import { MCMCState } from "@neat/MCMCState.ts";
-import { MutationOperatorTelemetry } from "@neat/MutationOperatorTelemetry.ts";
 import { PlateauDetector } from "@neat/PlateauDetector.ts";
 import { SpeciesPlateauDetector } from "@neat/SpeciesPlateauDetector.ts";
 import { TrainingRegressionTracker } from "@neat/TrainingRegressionTracker.ts";
 import type { TrainingTaskHandle } from "@neat/TrainingTaskHandle.ts";
-import { SquashEffectivenessTracker } from "@neat/SquashEffectivenessTracker.ts";
 import {
   type DiscoveryReplayDirResult,
   DiscoveryReplayQueue,
@@ -110,7 +107,7 @@ export class Neat {
    */
   readonly fastWorkerHandlers: WorkerHandler[];
   /** Fitness evaluation system */
-  readonly fitness: Fitness;
+  readonly fitness: PopulationScorer;
 
   /** Timestamp when evolution should end (if timeout is set) */
   readonly endTimeTS: number;
@@ -176,27 +173,9 @@ export class Neat {
    */
   readonly speciesPlateauDetector: SpeciesPlateauDetector;
 
-  /** Issue #2200: MCMC temperature state for Metropolis-Hastings acceptance */
-  readonly mcmcState: MCMCState;
+  /** The random changes of the run, shared with `Fitness` for its timings. */
+  readonly mutator: Mutator;
 
-  /**
-   * Issue #2457: Per-role squash effectiveness tracker.
-   *
-   * Owned by Neat so the histogram (and pending commits) survive across
-   * generations. Passed into each Mutator constructed in `evolve()` so the
-   * same tracker drives ModSquash sampling for the entire run.
-   */
-  readonly squashEffectivenessTracker: SquashEffectivenessTracker;
-
-  /**
-   * Issue #3971: Per-operator mutation outcome telemetry. Owned by Neat so
-   * pending attributions survive the per-generation Mutator rebuild, and
-   * shared with `Fitness` so evaluation wall-clock lands on the operators that
-   * produced the creature being evaluated.
-   */
-  readonly mutationOperatorTelemetry: MutationOperatorTelemetry;
-
-  /**
   /**
    * Whether fine tuning made each of the latest fittest creatures. It decides how
    * many candidates the next generation tunes (Issue #1323).
@@ -419,37 +398,8 @@ export class Neat {
     const fastHandlers = fastWorkers ?? this.workers;
     this.fastWorkerHandlers = fastHandlers;
 
-    // Issue #2245: Use fast-pool workers for fitness evaluation when available.
-    // Fast-pool workers are dedicated to evaluation and never run discovery
-    // or training, eliminating the need for isRunningLongTask() filtering.
-    this.fitness = new Fitness(
-      fastHandlers,
-      this.config.costOfGrowth,
-      this.config.feedbackLoop,
-      this.config.parallelEvaluation,
-      undefined,
-      // Issue #2745: Forward the configured cost name to the batch rust
-      // scorer so the native scorer computes the same cost as the TS
-      // training loop instead of silently defaulting to MSE.
-      this.config.costName,
-      // Issue #3854: the batch scorer bypasses the workers, so it cannot apply
-      // the `outputRanges` penalty; that keeps the generation on the
-      // per-creature worker path.
-      this.config.outputRanges,
-      // Issue #3865: hand fitness the run's resolved scorer config so the batch
-      // call site reads the same value the per-creature path is given, instead
-      // of each re-deriving it from the environment.
-      this.config.rustScorer,
-      // Issue #3928: racing (early exit) is a scoring-path policy, so it rides
-      // the same seam as the scorer config rather than being re-derived.
-      this.config.racing,
-      // Issue #3928: racing must leave enough creatures scoring to completion
-      // to fill every elite slot with an exact score.
-      this.config.elitism,
-      // The batch scorer applies the weighted MSE; the workers get the same
-      // weights through WorkerHandler.
-      this.config.outputWeights,
-    );
+    this.mutator = new Mutator(this.config);
+    this.fitness = new Fitness(fastHandlers, this.config, this.mutator);
 
     this.population = [];
     this.config.creatures.forEach((c) => {
@@ -476,19 +426,6 @@ export class Neat {
       this.config.speciesStagnation,
     );
 
-    // Issue #2200: Initialise MCMC temperature state
-    this.mcmcState = new MCMCState(this.config.mcmc);
-
-    // Issue #2457: Initialise the per-role squash effectiveness tracker.
-    this.squashEffectivenessTracker = new SquashEffectivenessTracker(
-      this.config.squashEffectiveness,
-    );
-
-    // Issue #3971: Per-operator mutation telemetry, shared with fitness so an
-    // offspring's evaluation cost is attributed to the operators that made it.
-    this.mutationOperatorTelemetry = new MutationOperatorTelemetry();
-    this.fitness.setMutationTelemetry(this.mutationOperatorTelemetry);
-
     this.discoveryReplayQueue = new DiscoveryReplayQueue();
 
     const partitioned = fastWorkers !== undefined &&
@@ -506,9 +443,6 @@ export class Neat {
 
   setDataDir(dataDir: string): void {
     this.dataDir = dataDir;
-    // Issue #2422: Propagate to Fitness so batch rust scoring can spawn
-    // `rust_scorer` once per generation with the dataset directory.
-    this.fitness.setDataDir(dataDir);
   }
 
   static deepCloneAndShuffle<T>(arr: T[]): T[] {
@@ -596,6 +530,12 @@ export class Neat {
     }
 
     return Math.max(1, Math.min(maxWaitByIterations, maxWaitByTime));
+  }
+
+  /** Whether creatures are to lose nothing yet when they are changed. */
+  isWarmingUp(): boolean {
+    return this.currentGeneration > 0 &&
+      this.currentGeneration <= this.warmupGenerations;
   }
 
   /**
@@ -1777,15 +1717,10 @@ export class Neat {
       this.warmupLockLiftLogged = !lockActive;
     }
 
-    const mutator = new Mutator(
-      this.config,
-      undefined,
-      undefined,
-      this.squashEffectivenessTracker,
-      // Issue #3971: seed mutations are proposals too — count them.
-      this.mutationOperatorTelemetry,
-    );
-    mutator.setWarmupContext(this.warmupGenerations, this.currentGeneration);
+    const { mutator } = this;
+    mutator.round = {
+      growing: this.isWarmingUp(),
+    };
     while (this.population.length < this.config.populationSize - 1) {
       const clonedCreature = creature.shallowClone();
       const creatures = [clonedCreature];

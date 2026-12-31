@@ -88,7 +88,7 @@ impl Value {
     }
 
     /// The text, when this is text.
-    pub(super) fn as_text(&self) -> Option<&str> {
+    pub(crate) fn as_text(&self) -> Option<&str> {
         match self {
             Self::Text(value) => Some(value),
             _ => None,
@@ -108,7 +108,7 @@ impl Value {
     }
 
     /// `JSON.stringify(value)`, for a message.
-    pub(super) fn quoted(&self) -> String {
+    pub(crate) fn quoted(&self) -> String {
         compact(&self.to_json())
     }
 
@@ -132,7 +132,7 @@ impl Value {
         }
     }
 
-    fn to_json(&self) -> JsonValue {
+    pub(crate) fn to_json(&self) -> JsonValue {
         match self {
             Self::Undefined | Self::Null | Self::Other(_) => JsonValue::Null,
             Self::Bool(value) => JsonValue::Bool(*value),
@@ -196,7 +196,7 @@ pub(super) fn number(value: f64) -> String {
 
 /// `Number(text)`, which takes spaces around the number, `0x`, `0o` and `0b`,
 /// and reads nothing as zero. `None` is JavaScript's NaN.
-pub(super) fn parse_number(text: &str) -> Option<f64> {
+pub(crate) fn parse_number(text: &str) -> Option<f64> {
     let text = trim(text);
     if text.is_empty() {
         return Some(0.0);

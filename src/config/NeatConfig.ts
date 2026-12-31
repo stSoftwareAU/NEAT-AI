@@ -13,17 +13,15 @@ import { Selection } from "@methods/Selection.ts";
 import { Mutation } from "@neat/Mutation.ts";
 import { createConsoleLogger, getLogger, setLogger } from "@utils/Logger.ts";
 import { callNeatAi } from "@utils/NeatAiLibrary.ts";
+import type { EnvReader } from "@utils/EnvReader.ts";
+import { toPlain } from "@utils/PlainJson.ts";
 import {
   createSeededRng,
   createUnseededRng,
   type RandomNumberGenerator,
   setRandomNumberGenerator,
 } from "@utils/RandomNumberGenerator.ts";
-import {
-  DISCOVERY_HEAP_SIZE_ENV,
-  type EnvReader,
-} from "@workers/WorkerHeapBudget.ts";
-import { rustScorerVariables } from "../score/RustScorerBridge.ts";
+import { rustScorerVariables } from "@config/RustScorerConfig.ts";
 
 /** Every setting of a run, checked. Nothing may change it afterwards. */
 export type NeatConfig = Readonly<NeatArguments>;
@@ -45,7 +43,7 @@ interface Resolved {
 
 /** The variables with which a machine tells discovery how much memory it has. */
 const MEMORY_VARIABLES = [
-  DISCOVERY_HEAP_SIZE_ENV,
+  "DISCOVERY_HEAP_SIZE_MB",
   "DISCOVERY_WORKER_ENVELOPE_MB",
   "DISCOVERY_PER_WORKER_HEAP_CAP_MB",
   "DISCOVERY_ANALYSIS_MEMORY_BUDGET_MB",
@@ -146,30 +144,4 @@ function memoryVariables(env: EnvReader): Record<string, string> {
     }
   }
   return found;
-}
-
-/**
- * `settings` for a library that reads JSON: `{"$js": "NaN"}` and the like stand
- * for what JSON has no word for, so that Rust can refuse them by name.
- */
-function toPlain(settings: object): Record<string, unknown> {
-  return Object.fromEntries(
-    Object.entries(settings).map(([name, value]) => [name, plain(value)]),
-  );
-}
-
-function plain(value: unknown): unknown {
-  switch (typeof value) {
-    case "boolean":
-    case "string":
-      return value;
-    case "number":
-      if (Object.is(value, -0)) return { $js: "-0" };
-      return Number.isFinite(value) ? value : { $js: String(value) };
-    case "object":
-      if (value === null) return null;
-      return Array.isArray(value) ? Array.from(value, plain) : toPlain(value);
-    default:
-      return { $js: typeof value };
-  }
 }

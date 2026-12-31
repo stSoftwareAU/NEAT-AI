@@ -14,7 +14,7 @@
  *   - best error reached.
  *
  * Why this is a fair comparison (same spirit as
- * `bench/MCMCAdvantageConvergence.ts` and `bench/TrainPerGenConvergence.ts`):
+ * `bench/TrainPerGenConvergence.ts`):
  *
  *   - Every config starts from the *same* seeded initial population and
  *     the *same* fixed dataset.
@@ -22,14 +22,9 @@
  *   - The run is fully deterministic: `generationsToTarget` and
  *     `bestError` are reproducible across runs (only wall-clock varies).
  *
- * Where a lever has a real production implementation, this harness calls
- * it directly so the comparison measures library behaviour rather than a
- * fabricated stand-in:
- *
- *   - `mcmc` → `metropolisHastingsAccept` (@neat/MetropolisHastings.ts)
- *
- * `plateauDetection` is modelled directly (window-based stall detection +
- * random-immigrant injection) because it has no single pure entrypoint.
+ * Both levers are modelled here. `mcmc` is a cooling Metropolis-Hastings rule,
+ * and `plateauDetection` a window-based stall detection with random immigrants.
+ * What production does is in `neat-ai/src`.
  *
  * No production/runtime code is changed — this is pure measurement + docs.
  *
@@ -47,7 +42,6 @@ import {
   type Sample,
   trainOneGeneration,
 } from "./lamarckian_harness.ts";
-import { metropolisHastingsAccept } from "@neat/MetropolisHastings.ts";
 import {
   createSeededRng,
   getRandomNumberGenerator,
@@ -314,11 +308,9 @@ export function runConfig(
         if (config.mcmc) {
           // Accept worsening children with a cooling Metropolis-Hastings
           // probability; improving children are always kept.
-          accept = metropolisHastingsAccept(
-            childError - parent.error,
-            temperature,
-            rng.random(),
-          );
+          const worse = childError - parent.error;
+          const draw = rng.random();
+          accept = worse <= 0 || draw < Math.exp(-worse / temperature);
         }
 
         if (accept) {

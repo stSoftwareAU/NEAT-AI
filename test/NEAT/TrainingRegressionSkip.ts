@@ -12,11 +12,11 @@ import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { Neat } from "@neat/Neat.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
+import { TestWorker } from "../_worker.ts";
 
 function createTestDataDir(input: number, output: number): string {
   const records: DataRecordInterface[] = [];
@@ -35,9 +35,9 @@ function createTestDataDir(input: number, output: number): string {
 
 Deno.test(
   "scheduleTraining skips creatures with consecutive regressions (Issue #2382)",
-  async () => {
+  () => {
     const dataDir = createTestDataDir(2, 1);
-    const workers = [new WorkerHandler(dataDir, "MSE", true)];
+    const workers = [new TestWorker(dataDir, "MSE")];
     try {
       const options: NeatOptions = {
         populationSize: 4,
@@ -79,9 +79,6 @@ Deno.test(
         "alreadyScheduledMap should not record skipped creatures",
       );
     } finally {
-      await Promise.all(
-        workers.map((w) => w.waitUntilReady().catch(() => {})),
-      );
       for (const w of workers) w.terminate();
     }
   },
@@ -89,9 +86,9 @@ Deno.test(
 
 Deno.test(
   "scheduleTraining default threshold allows first attempt through (Issue #2382)",
-  async () => {
+  () => {
     const dataDir = createTestDataDir(2, 1);
-    const workers = [new WorkerHandler(dataDir, "MSE", true)];
+    const workers = [new TestWorker(dataDir, "MSE")];
     try {
       const options: NeatOptions = {
         populationSize: 4,
@@ -110,9 +107,6 @@ Deno.test(
         "One regression below threshold must not trigger skip",
       );
     } finally {
-      await Promise.all(
-        workers.map((w) => w.waitUntilReady().catch(() => {})),
-      );
       for (const w of workers) w.terminate();
     }
   },
@@ -120,9 +114,9 @@ Deno.test(
 
 Deno.test(
   "scheduleTraining with threshold 0 never skips (Issue #2382)",
-  async () => {
+  () => {
     const dataDir = createTestDataDir(2, 1);
-    const workers = [new WorkerHandler(dataDir, "MSE", true)];
+    const workers = [new TestWorker(dataDir, "MSE")];
     try {
       const options: NeatOptions = {
         populationSize: 4,
@@ -142,9 +136,6 @@ Deno.test(
         "Threshold of 0 must disable skipping",
       );
     } finally {
-      await Promise.all(
-        workers.map((w) => w.waitUntilReady().catch(() => {})),
-      );
       for (const w of workers) w.terminate();
     }
   },

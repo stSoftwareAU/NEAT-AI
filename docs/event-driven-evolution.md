@@ -567,36 +567,26 @@ on; this just sums them.
 ## 🔀 Run-level scorer-utilisation totals (Issue #3234)
 
 Alongside `phaseTimingTotals`, every `evolve*` result also carries
-`scorerUtilisation` — the whole-run **per-backend** count of how creatures were
-scored. `Fitness.calculate()` can score a generation two ways: the Rust native
-**batch (one-pass)** path (one `rust_scorer` process per generation) or the
-**per-creature worker** path (anything the batch cannot take, and anything that
-falls back). Previously a single combined count spanned both, so a silent
-regression — the batch path breaks and every creature quietly falls back to the
-slow worker path — looked identical to a healthy run. `scorerUtilisation` splits
-the count by backend so that regression is visible in `result.json`. Since Issue
-#3871 the fallback itself is gone: a `rust_scorer` that is present and fails
-aborts the generation, so a low `creaturesBatchScored` now means the eligibility
-predicate refused the population, not that scoring silently changed engine.
+`scorerUtilisation`: how many creatures the `rust_scorer` program scored in the
+whole run, and how many NEAT-AI's own library scored. A program that is missing,
+or too old for what is asked, shows as a low `creaturesBatchScored`.
 
-Which creatures the batch may take is decided per creature (Issue #3870). A
-`forwardOnly` creature always qualifies; a recurrent one qualifies only when the
-run does not need `feedbackLoop` semantics (the native recurrent path resets
-network state per record) **and** the resolved `rust_scorer` binary can batch
-recurrent creatures at all — a capability probed once per binary, so a pre-#579
-scorer keeps the old partition and behaves exactly as before.
+The choice is made for each creature (Issue #3870). One without loops always
+goes to the program. One with loops goes there only when the run does not use
+`feedbackLoop`, because the program forgets each record before the next, and
+only when the program knows how to take several of them at once.
 
 ```mermaid
 flowchart TD
-    Q[Unique creatures this generation] --> P{Native scoring<br/>eligible?}
-    P -->|"no — custom cost,<br/>outputRanges, feedbackLoop"| W[Per-creature worker path]
-    P -->|yes| R{recurrent?}
-    R -->|no| B[Batch rust scorer<br/>one process per generation]
-    R -->|yes| C{scorer batches<br/>recurrent?}
-    C -->|"yes (probe)"| B
+    Q[Creatures without a score] --> P{rust_scorer enabled<br/>and fit for the job?}
+    P -->|no| W[libneat_ai, on its threads]
+    P -->|yes| R{A creature with loops?}
+    R -->|no| B[rust_scorer<br/>one process per generation]
+    R -->|yes| C{No feedbackLoop, and the<br/>program takes loops?}
+    C -->|yes| B
     C -->|no| W
     B -->|success| BS[creaturesBatchScored++]
-    B -->|failure| F[ScorerStrictError<br/>generation aborts]
+    B -->|failure| F[ScorerStrictError<br/>run aborts]
     W --> WS[creaturesPerCreatureScored++]
 ```
 
@@ -606,53 +596,47 @@ const { scorerUtilisation } = await creature.evolveDataSet(data, opts);
 //        creaturesBatchScored: 40_000, creaturesPerCreatureScored: 0 }
 ```
 
-- **`batchScorerInvocations`** — total `rust_scorer` processes spawned across
-  the run. Roughly one per generation when batch mode is healthy; `0` means
-  batch mode was disabled, unavailable, or never used.
-- **`creaturesBatchScored`** — creatures resolved via the native batch path. `0`
-  on a batch-enabled host is a red flag: the one-pass path never ran.
-- **`creaturesPerCreatureScored`** — creatures resolved via the worker path:
-  whatever the eligibility predicate refused (a custom cost, configured
-  `outputRanges`, or `feedbackLoop` on a recurrent creature).
+- **`batchScorerInvocations`** — total `rust_scorer` processes started across
+  the run. Roughly one per generation when the program is in use, and `0` when
+  it is off or not used.
+- **`creaturesBatchScored`** — creatures that the program scored. `0` on a host
+  where it is enabled is a red flag.
+- **`creaturesPerCreatureScored`** — creatures that the library scored.
 - **`generations`** is the number of generations aggregated.
 
 The per-generation split is also emitted on the verbose `[Throughput]` log line
-(`batchScored…/perCreatureScored…/batchInvocations…`). The overhead is zero —
-the counters are always on; this just sums them.
+(`batchScored…/perCreatureScored…/batchInvocations…`).
 
 ### 🚨 A native failure is fatal (Issues #3810, #3815, #3871)
 
-Native dataset scoring has **no fallback**. A `rust_scorer` that is present and
-fails — an exec failure, unparseable output, or a non-finite error — throws a
-`ScorerStrictError` carrying the scorer's stderr verbatim, and the run aborts.
-It used to degrade to the TypeScript/WASM engine and log a warning, which is how
-Issue #3810 kept an entirely dead native path reconciling to a green run for an
-unknown length of time. `NEAT_AI_RUST_SCORER_STRICT=0` selected that degrading
-path; Issue #3871 deleted it, and the variable is now **refused** with a
-`ConfigurationError` rather than silently ignored.
+A `rust_scorer` that is asked for scores and fails — it does not start, stops
+with an error, prints what cannot be read, or gives an error that is not a
+finite number — throws a `ScorerStrictError` with the program's stderr verbatim,
+and the run aborts. It used to be covered up: something else scored the
+creatures, and the log got a warning. That is how Issue #3810 kept an entirely
+dead native path looking like a green run for an unknown length of time.
+`NEAT_AI_RUST_SCORER_STRICT=0` selected that path. Issue #3871 deleted it, and
+the variable is now **refused** with a `ConfigurationError`.
 
 ```mermaid
 flowchart TD
-    S[Dataset scoring request] --> E{Eligible for<br/>native scoring?}
-    E -->|"no — custom cost,<br/>outputRanges, feedbackLoop"| TS[TypeScript/WASM engine<br/>serves the request]
-    E -->|yes| A{rust_scorer available<br/>and able to serve this cost?}
-    A -->|no — graceful skip| TS
-    A -->|yes| R{Did it serve the score?}
-    R -->|yes| OK[Native path served the run]
-    R -->|no — exec, parse or<br/>non-finite failure| THROW[ScorerStrictError<br/>run aborts]
+    S[Creatures to score] --> A{rust_scorer enabled,<br/>there, and fit for the job?}
+    A -->|no| TS[libneat_ai scores them]
+    A -->|yes| R{Did it serve the scores?}
+    R -->|yes| OK[The program served the run]
+    R -->|"no — start, exit,<br/>output or timeout"| THROW[ScorerStrictError<br/>run aborts]
 ```
 
 Two rules define the boundary, and they fail in opposite directions:
 
-1. **A failure is never absorbed.** The other engine does not re-score a request
-   the native engine was asked to serve and could not. A wrong number computed
-   under different rules is worse than no number.
+1. **A failure is never absorbed.** The library does not score again what the
+   program was asked for and could not do, because that would hide the fault.
 2. **A graceful skip is not a failure.** No `rust_scorer` installed, scoring
    disabled, or a binary too old to advertise the configured `--cost` all mean
-   native scoring was never available — the request never reached it, so the
-   TypeScript/WASM engine serves it and the run completes normally. Note that
-   `./quality.sh` is stricter than the library here: it _requires_ the binary
-   and fails the gate when it cannot be resolved.
+   that the program was never asked. The library scores, the log says why once,
+   and the run completes normally. Note that `./quality.sh` is stricter than the
+   library here: it _requires_ the binary and fails the gate when it cannot be
+   resolved.
 
 ## 🎛️ Run-level tuning statistics (Issue #3422)
 

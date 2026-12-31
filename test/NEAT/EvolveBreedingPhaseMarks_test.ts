@@ -11,11 +11,11 @@ import type { NeatOptions } from "../../src/config/NeatOptions.ts";
 import { Neat } from "../../src/NEAT/Neat.ts";
 import { evolve } from "../../src/NEAT/NeatEvolution.ts";
 import { getLogger, setLogger } from "../../src/utils/Logger.ts";
-import { WorkerHandler } from "../../src/multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "../../src/architecture/DataSet.ts";
+import { TestWorker } from "../_worker.ts";
 
 function createTestDataDir(): string {
   const records: DataRecordInterface[] = [];
@@ -31,7 +31,7 @@ function createTestDataDir(): string {
 Deno.test(
   "evolve: breeding is announced as parent-selection, result-processing, breeding, then mutation (Issue #4096)",
   async () => {
-    const workers = [new WorkerHandler(createTestDataDir(), "MSE", true)];
+    const workers = [new TestWorker(createTestDataDir(), "MSE")];
     try {
       const seedCreature = new Creature(2, 1, { layers: [{ count: 3 }] });
       const neat = new Neat(2, 1, {
@@ -68,7 +68,6 @@ Deno.test(
         "breeding must follow result-processing directly",
       );
     } finally {
-      await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
       for (const w of workers) w.terminate();
     }
   },
@@ -77,7 +76,7 @@ Deno.test(
 Deno.test(
   "evolve: the fine-tune population is announced as fine-tune, after write-scores and before parent-selection (Issue #4096)",
   async () => {
-    const workers = [new WorkerHandler(createTestDataDir(), "MSE", true)];
+    const workers = [new TestWorker(createTestDataDir(), "MSE")];
     try {
       const seedCreature = new Creature(2, 1, { layers: [{ count: 3 }] });
       const neat = new Neat(2, 1, {
@@ -137,7 +136,6 @@ Deno.test(
         "the phase after fine-tune must be untracked",
       );
     } finally {
-      await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
       for (const w of workers) w.terminate();
     }
   },
@@ -152,7 +150,7 @@ Deno.test(
     };
     const logger = { debug: record, info: record, warn: record, error: record };
     const priorLogger = getLogger();
-    const workers = [new WorkerHandler(createTestDataDir(), "MSE", true)];
+    const workers = [new TestWorker(createTestDataDir(), "MSE")];
     try {
       const seedCreature = new Creature(2, 1, { layers: [{ count: 3 }] });
       const neat = new Neat(2, 1, {
@@ -182,7 +180,6 @@ Deno.test(
       );
     } finally {
       setLogger(priorLogger);
-      await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
       for (const w of workers) w.terminate();
     }
   },
@@ -191,7 +188,7 @@ Deno.test(
 Deno.test(
   "evolve: the wait for breeding results is published as await-breeding under breeding (Issue #4281)",
   async () => {
-    const workers = [new WorkerHandler(createTestDataDir(), "MSE", true)];
+    const workers = [new TestWorker(createTestDataDir(), "MSE")];
     try {
       const seedCreature = new Creature(2, 1, { layers: [{ count: 3 }] });
       const neat = new Neat(2, 1, {
@@ -226,7 +223,6 @@ Deno.test(
       );
       assert(waitIndex < mutation, "the wait must precede mutation");
     } finally {
-      await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
       for (const w of workers) w.terminate();
     }
   },

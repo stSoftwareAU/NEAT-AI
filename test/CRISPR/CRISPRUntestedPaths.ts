@@ -220,22 +220,12 @@ Deno.test(
 // 6. UUID collision in hidden neurons (append mode randomUUID branch)
 // ---------------------------------------------------------------------------
 
-/**
- * Subclass that exposes private append/insert methods for direct testing.
- */
-class TestCRISPR extends CRISPR {
-  testAppend(dna: CrisprInterface): Creature {
-    return (this as unknown as { append(dna: CrisprInterface): Creature })
-      .append(dna);
-  }
-}
-
 Deno.test(
   "append - re-assigns UUID when hidden neuron UUID collides with existing",
   () => {
     const h1Id = getH1Id();
     const creature = makeCreature();
-    const crispr = new TestCRISPR(creature);
+    const crispr = new CRISPR(creature);
 
     // Append DNA with a hidden neuron whose id matches h1 which already exists.
     // The append code checks `UUIDs.has(dnaNeuron.id)` and calls
@@ -261,7 +251,7 @@ Deno.test(
       ],
     };
 
-    const result = crispr.testAppend(dna);
+    const result = crispr.cleaveDNA(dna);
 
     // The original "h1" should still exist.
     const h1Neurons = result.neurons.filter((n) => n.id === h1Id);

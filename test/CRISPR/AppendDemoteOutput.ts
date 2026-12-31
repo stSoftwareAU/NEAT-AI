@@ -82,22 +82,17 @@ Deno.test("CRISPR append+demote - fromRelative: FROM_RELATIVE_DEMOTED_OUTPUT wir
 
   // The demoted previous output keeps its position and has been wired into
   // the new TANH output.
-  const demoted = modified.neurons.find((n) => n.uuid === "old-output-0");
-  assert(demoted, "Demoted previous output must be retained");
-  assertEquals(
-    demoted!.type,
-    "hidden",
-    "Previous output must be demoted to hidden",
-  );
+  const demoted = modified.neurons.filter((n) => n.type === "hidden").at(1);
+  assert(demoted, "Demoted previous output must be retained as hidden");
 
   const wiring = modified.synapses.find((s) =>
-    s.from === demoted!.index && s.to === outputs[0].index
+    s.from === demoted.index && s.to === outputs[0].index
   );
   assert(
     wiring,
-    `Expected synapse from demoted previous output (${
-      demoted!.index
-    }) to new TANH output (${outputs[0].index})`,
+    `Expected synapse from demoted previous output (${demoted.index}) to new TANH output (${
+      outputs[0].index
+    })`,
   );
   assertEquals(wiring!.weight, 1);
 });
@@ -135,13 +130,14 @@ Deno.test("CRISPR append+demote - DNA-SANE.json reproduces the multi-output demo
   modified.validate();
 
   // Three demoted previous outputs are now hidden; three new outputs exist.
-  const demoted = ["o1", "o2", "o3"].map((u) =>
-    modified.neurons.find((n) => n.uuid === u)
+  const demoted = modified.neurons.filter((n) =>
+    n.type === "hidden" && n.uuid !== "h1"
   );
-  for (const d of demoted) {
-    assert(d, "Each previous output must survive demotion");
-    assertEquals(d!.type, "hidden");
-  }
+  assertEquals(
+    demoted.map((n) => n.squash),
+    ["IDENTITY", "IDENTITY", "LOGISTIC"],
+    "Each previous output must survive demotion",
+  );
   const outputs = modified.neurons.filter((n) => n.type === "output");
   assertEquals(outputs.length, 3);
 
@@ -150,13 +146,11 @@ Deno.test("CRISPR append+demote - DNA-SANE.json reproduces the multi-output demo
   for (const out of outputs) {
     for (const d of demoted) {
       const wiring = modified.synapses.find((s) =>
-        s.from === d!.index && s.to === out.index
+        s.from === d.index && s.to === out.index
       );
       assert(
         wiring,
-        `Expected synapse from demoted output ${d!.uuid} (index ${
-          d!.index
-        }) to new output (index ${out.index})`,
+        `Expected synapse from demoted output ${d.uuid} (index ${d.index}) to new output (index ${out.index})`,
       );
     }
   }

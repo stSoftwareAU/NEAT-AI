@@ -17,6 +17,7 @@ use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use jiff::Timestamp;
+use neat_core::creature_load::{LoadOptions, LoadReport};
 use neat_core::{Creature, JsonObject, JsonValue};
 
 use crate::Error;
@@ -35,27 +36,58 @@ use crate::random::{self, SeededRandom};
 mod analysis;
 mod breeding;
 mod budget;
+mod checkpoint;
 mod construction;
+mod crispr;
 mod cycle;
 mod design;
 mod focus;
 mod index;
 mod kept;
+mod mutation;
 mod recording;
 mod replay;
+mod scoring;
 mod search;
 mod species;
 #[cfg(test)]
 mod tests;
+mod threads;
+mod training;
 mod tuning;
 
 type Answer = Result<Vec<(&'static str, JsonValue)>, Error>;
 
 /// Answers `request` with JSON text.
 pub fn answer(request: &str) -> Result<String, Error> {
-    let mut lines = request.split('\n');
-    let mut request = parse(lines.next().unwrap_or_default())?;
-    let creatures = lines.map(parse).collect::<Result<Vec<_>, _>>()?;
+    answer_while(request, &|| true)
+}
+
+/// Answers `request` like [`answer`]. A call that takes long and has no other way to
+/// be stopped fails once `go_on` answers `false`.
+fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error> {
+    let (first, rest) = request.split_once('\n').unwrap_or((request, ""));
+    let mut request = parse(first)?;
+    let lines: Vec<&str> = match rest {
+        "" => Vec::new(),
+        _ => rest.split('\n').collect(),
+    };
+    if let Some(fields) = request.as_object()
+        && let Ok(call) = Request(fields).text("call")
+    {
+        if threads::is(call) {
+            return threads::answer(&Request(fields), rest);
+        }
+        if call == "checkpoint.add" {
+            // It has a whole population to read, so it reads each creature only once.
+            let answer = checkpoint::add(&Request(fields), lines)?;
+            return Ok(compact(&object(answer)));
+        }
+    }
+    let creatures = lines
+        .into_iter()
+        .map(parse)
+        .collect::<Result<Vec<_>, _>>()?;
     let apart = !creatures.is_empty();
     if apart {
         give_creatures(&mut request, creatures)?;
@@ -65,11 +97,18 @@ pub fn answer(request: &str) -> Result<String, Error> {
             .as_object()
             .ok_or_else(|| Error::invalid("the request is not a JSON object"))?,
     );
-    let answer = match request.text("call")? {
+    let call = request.text("call")?;
+    // Its creature was in the request that started the run.
+    let apart = apart || call == "training.take";
+    let answer = match call {
         "discovery.discover" => search::discover(&request)?,
         "discovery.look" => search::look(&request)?,
         "discovery.run" => cycle::run(&request)?,
+        "discovery.gpu" => search::find_gpu(&request)?,
+        "discovery.clearFolders" => search::clear_folders(&request)?,
         "discovery.replay" => replay::replay(&request)?,
+        "scoring.error" => scoring::error(&request, go_on)?,
+        "scoring.generation" => scoring::generation(&request, go_on)?,
         "discovery.addSynapses" => construction::add_synapses(&request)?,
         "discovery.clearIndex" => {
             index::forget(&request)?;
@@ -91,6 +130,7 @@ pub fn answer(request: &str) -> Result<String, Error> {
         "tuning.take" => tuning::take(&request)?,
         "tuning.end" => tuning::end(&request)?,
         "breeding.survivors" => breeding::survivors(&request)?,
+        "breeding.child" => breeding::child(&request)?,
         "breeding.start" => breeding::start(&request)?,
         "breeding.next" => breeding::next(&request)?,
         "breeding.end" => breeding::end(&request)?,
@@ -100,6 +140,21 @@ pub fn answer(request: &str) -> Result<String, Error> {
         "budget.train" => budget::train(&request)?,
         "budget.overdue" => budget::overdue(&request)?,
         "budget.generation" => budget::generation(&request)?,
+        "checkpoint.begin" => checkpoint::begin(&request)?,
+        "checkpoint.commit" => checkpoint::commit(&request)?,
+        "checkpoint.end" => checkpoint::end(&request)?,
+        "crispr.apply" => crispr::apply(&request)?,
+        "crispr.check" => crispr::check(&request)?,
+        "crispr.upgrade" => crispr::upgrade(&request)?,
+        "crispr.rename" => crispr::rename(&request)?,
+        "mutation.start" => mutation::start(&request)?,
+        "mutation.choose" => mutation::choose(&request)?,
+        "mutation.turn" => mutation::turn(&request)?,
+        "mutation.scored" => mutation::scored(&request)?,
+        "mutation.spread" => mutation::spread(&request)?,
+        "mutation.cool" => mutation::cool(&request)?,
+        "mutation.finish" => mutation::finish(&request)?,
+        "mutation.end" => mutation::end(&request)?,
         "species.likeness" => species::likeness(&request)?,
         "species.add" => species::add(&request)?,
         "species.measure" => species::measure(&request)?,
@@ -198,7 +253,8 @@ pub fn answer(request: &str) -> Result<String, Error> {
                 JsonValue::Array(keys.map(JsonValue::String).collect()),
             )]
         }
-        other => return Err(Error::invalid(format!("there is no call named '{other}'"))),
+        other if other.starts_with("training.") => training::answer(other, &request)?,
+        other => return Err(no_such_call(other)),
     };
     let mut answer = object(answer);
     let creatures = if apart {
@@ -220,13 +276,16 @@ fn parse(line: &str) -> Result<JsonValue, Error> {
 }
 
 /// Shows `see` what can have a creature in `message`: the message itself, then
-/// each of its candidates, then each improvement of its outcome.
+/// each of its parents, each of its candidates, the trace and the smaller copy that a
+/// training gives, and each improvement of its outcome.
 fn each_owner(message: &mut JsonValue, mut see: impl FnMut(&mut JsonObject)) {
     let JsonValue::Object(message) = message else {
         return;
     };
     see(message);
-    each_in(message.get_mut("candidates"), &mut see);
+    for name in ["parents", "candidates", "trace", "compact"] {
+        each_in(message.get_mut(name), &mut see);
+    }
     if let Some(JsonValue::Object(outcome)) = message.get_mut("outcome") {
         for name in [
             "improvement",
@@ -252,12 +311,15 @@ fn each_in(value: Option<&mut JsonValue>, see: &mut impl FnMut(&mut JsonObject))
 }
 
 /// Puts the creatures that came on lines of their own where a request of one
-/// line has them.
+/// line has them. An owner whose `creature` is null has none, and gets no line.
 fn give_creatures(request: &mut JsonValue, creatures: Vec<JsonValue>) -> Result<(), Error> {
     let given = creatures.len();
     let mut creatures = creatures.into_iter();
     let mut needed = 0;
     each_owner(request, |owner| {
+        if owner.get("creature").is_some() {
+            return;
+        }
         needed += 1;
         if let Some(creature) = creatures.next() {
             owner.insert("creature", creature);
@@ -303,10 +365,20 @@ fn resolve_options(request: &Request) -> Result<Vec<(&'static str, JsonValue)>, 
     }
     let resolved = resolved?;
     let warnings = resolved.warnings.into_iter().map(JsonValue::String);
+    let mut config = resolved.config.to_json();
+    if let JsonValue::Object(config) = &mut config {
+        // Older packages count the ranges that a run once had. This goes with
+        // version 1 of the contract.
+        config.insert("outputRanges", JsonValue::Array(Vec::new()));
+    }
     Ok(vec![
-        ("config", resolved.config.to_json()),
+        ("config", config),
         ("warnings", JsonValue::Array(warnings.collect())),
     ])
+}
+
+fn no_such_call(name: &str) -> Error {
+    Error::invalid(format!("there is no call named '{name}'"))
 }
 
 fn record_failure(request: &Request) -> Answer {
@@ -314,7 +386,7 @@ fn record_failure(request: &Request) -> Answer {
     let entry = failure_cache::record(request.path("cacheDir")?, &failure, Timestamp::now())?;
     let mut answer = recorded(request, &failure, entry.as_ref())?;
     if let Some(entry) = entry
-        && request.flag("trace")
+        && request.truthy("trace")
     {
         let lines = prediction_trace::lines(&entry);
         let lines = lines.into_iter().map(JsonValue::String).collect();
@@ -355,7 +427,7 @@ fn select_candidates(request: &Request) -> Answer {
         let candidate = Request(fields);
         Ok(Proposal {
             change: candidate.object("change")?,
-            failed_before: candidate.flag("cached"),
+            failed_before: candidate.truthy("cached"),
         })
     });
     let proposals = proposals.collect::<Result<Vec<_>, Error>>()?;
@@ -385,7 +457,7 @@ fn select_candidates(request: &Request) -> Answer {
         add_synapses: minimums.count("addSynapses")?,
         change_squash: minimums.count("changeSquash")?,
         removals: minimums.count("removeLowImpact")?,
-        retry_failures: request.flag("retryFailures"),
+        retry_failures: request.truthy("retryFailures"),
         successful_removals: successful_removals.as_ref(),
     };
 
@@ -458,6 +530,47 @@ impl<'a> Request<'a> {
             .ok_or_else(|| Error::invalid(format!("the request needs {kind} named '{name}'")))
     }
 
+    /// Like [`Self::field`], for a field that may be left out.
+    fn optional_field<T>(
+        &self,
+        name: &str,
+        kind: &str,
+        read: impl Fn(&'a JsonValue) -> Option<T>,
+    ) -> Result<Option<T>, Error> {
+        match self.optional(name) {
+            Some(_) => self.field(name, kind, read).map(Some),
+            None => Ok(None),
+        }
+    }
+
+    /// A number that may be below zero.
+    fn signed(&self, name: &str) -> Result<f64, Error> {
+        self.field(name, "a number", JsonValue::as_number)
+    }
+
+    fn optional_signed(&self, name: &str) -> Result<Option<f64>, Error> {
+        self.optional_field(name, "a number", JsonValue::as_number)
+    }
+
+    fn optional_text(&self, name: &str) -> Result<Option<&'a str>, Error> {
+        self.optional_field(name, "text", JsonValue::as_str)
+    }
+
+    fn flag(&self, name: &str) -> Result<bool, Error> {
+        self.field(name, "true or false", boolean)
+    }
+
+    /// A flag that is false when left out.
+    fn optional_flag(&self, name: &str) -> Result<bool, Error> {
+        let flag = self.optional_field(name, "true or false", boolean)?;
+        Ok(flag.unwrap_or(false))
+    }
+
+    /// The fields of the object named `name`.
+    fn nested(&self, name: &str) -> Result<Request<'a>, Error> {
+        self.object(name).map(Request)
+    }
+
     fn object(&self, name: &str) -> Result<&'a JsonObject, Error> {
         self.field(name, "an object", JsonValue::as_object)
     }
@@ -467,7 +580,7 @@ impl<'a> Request<'a> {
     }
 
     /// False when the field is missing.
-    fn flag(&self, name: &str) -> bool {
+    fn truthy(&self, name: &str) -> bool {
         self.optional(name).is_some_and(JsonValue::is_truthy)
     }
 
@@ -484,6 +597,16 @@ impl<'a> Request<'a> {
             read(&Request(item))
         });
         items.collect()
+    }
+
+    /// A list of places, or of other whole numbers from zero.
+    fn places(&self, name: &str) -> Result<Vec<usize>, Error> {
+        let places = self.array(name)?.iter();
+        let places = places.map(|place| place.as_number().filter(|&place| place >= 0.0));
+        let places: Option<Vec<_>> = places.collect();
+        let places =
+            places.ok_or_else(|| Error::invalid(format!("an item of '{name}' is not a place")))?;
+        Ok(places.into_iter().map(|place| place as usize).collect())
     }
 
     fn names(&self, name: &str) -> Result<Vec<String>, Error> {
@@ -541,14 +664,32 @@ impl<'a> Request<'a> {
     }
 
     fn creature_at(&self, name: &str) -> Result<Creature, Error> {
+        let (creature, _) = self.load(name, &LoadOptions::default())?;
+        Ok(creature)
+    }
+
+    /// A creature, and what had to be put right to read it.
+    fn load(&self, name: &str, options: &LoadOptions<'_>) -> Result<(Creature, LoadReport), Error> {
         let file = JsonValue::Object(self.object(name)?.clone());
-        Creature::from_json(&file.to_string())
+        Creature::load(&file.to_string(), options)
             .map_err(|cause| Error::invalid(format!("the creature cannot be read: {cause}")))
     }
 
     fn options(&self) -> Value {
-        self.optional("options")
-            .map_or(Value::Undefined, Value::from_json)
+        let mut options = self.optional("options").cloned();
+        if let Some(JsonValue::Object(options)) = &mut options {
+            // An option that is gone, but asks for nothing here. The settings that
+            // `resolve_options` gave can come back as options, with no ranges.
+            let asks_for_nothing = match options.get("outputRanges").map(Value::from_json) {
+                Some(Value::Undefined | Value::Null) => true,
+                Some(Value::List(ranges)) => ranges.is_empty(),
+                _ => false,
+            };
+            if asks_for_nothing {
+                options.remove("outputRanges");
+            }
+        }
+        options.map_or(Value::Undefined, |options| Value::from_json(&options))
     }
 
     fn environment(&self) -> Result<Environment, Error> {
@@ -604,5 +745,12 @@ impl<'a> Request<'a> {
                 .and_then(JsonValue::as_str),
             rust_request: self.optional("rustRequest"),
         })
+    }
+}
+
+fn boolean(value: &JsonValue) -> Option<bool> {
+    match value {
+        JsonValue::Bool(value) => Some(*value),
+        _ => None,
     }
 }
