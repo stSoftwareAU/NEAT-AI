@@ -25,3 +25,8 @@ its own clean-up.
 
 "In TypeScript" is `test/architecture/CreatureFactory.ts`, which now checks that
 every field gets to Rust and that creatures and errors come back.
+
+`EvolveDirThreadStart.ts` is now `a_run_that_gets_no_thread_does_not_start`. It
+refused new threads to the whole Deno process, so Deno itself sometimes stopped
+before the library was asked. The Rust test has a process that needs no other
+thread.
