@@ -6,7 +6,7 @@
 import { assertEquals, assertRejects } from "@std/assert";
 import { Creature } from "@creature";
 import { EpisodeAdapter, type StepResult } from "@creature/EpisodeAdapter.ts";
-import { EpisodeScorer } from "@creature/EpisodeScorer.ts";
+import { EpisodePlayer, type Trial } from "@creature/EpisodePlayer.ts";
 import { WasmError } from "@errors/WasmError.ts";
 import { ActivationError } from "@errors/ActivationError.ts";
 import { initWasmForTests } from "../_initWasm.ts";
@@ -48,22 +48,26 @@ class TrivialAdapter extends EpisodeAdapter<{ step: number }, number> {
   }
 }
 
-/** The error of a creature whose activation throws `error`. */
-async function scoreOf(error: Error): Promise<number | null> {
+/** What the episodes come to of a creature whose activation throws `error`. */
+async function trialsOf(error: Error): Promise<readonly Trial[]> {
   const creature = new Creature(1, 1, { layers: [{ count: 2 }] });
   creature.activate = () => {
     throw error;
   };
-  const scorer = new EpisodeScorer({ adapter: new TrivialAdapter() });
-  const scores = await scorer.score(1, [1, 2, 3], [creature]);
-  assertEquals(scores?.length, 1);
-  assertEquals(scores![0].episodes, 3);
-  return scores![0].error;
+  const player = new EpisodePlayer({ adapter: new TrivialAdapter() });
+  const played = await player.play([1, 2, 3], [creature]);
+  assertEquals(played?.length, 1);
+  return played![0];
 }
+
+const WORST = Array.from({ length: 3 }, () => ({
+  reward: -Infinity,
+  steps: 0,
+}));
 
 Deno.test("a creature that WASM cannot load is of no use", async () => {
   const error = new WasmError("cannot compile", "ACTIVATION_FAILED");
-  assertEquals(await scoreOf(error), null);
+  assertEquals(await trialsOf(error), WORST);
 });
 
 Deno.test("a creature whose answers are not finite is of no use", async () => {
@@ -73,13 +77,19 @@ Deno.test("a creature whose answers are not finite is of no use", async () => {
     "RELU",
     Number.NaN,
   );
-  assertEquals(await scoreOf(error), null);
+  assertEquals(await trialsOf(error), WORST);
 });
 
 Deno.test("any other error reaches the caller", async () => {
   await assertRejects(
-    () => scoreOf(new TypeError("unexpected bug")),
+    () => trialsOf(new TypeError("unexpected bug")),
     TypeError,
     "unexpected bug",
   );
+});
+
+Deno.test("a player that was stopped has nothing to say", async () => {
+  const player = new EpisodePlayer({ adapter: new TrivialAdapter() });
+  player.stop();
+  assertEquals(await player.play([1], [new Creature(1, 1)]), undefined);
 });

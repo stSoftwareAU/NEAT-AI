@@ -5,17 +5,19 @@ it (Issue #4493). Rust took over with Issue #4506, and that loop is gone.
 `input.json` and `cases.json` hold plain JSON. No JavaScript is needed to read
 them.
 
-| Folder               | Pins                                                                | Gate                                                                    |
-| -------------------- | ------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `first-generation/`  | one whole generation, from the seeded population to the next one    | `neat-ai/src/evolve/generation/tests.rs`                                |
-| `completed-results/` | how finished training, discovery and replay work joins a generation | `neat-ai/src/evolve/results/tests.rs`                                   |
-| `options/`           | what every option was taken to mean, and what was refused           | `neat-ai/tests/evolve_options.rs` and `test/evolution/EvolveOptions.ts` |
+| Folder               | Pins                                                                | Gate                                                                     |
+| -------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `first-generation/`  | one whole generation, from the seeded population to the next one    | `neat-ai/src/evolve/generation/tests.rs`                                 |
+| `completed-results/` | how finished training, discovery and replay work joins a generation | `neat-ai/src/evolve/results/tests.rs`                                    |
+| `options/`           | what every option was taken to mean, and what was refused           | `neat-ai/tests/evolve_options.rs` and `test/evolution/EvolveOptions.ts`  |
+| `episodes/`          | what creatures get for playing, and a run that learns by it         | `neat-ai/tests/episodes.rs` and `test/creature/RecordedEpisodes_test.ts` |
 
-They were recorded at NEAT-AI `2aacbb85`. The first generation was recorded
-again when fine tuning moved to Rust (Issue #4491), when the choice of parents
-did (Issue #4500) and when the mutations did (Issue #4506): each now takes one
-draw, for its seed. The longer runs that show whether evolution still learns as
-well are in [`bench/evolution/`](../../../bench/evolution/README.md).
+`episodes/walk.json` came later, from what `evolveRL` did before Issue #4508.
+The others were recorded at NEAT-AI `2aacbb85`. The first generation was
+recorded again when fine tuning moved to Rust (Issue #4491), when the choice of
+parents did (Issue #4500) and when the mutations did (Issue #4506): each now
+takes one draw, for its seed. The longer runs that show whether evolution still
+learns as well are in [`bench/evolution/`](../../../bench/evolution/README.md).
 
 ## 🥇 The first generation
 
@@ -78,6 +80,19 @@ what joins the population, in order, and what is reported. It is
 `{ "refused": … }` where the merge is given up.
 
 The creatures, tags and lists are compared exactly.
+
+## 🎮 Episodes
+
+`episodes/walk.json` is played in a tiny environment: a walker on a line has to
+reach 0, and something pushes it away. `neat-ai/examples/walk/environment.rs`
+and `test/creature/RecordedEpisodes_test.ts` both have it.
+
+- **`episodes`** holds three creatures, one with a memory. Each plays four
+  seeds, and gets the same `reward` in the same number of `steps` everywhere.
+- **`run`** holds twelve generations: the `trials` of the first, the second and
+  the last, the `milestones` without their time, and the `outcome`.
+
+Everything is exact, apart from the score, which may be off as above.
 
 ## 🔒 The answers are final
 

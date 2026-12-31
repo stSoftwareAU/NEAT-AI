@@ -85,6 +85,7 @@ pub(super) fn given(data: &Path) -> (Given, Creature) {
         controls: Arc::default(),
         hearing: Arc::default(),
         operators: Operators::usual(),
+        episodes: None,
         dna: Vec::new(),
         seed,
         numbers,

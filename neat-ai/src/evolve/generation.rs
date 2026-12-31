@@ -47,6 +47,8 @@ pub(super) struct Step {
     pub(super) throughput: Throughput,
     pub(super) scorer: ScorerTotals,
     pub(super) operators: Report,
+    /// How many steps the episodes had that were played, on average.
+    pub(super) episode_steps: f64,
 }
 
 /// What a generation is made of, before it is a population.
@@ -186,6 +188,7 @@ impl State {
             throughput,
             scorer,
             operators,
+            episode_steps: scoring.episode_steps,
         }))
     }
 

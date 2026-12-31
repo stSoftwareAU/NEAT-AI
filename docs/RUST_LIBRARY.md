@@ -210,6 +210,47 @@ The other options come across with the code that reads them, because #4457 keeps
 their names, defaults and checks. An option that no caller sets is a candidate
 to drop there, with its reason.
 
+### Learning by playing
+
+A run can also have its creatures play episodes, as `evolveRL` does. The names
+below are final ([#4508](https://github.com/stSoftwareAU/NEAT-AI/issues/4508)),
+and [`neat-ai/examples/walk`](../neat-ai/examples/walk/main.rs) uses them:
+`cargo run --release --example walk`.
+
+| Rust, in `neat_ai::episodes` unless it says otherwise     | Replaces                                      |
+| --------------------------------------------------------- | --------------------------------------------- |
+| `Environment`                                             | `EpisodeAdapter`                              |
+| `Environment::reset`, which writes the first observation  | `reset`                                       |
+| `Environment::step`, which gets the output of a creature  | `decodeAction`, then `step`                   |
+| `Environment::max_steps`, `time_limit`                    | `maxSteps`, `wallClockMs`                     |
+| `Step { reward, terminated }`                             | `StepResult`                                  |
+| `play(&mut environment, &creature, seed)` and `Episode`   | `runEpisode`, `EpisodeResult`                 |
+| `End`                                                     | `terminated`, `truncated`, `truncationReason` |
+| `evolve::Judge::Episodes(Player::of(Walk::default))`      | `evolveRL(adapter)`, `adapterDescription`     |
+| `evolve::Setup::new(options, judge)`, with the same names | `EvolveRLOptions`                             |
+| The event `EvolverlMilestone(Milestone)`                  | `EvolveRLMilestone`                           |
+| The event `EpisodeTrials(Played)`                         | `onEpisodeTrials`, `EpisodeTrialsEvent`       |
+
+Seven examples call `evolveRL`: `cart_pole`, `lunar_lander`, `maze_navigation`,
+`mountain_car`, `snake_game`, `tsp_constructive` and `tsp_two_opt`. Moving one
+takes these steps, and
+[NEAT-AI-Examples#934](https://github.com/stSoftwareAU/NEAT-AI-Examples/issues/934)
+plans them:
+
+1. **The state moves into the environment.** An adapter is handed its state and
+   gives a new one back. An `Environment` holds it, and `reset` begins afresh.
+2. **`step` starts with the body of `decodeAction`.** There is no type for an
+   action to pass on.
+3. **An environment that ends an episode early** sets `terminated`. Reaching
+   `max_steps` or `time_limit` needs no code.
+4. **All that is random follows from the seed** that `reset` gets. The seeds of
+   a run are the ones that the TypeScript package made from the same `seed`.
+5. **Threads need nothing.** Each one gets an environment of its own.
+
+An environment in JavaScript still works through `EpisodeAdapter` until #4458
+retires the package. The run in Rust says which creatures play and with which
+seeds, the package plays, and the run makes fitness and milestones of it.
+
 ### From NEAT-AI-core
 
 The `neat-ai` crate re-exports these, so that a caller needs one dependency.
@@ -232,9 +273,6 @@ The `neat-ai` crate re-exports these, so that a caller needs one dependency.
   random number generator that the whole process shares.
 - `safeWriteJson`: writing a file is not evolution. The examples keep their own
   helper.
-- `EpisodeAdapter`, `StepResult`, `EvolveRLOptions` and `EvolveRLMilestone`:
-  these belong to `evolveRL`, which #4457 plans as its own issue. The seven
-  examples that call it wait for that issue.
 
 ## 🌉 How TypeScript calls the Rust while both exist
 
@@ -269,7 +307,7 @@ Both routes are in use today.
   together can be longer than the longest text that V8 allows. The crate does
   not call back into TypeScript in the middle of a step. What crosses the other
   way are the events of a run, also as JSON. `evolveRL` also gets the creatures
-  of each generation, because your environment scores them.
+  of each generation, and the seeds to play with in your environment.
 - **Each step has one owner.** The PR that connects the Rust deletes the
   TypeScript for that step
   ([principle 6](ENGINEERING_PRINCIPLES.md#6-migrate-typescript--rust-incrementally-and-finish-each-step)).

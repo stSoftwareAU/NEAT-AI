@@ -15,6 +15,7 @@ use super::search::{gpu, usage};
 use super::{Answer, Request, line, object};
 use crate::Error;
 use crate::colour::Colours;
+use crate::episodes::{Player, Trial};
 use crate::evolve::events::Note;
 use crate::evolve::{
     Ask, Ended, Evolution, Failure, Judge, Operators, Setup, Verdict, training_refusal,
@@ -55,8 +56,9 @@ pub(super) fn check(request: &Request) -> Answer {
 
 /// Starts to evolve the first creature of `lines` on the data in `data`, with the
 /// other ones in its population. Answers with the number of the `run`. Without `data`
-/// the caller scores the creatures: `evolve.next` tells which, and `evolve.scored` takes
-/// what came of it.
+/// the caller has the creatures play `episodes`: `evolve.next` tells which and with which
+/// seeds, and `evolve.scored` takes what came of it. Older packages leave `episodes` out,
+/// and choose the seeds themselves.
 ///
 /// It takes the `options` as they were written, with the names of the operators to
 /// `mutate` with, the only `squashDraws` if there are any, and the `dna` to try. Of the
@@ -84,6 +86,7 @@ pub(super) fn start(request: &Request, lines: &[&str]) -> Answer {
         },
         judge: match request.optional("data") {
             Some(_) => Judge::Data(request.path("data")?.to_path_buf()),
+            None if request.truthy("episodes") => Judge::Episodes(Player::Caller),
             None => Judge::Caller,
         },
         operators: Operators {
@@ -109,7 +112,8 @@ pub(super) fn start(request: &Request, lines: &[&str]) -> Answer {
 /// Answers with its `notes` in order: each is a line for the log, or an `event`. Once
 /// it has ended there is an `outcome` too, or a `failure`, and unless no generation was
 /// complete the best `creature` with its `score`. A run without data may also have a
-/// `generation` of `candidates` to score, each with its `uuid` and its `creature`.
+/// `generation` of `candidates` to score, each with its `uuid` and its `creature`, and
+/// the `seeds` of the episodes that each of them plays.
 ///
 /// The caller may tell in `usage` what the process holds.
 pub(super) fn next(request: &Request) -> Answer {
@@ -130,6 +134,7 @@ pub(super) fn next(request: &Request) -> Answer {
     if let Some(Ask {
         generation,
         creatures,
+        seeds,
     }) = asked
     {
         let creatures = creatures.iter().map(|(uuid, creature)| {
@@ -141,6 +146,8 @@ pub(super) fn next(request: &Request) -> Answer {
         let creatures = creatures.collect::<Result<_, Error>>()?;
         answer.push(("generation", JsonValue::Number(f64::from(generation))));
         answer.push(("candidates", JsonValue::Array(creatures)));
+        let seeds = seeds.into_iter().map(|seed| JsonValue::Number(seed.into()));
+        answer.push(("seeds", JsonValue::Array(seeds.collect())));
     }
     if let Some(Ended { result, best }) = ended {
         runs(|runs| runs.1.remove(&number));
@@ -168,35 +175,68 @@ fn text(creature: &Creature) -> Result<JsonValue, Error> {
     text.map_err(|cause| Error::invalid(format!("the creature is not sound: {}", cause.message)))
 }
 
-/// Takes the `verdicts` on the `candidates` of a `generation` of the `run`, in their
-/// order. Each has an `error`, or `null` for a creature that is of no use, and may have
-/// `tags` for the creature. The run may not wait for them any more.
+/// Takes the `trials` of the `candidates` of a `generation` of the `run`, in their order:
+/// a list for each, with the `reward` and the `steps` of each episode. The reward is
+/// `null` for an episode that the creature cannot play. The run may not wait for them any
+/// more.
+///
+/// Older packages give `verdicts` in their place. Each has an `error`, or `null` for a
+/// creature that is of no use, and may have `tags` for the creature.
 pub(super) fn scored(request: &Request) -> Answer {
-    let verdicts = request.array("verdicts")?.iter().map(|verdict| {
-        let verdict = verdict.as_object().map(Request);
-        let verdict = verdict.ok_or_else(|| Error::invalid("a verdict is not an object"))?;
-        let mut tags = Vec::new();
-        if verdict.optional("tags").is_some() {
-            for (name, value) in verdict.object("tags")?.iter() {
-                let value = value.as_str();
-                let value = value
-                    .ok_or_else(|| Error::invalid(format!("the tag '{name}' is not a text")))?;
-                tags.push((name.to_string(), value.to_owned()));
-            }
-        }
-        let error = match verdict.optional("error") {
-            Some(_) => verdict.number("error")?,
-            None => f64::INFINITY,
-        };
-        Ok(Verdict { error, tags })
-    });
-    let verdicts = verdicts.collect::<Result<_, Error>>()?;
+    let verdicts = if request.optional("trials").is_some() {
+        let played = request.array("trials")?.iter().map(trials);
+        played.collect::<Result<Vec<_>, Error>>()?
+    } else {
+        let verdicts = request.array("verdicts")?.iter().map(verdict);
+        verdicts.collect::<Result<_, Error>>()?
+    };
     let generation = request.count("generation")? as u32;
     let taken = match run(request) {
         Ok((_, run)) => run.scored(generation, verdicts)?,
         Err(_) => false,
     };
     Ok(vec![("taken", JsonValue::Bool(taken))])
+}
+
+fn trials(played: &JsonValue) -> Result<Verdict, Error> {
+    let played = played.as_array();
+    let played = played.ok_or_else(|| Error::invalid("the trials of a creature are no list"))?;
+    let trials = played.iter().map(|trial| {
+        let trial = trial.as_object().map(Request);
+        let trial = trial.ok_or_else(|| Error::invalid("a trial is not an object"))?;
+        let reward = trial.optional("reward").map(|reward| {
+            let reward = reward.as_number();
+            reward.ok_or_else(|| Error::invalid("the reward of a trial is not a number"))
+        });
+        Ok(Trial {
+            reward: reward.transpose()?.unwrap_or(f64::NEG_INFINITY),
+            steps: trial.count("steps")? as u32,
+        })
+    });
+    Ok(Verdict::of_trials(trials.collect::<Result<_, Error>>()?))
+}
+
+fn verdict(verdict: &JsonValue) -> Result<Verdict, Error> {
+    let verdict = verdict.as_object().map(Request);
+    let verdict = verdict.ok_or_else(|| Error::invalid("a verdict is not an object"))?;
+    let mut tags = Vec::new();
+    if verdict.optional("tags").is_some() {
+        for (name, value) in verdict.object("tags")?.iter() {
+            let value = value.as_str();
+            let value =
+                value.ok_or_else(|| Error::invalid(format!("the tag '{name}' is not a text")))?;
+            tags.push((name.to_string(), value.to_owned()));
+        }
+    }
+    let error = match verdict.optional("error") {
+        Some(_) => verdict.number("error")?,
+        None => f64::INFINITY,
+    };
+    Ok(Verdict {
+        error,
+        tags,
+        trials: Vec::new(),
+    })
 }
 
 /// Ends the `run` as failed, as the caller cannot score its creatures, and `why`. There

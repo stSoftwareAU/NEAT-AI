@@ -81,6 +81,7 @@ PARITY_TESTS=(
   test/creature/CreatureRustRoundTrip.ts
   test/mutate/RustMutationParity.ts
   test/creature/EvolveRun.ts
+  test/creature/RecordedEpisodes_test.ts
   test/NEAT/Genus.ts
   test/breed/FitnessSharing.ts
   test/NEAT/PerTaskTrainingTimeout.ts
