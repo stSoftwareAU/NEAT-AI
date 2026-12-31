@@ -329,7 +329,7 @@ impl Means {
             .map(str::to_owned);
         let mut turn = |backtrack, variant: &str| {
             let random = &mut || numbers.next();
-            let found = tuner.improve(&result, 1, backtrack, random, &stop)?;
+            let found = tuner.improve(&result, 1, backtrack, random, &stop, log)?;
             Ok::<_, Error>(found.into_iter().next().map(|mut creature| {
                 let tags = creature.tags_mut();
                 tags.set("trainID", &trained.id);
