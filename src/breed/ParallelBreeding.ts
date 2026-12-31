@@ -146,25 +146,28 @@ export class ParallelBreeding {
     );
 
     // Step 1 and 2: Select and create offspring
-    let results: (Creature | undefined)[];
+    const results: (Creature | undefined)[] = [];
     // Issue #4310: each dispatched pair's mother, by result index.
     const mothers: Creature[] = [];
 
-    if (this.workers && this.workers.length > 0) {
+    const lanes = this.workers?.filter((lane) => lane.isHealthy()) ?? [];
+    if (lanes.length > 0) {
       // Use worker pool for true parallelism
       // Issue #2324: Workers now capture sub-phase timing and return it
       // in the response. The main thread aggregates these into the accumulator.
-      results = await this.breedWithWorkers(
+      await this.breedWithWorkers(
+        lanes,
         parentPairs,
         config,
         acc,
+        results,
         mothers,
         work,
       );
-    } else {
-      // Fallback to main thread: breed one pair at a time.
+    }
+    if (!lanes.some((lane) => lane.isHealthy())) {
+      // No lane, or none that is left: the main thread breeds the other pairs.
       // Yield before selection as well as crossover, holding one father at a time.
-      results = [];
       for (;;) {
         // deno-lint-ignore no-await-in-loop
         if (!await continueEvolution(work)) break;
@@ -249,21 +252,25 @@ export class ParallelBreeding {
    * Issue #2324: Accepts an accumulator to aggregate sub-phase timing
    * returned from worker breeding responses.
    *
+   * A worker that is quarantined meanwhile gets no more pairs, for it would refuse
+   * each at once and so take them from the others (GRQ #4489).
+   *
+   * @param workers - The workers to breed with
    * @param parentPairs - The parents to breed from
    * @param config - NEAT configuration
    * @param acc - Accumulator for aggregating worker sub-phase timing
+   * @param results - Filled with the offspring (undefined for failures)
    * @param mothers - Filled with each pair's mother, by result index
-   * @returns Array of offspring creatures (undefined for failures)
    */
   private async breedWithWorkers(
+    workers: WorkerHandler[],
     parentPairs: ParentPairs,
     config: NeatConfig,
     acc: BreedingSubPhaseAccumulator,
+    results: (Creature | undefined)[],
     mothers: Creature[],
     work?: EvolutionWork,
-  ): Promise<(Creature | undefined)[]> {
-    const workers = this.workers!;
-    const results: (Creature | undefined)[] = [];
+  ): Promise<void> {
     let resultIndex = 0;
 
     // Work-stealing pattern: each worker iteratively pulls the next pair from
@@ -285,6 +292,7 @@ export class ParallelBreeding {
         } else {
           // deno-lint-ignore no-await-in-loop
           if (!await continueEvolution(work)) break;
+          if (!worker.isHealthy()) break;
         }
         work?.report("parent-selection");
         const selectStartMs = monotonicMs();
@@ -359,8 +367,6 @@ export class ParallelBreeding {
 
     // Start all workers processing the queue
     await Promise.all(workers.map((worker) => processQueue(worker)));
-
-    return results;
   }
 
   /**

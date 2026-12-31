@@ -1191,6 +1191,38 @@ export class Neat {
     );
   }
 
+  /**
+   * Ends the run when all its lanes are quarantined (GRQ #4489): nothing can be
+   * scored any more, and what it evolved until then is worth keeping.
+   *
+   * @returns Whether that is so, and the caller must leave its loop.
+   */
+  endWithoutLanes(): boolean {
+    if (
+      this.fastWorkerPool.hasHealthyWorker() ||
+      this.heavyWorkerPool.hasHealthyWorker()
+    ) return false;
+    getLogger().warn(
+      `[Neat] none of the ${this.workers.length} lanes can take work: ending ` +
+        `the run with the ${this.generationsCompleted} generation(s) already ` +
+        "evolved (GRQ #4489)",
+    );
+    this.shedInFlightWork("no-lanes", "no lane of the run can take work");
+    return true;
+  }
+
+  /**
+   * The heavy lanes that score and breed beside the fast ones now: those that are
+   * idle, or each that takes work when no fast lane does.
+   */
+  lentWorkers(): WorkerHandler[] {
+    const { fastWorkerPool: fast, heavyWorkerPool: heavy } = this;
+    if (fast === heavy) return [];
+    return fast.hasHealthyWorker()
+      ? heavy.getIdleWorkers()
+      : heavy.selectableWorkers();
+  }
+
   private shedInFlightWork(
     reason: EvolveTerminationReason,
     cancelReason: string,

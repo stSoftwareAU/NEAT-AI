@@ -372,12 +372,10 @@ export async function evolve(
   // temporarily assist the fast pool, improving CPU utilisation. This is
   // safe because discovery/training are scheduled AFTER fitness completes,
   // so borrowed workers are naturally returned before any heavy task begins.
-  const idleHeavyForFitness = (fastPool !== heavyPool)
-    ? heavyPool.getIdleWorkers()
-    : [];
-  if (idleHeavyForFitness.length > 0 && neat.config.verbose) {
+  const heavyForFitness = neat.lentWorkers();
+  if (heavyForFitness.length > 0 && neat.config.verbose) {
     getLogger().info(
-      `[DynamicPool] ${idleHeavyForFitness.length} idle heavy worker(s) ` +
+      `[DynamicPool] ${heavyForFitness.length} heavy worker(s) ` +
         `assisting fitness evaluation`,
     );
   }
@@ -397,7 +395,7 @@ export async function evolve(
     }, HARD_DEADLINE_WATCHDOG_INTERVAL_MS);
     await neat.fitness.calculate(
       neat.population,
-      idleHeavyForFitness,
+      heavyForFitness,
       fitnessSignal,
     );
   } finally {
@@ -794,15 +792,11 @@ export async function evolve(
 
   // Issue #2313: Borrow idle heavy workers for breeding, same rationale
   // as fitness — heavy tasks are only scheduled after breeding completes.
-  const idleHeavyForBreeding = (fastPool !== heavyPool)
-    ? heavyPool.getIdleWorkers()
-    : [];
-  const breedingWorkers = idleHeavyForBreeding.length > 0
-    ? [...neat.fastWorkerHandlers, ...idleHeavyForBreeding]
-    : neat.fastWorkerHandlers;
-  if (idleHeavyForBreeding.length > 0 && neat.config.verbose) {
+  const heavyForBreeding = neat.lentWorkers();
+  const breedingWorkers = [...neat.fastWorkerHandlers, ...heavyForBreeding];
+  if (heavyForBreeding.length > 0 && neat.config.verbose) {
     getLogger().info(
-      `[DynamicPool] ${idleHeavyForBreeding.length} idle heavy worker(s) ` +
+      `[DynamicPool] ${heavyForBreeding.length} heavy worker(s) ` +
         `assisting breeding`,
     );
   }

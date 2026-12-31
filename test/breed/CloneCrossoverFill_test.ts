@@ -65,6 +65,7 @@ function assertClonesOfParents(
 
 function createMockWorker(): WorkerHandler {
   return {
+    isHealthy: () => true,
     breed(
       mother: Creature,
       father: Creature,
