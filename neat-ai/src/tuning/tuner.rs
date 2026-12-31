@@ -1,12 +1,13 @@
 //! Candidates from the fittest creature and one other.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use neat_core::{Creature, SynapseKey};
 
 use super::pairing::Pairing;
 use super::step::{StepSize, Way};
 use crate::Error;
+use crate::discovery::log::Log;
 use crate::identity::identity;
 
 /// A creature and how fit it is.
@@ -29,6 +30,9 @@ pub struct Tuner {
     /// than tuning does, and comes out the same for every other creature.
     smaller: Option<Vec<Candidate>>,
 }
+
+/// Why candidates could not be made whole, and how many each cause cost.
+type Refused = BTreeMap<String, usize>;
 
 #[derive(Debug, Clone)]
 struct Candidate {
@@ -71,8 +75,11 @@ impl Tuner {
     /// There are none when the scores are the same, or either is not finite. Once
     /// `stop` says yes, this ends with the candidates it has.
     ///
+    /// A candidate that can't be made whole is dropped, and the next one is made.
+    /// `log` gets one warning for each cause, with how many candidates it cost.
+    ///
     /// # Errors
-    /// A candidate could not be made whole.
+    /// The memetic record of the fittest creature can't be taken over.
     pub fn improve(
         &mut self,
         previous: &Scored,
@@ -80,13 +87,36 @@ impl Tuner {
         backtrack: bool,
         random: &mut dyn FnMut() -> f64,
         stop: &dyn Fn() -> bool,
+        log: &mut Log,
+    ) -> Result<Vec<Creature>, Error> {
+        let mut refused = Refused::new();
+        let found = self.candidates(previous, count, backtrack, random, stop, &mut refused);
+        for (cause, dropped) in refused {
+            log.warn(format!(
+                "Fine tuning dropped a candidate from creature {} that can't be made whole \
+                 (unrepairableDropped={dropped}): {cause}",
+                self.identity
+            ));
+        }
+        found
+    }
+
+    /// What [`Self::improve`] makes, with those that it drops counted in `refused`.
+    fn candidates(
+        &mut self,
+        previous: &Scored,
+        count: usize,
+        backtrack: bool,
+        random: &mut dyn FnMut() -> f64,
+        stop: &dyn Fn() -> bool,
+        refused: &mut Refused,
     ) -> Result<Vec<Creature>, Error> {
         let (score, before) = (self.fittest.score, previous.score);
         if !score.is_finite() || !before.is_finite() || score == before || stop() {
             return Ok(vec![]);
         }
         if self.smaller.is_none() {
-            self.smaller = self.make_smaller(random, stop)?;
+            self.smaller = self.make_smaller(random, stop, refused);
         }
         let smaller = self.smaller.iter().flatten().cloned();
         let mut found: Vec<Creature> = Vec::new();
@@ -110,9 +140,13 @@ impl Tuner {
             let Some(candidate) = pairing.candidate(random)? else {
                 continue;
             };
-            let candidate = self.finish(candidate, &pairing.probes, random)?;
-            if seen.insert(candidate.identity) {
-                found.push(candidate.creature);
+            match self.finish(candidate, &pairing.probes, random) {
+                Ok(candidate) => {
+                    if seen.insert(candidate.identity) {
+                        found.push(candidate.creature);
+                    }
+                }
+                Err(cause) => *refused.entry(cause).or_default() += 1,
             }
         }
         Ok(found)
@@ -120,12 +154,14 @@ impl Tuner {
 
     /// The creature without what does nothing, and also without its weakest
     /// connections. `None` when `stop` came first. One that can't be made smaller
-    /// gives an empty list.
+    /// gives an empty list, and one that can't be made whole is counted in
+    /// `refused` and left out.
     fn make_smaller(
         &self,
         random: &mut dyn FnMut() -> f64,
         stop: &dyn Fn() -> bool,
-    ) -> Result<Option<Vec<Candidate>>, Error> {
+        refused: &mut Refused,
+    ) -> Option<Vec<Candidate>> {
         let creature = &self.fittest.creature;
         let smaller = creature.compact_variants(self.feedback_loop, stop);
         if stop()
@@ -133,54 +169,50 @@ impl Tuner {
                 .as_ref()
                 .map_or(true, |found| found.aggressive.is_err())
         {
-            return Ok(None);
+            return None;
         }
         let Ok(Some((safe, aggressive))) =
             smaller.map(|found| Some((found.safe?, found.aggressive.ok().flatten())))
         else {
-            return Ok(Some(vec![]));
+            return Some(vec![]);
         };
         let structure = creature.structure();
         let neurons = structure.neurons.len() - structure.output;
         let smaller = [Some(safe), aggressive].into_iter().flatten();
-        let smaller = smaller.map(|mut creature| {
+        let smaller = smaller.filter_map(|mut creature| {
             let tags = creature.tags_mut();
             tags.set("approach", "compact");
             tags.remove("approach-logged");
             tags.set("old-neurons", &neurons.to_string());
             self.finish(creature, &[], random)
+                .map_err(|cause| *refused.entry(cause).or_default() += 1)
+                .ok()
         });
-        smaller.collect::<Result<_, _>>().map(Some)
+        Some(smaller.collect())
     }
 
     /// Make a candidate whole, and take out those of the `probes` that still do
     /// nothing. It keeps what it remembers, less what that says of parts it lost.
+    /// The error is why it can't be made whole.
     fn finish(
         &self,
         mut creature: Creature,
         probes: &[SynapseKey],
         random: &mut dyn FnMut() -> f64,
-    ) -> Result<Candidate, Error> {
+    ) -> Result<Candidate, String> {
         let record = creature.memetic().cloned();
-        let invalid = |cause: &dyn ToString| {
-            Error::invalid(format!(
-                "A candidate from creature {} can't be made whole: {}",
-                self.identity,
-                cause.to_string()
-            ))
-        };
         creature
             .repair(!self.feedback_loop, random)
-            .map_err(|cause| invalid(&cause))?;
+            .map_err(|cause| cause.to_string())?;
         if let Some(record) = record {
             creature
                 .set_memetic(record)
-                .map_err(|failure| invalid(&failure.message))?;
+                .map_err(|failure| failure.message)?;
         }
         if !probes.is_empty() {
             creature
                 .drop_zero_weights(probes)
-                .map_err(|cause| invalid(&cause))?;
+                .map_err(|cause| cause.to_string())?;
         }
         Ok(Candidate {
             identity: identity(&creature),
@@ -188,3 +220,6 @@ impl Tuner {
         })
     }
 }
+
+#[cfg(test)]
+mod tests;

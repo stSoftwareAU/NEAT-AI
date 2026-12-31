@@ -13,6 +13,8 @@ use super::kept::Kept;
 use super::search::control;
 use super::{Answer, Request, object};
 use crate::Error;
+use crate::discovery::log::{Line, Log};
+use crate::discovery::search::Control;
 use crate::random::{self, SeededRandom};
 use crate::tuning::{
     Generation, Member, Outcomes, Partner, Peers, Remembering, Scored, Share, StepSize, Tuner,
@@ -109,8 +111,8 @@ pub(super) fn start(request: &Request) -> Answer {
 /// when it wanted the restored creature. Answers with how many it `found`, for
 /// [`take`], and the one it `wants` next.
 ///
-/// `run` is the caller's name for this call. A `stop` through `discovery.look` ends
-/// it early, with the candidates it has by then.
+/// `run` is the caller's name for this call, and `discovery.look` has what it logs.
+/// A `stop` through that ends it early, with the candidates it has by then.
 pub(super) fn tune(request: &Request) -> Answer {
     let control = control(request.text("run")?);
     let creature = match request.optional("creature") {
@@ -122,7 +124,15 @@ pub(super) fn tune(request: &Request) -> Answer {
             return Err(Error::invalid("this tuning has not started"));
         };
         let random = &mut tuning.random;
-        let found = generation.tune(creature, &mut || random.next(), &|| control.is_stopped())?;
+        let mut log = Log::default();
+        let found = generation.tune(
+            creature,
+            &mut || random.next(),
+            &|| control.is_stopped(),
+            &mut log,
+        );
+        say(&control, log);
+        let found = found?;
         let count = found.len() as f64;
         tuning.found.extend(found);
         Ok(vec![
@@ -135,7 +145,8 @@ pub(super) fn tune(request: &Request) -> Answer {
 /// Tunes a creature beside one that was trained from it. `rounds` says how many
 /// candidates to make, and with `backtrack` that they stay near the creature. The
 /// answer has under `found` how many each round gave, for [`take`]. `cutShort` says
-/// that a stop, as in [`tune`], left some out.
+/// that a stop, as in [`tune`], left some out. As there, `run` names the call, and
+/// `discovery.look` has what it logs.
 pub(super) fn result(request: &Request) -> Answer {
     let control = control(request.text("run")?);
     let source = scored(request, "source", "score")?;
@@ -147,10 +158,14 @@ pub(super) fn result(request: &Request) -> Answer {
         stopped.set(control.is_stopped());
         stopped.get()
     };
+    let mut log = Log::default();
     let found = request.list("rounds", |round| {
         let (count, backtrack) = (round.count("count")?, round.truthy("backtrack"));
-        tuner.improve(&trained, count, backtrack, &mut || random.next(), &stop)
-    })?;
+        let mut random = || random.next();
+        tuner.improve(&trained, count, backtrack, &mut random, &stop, &mut log)
+    });
+    say(&control, log);
+    let found = found?;
     let counts = found
         .iter()
         .map(|found| JsonValue::Number(found.len() as f64));
@@ -182,6 +197,13 @@ pub(super) fn take(request: &Request) -> Answer {
 pub(super) fn end(request: &Request) -> Answer {
     TUNINGS.end(request, "tuning")?;
     Ok(vec![])
+}
+
+/// Leaves the lines of `log` for `discovery.look`.
+fn say(control: &Control, log: Log) {
+    for Line { level, text } in log.lines {
+        control.journal.say(level, text);
+    }
 }
 
 fn wants(generation: &mut Generation, random: &mut Random) -> Result<JsonValue, Error> {
