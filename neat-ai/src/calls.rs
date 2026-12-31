@@ -124,7 +124,6 @@ fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error
         "tuning.result" => tuning::result(&request)?,
         "tuning.take" => tuning::take(&request)?,
         "tuning.end" => tuning::end(&request)?,
-        "breeding.end" => breeding::end(&request)?,
         "evolve.check" => evolve::check(&request)?,
         "evolve.next" => evolve::next(&request)?,
         "evolve.scored" => evolve::scored(&request)?,
@@ -135,14 +134,6 @@ fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error
         "crispr.check" => crispr::check(&request)?,
         "crispr.upgrade" => crispr::upgrade(&request)?,
         "crispr.rename" => crispr::rename(&request)?,
-        "mutation.start" => mutation::start(&request)?,
-        "mutation.choose" => mutation::choose(&request)?,
-        "mutation.turn" => mutation::turn(&request)?,
-        "mutation.scored" => mutation::scored(&request)?,
-        "mutation.spread" => mutation::spread(&request)?,
-        "mutation.cool" => mutation::cool(&request)?,
-        "mutation.finish" => mutation::finish(&request)?,
-        "mutation.end" => mutation::end(&request)?,
         "species.likeness" => species::likeness(&request)?,
         "species.add" => species::add(&request)?,
         "species.measure" => species::measure(&request)?,
@@ -154,7 +145,7 @@ fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error
             vec![("seed", seed.map_or(JsonValue::Null, JsonValue::Number))]
         }
         "options.resolve" => resolve_options(&request)?,
-        // The TypeScript package stopped making the calls below with Issue #4506 or
+        // The TypeScript package stopped making the calls below with Issue #4507 or
         // before. Older packages still do, and `tests.rs` keeps them working. They go
         // with version 1 of the contract. The same goes for `checkpoint.add`.
         "scoring.generation" => scoring::generation(&request, go_on)?,
@@ -167,10 +158,19 @@ fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error
             let count = index::of(&request)?.count();
             vec![("count", JsonValue::Number(count as f64))]
         }
+        "mutation.start" => mutation::start(&request)?,
+        "mutation.choose" => mutation::choose(&request)?,
+        "mutation.turn" => mutation::turn(&request)?,
+        "mutation.scored" => mutation::scored(&request)?,
+        "mutation.spread" => mutation::spread(&request)?,
+        "mutation.cool" => mutation::cool(&request)?,
+        "mutation.finish" => mutation::finish(&request)?,
+        "mutation.end" => mutation::end(&request)?,
         "breeding.survivors" => breeding::survivors(&request)?,
         "breeding.child" => breeding::child(&request)?,
         "breeding.start" => breeding::start(&request)?,
         "breeding.next" => breeding::next(&request)?,
+        "breeding.end" => breeding::end(&request)?,
         "budget.deadlines" => budget::deadlines(&request)?,
         "budget.left" => budget::left(&request)?,
         "budget.cap" => budget::cap(&request)?,

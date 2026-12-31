@@ -1,8 +1,8 @@
 /**
- * Benchmark: Prebuild inward synapse index after breed/mutation batch (Issue #1097)
+ * Benchmark: Prebuild inward synapse index after breeding (Issue #1097)
  *
  * This benchmark measures the performance improvement from proactively prebuilding
- * the inward synapse index after breeding and mutation operations.
+ * the inward synapse index after breeding.
  *
  * The optimisation:
  * - Previously: Lazy index building after 3 cache misses caused O(n) linear scans
@@ -14,8 +14,6 @@
  */
 import { Creature } from "@creature";
 import { Offspring } from "@architecture/Offspring.ts";
-import { Mutator } from "@neat/Mutator.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
 
 // Create parent creatures for breeding benchmarks
 const largeMum = new Creature(30, 10, {
@@ -35,13 +33,6 @@ console.log(
 console.log(
   `Parent (dad): ${largeDad.neurons.length} neurons, ${largeDad.synapses.length} synapses`,
 );
-
-// Create mutator for mutation benchmarks
-const config = createNeatConfig({
-  mutationRate: 1.0,
-  mutationAmount: 3,
-});
-const mutator = new Mutator(config);
 
 /**
  * Benchmark: Offspring.breed() with prebuild
@@ -88,32 +79,6 @@ Deno.bench({
         ) + offspring.input;
         offspring.inwardConnections(randomIndex);
       }
-    }
-  },
-});
-
-/**
- * Benchmark: Mutation batch with prebuild
- *
- * This measures mutation performance when the prebuild optimisation is applied.
- * After the mutation batch, the inward index is prebuilt for large creatures.
- */
-Deno.bench({
-  name: "Mutation batch + inward lookups",
-  group: "Mutation performance",
-  fn() {
-    // Clone a large creature for mutation
-    const creature = Creature.fromJSON(largeMum.exportJSON());
-
-    // Mutate the creature (this triggers prebuild for large creatures)
-    mutator.mutate([creature]);
-
-    // Simulate post-mutation operations that use inward connections
-    for (let i = 0; i < 10; i++) {
-      const randomIndex = Math.floor(
-        Math.random() * (creature.neurons.length - creature.input),
-      ) + creature.input;
-      creature.inwardConnections(randomIndex);
     }
   },
 });

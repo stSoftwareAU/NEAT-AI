@@ -4,10 +4,7 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import { Creature, CURRENT_CREATURE_SEMANTIC_VERSION } from "@creature";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
-import { Mutation } from "@neat/Mutation.ts";
-import { Mutator } from "@neat/Mutator.ts";
 import { upgrade } from "@upgrade/Upgrade.ts";
 
 Deno.test("CreatureModeSplit: fresh forward-only is 4.0.0", () => {
@@ -61,40 +58,6 @@ Deno.test(
     assertEquals(c.cachedMajorVersion, majorBefore);
   },
 );
-
-Deno.test("CreatureModeSplit: forward-only mutator cannot select recurrent ops", () => {
-  const config = createNeatConfig({
-    populationSize: 4,
-    mutationRate: 1,
-    mutation: [Mutation.ADD_SELF_CONN],
-    feedbackLoop: true,
-  });
-  const mutator = new Mutator(config);
-  const c = new Creature(2, 1, { layers: [{ count: 2 }] });
-  assertThrows(
-    () => mutator.mutate([c]),
-    ValidationError,
-  );
-});
-
-Deno.test("CreatureModeSplit: feedback creature can select recurrent mutation when configured", () => {
-  const config = createNeatConfig({
-    populationSize: 4,
-    mutationRate: 1,
-    mutation: [Mutation.ADD_SELF_CONN],
-    feedbackLoop: true,
-  });
-  const mutator = new Mutator(config);
-  const c = new Creature(2, 1, {
-    layers: [{ count: 2 }],
-    feedbackEnabled: true,
-  });
-  mutator.mutate([c]);
-  assertEquals(
-    Object.keys(mutator.finish([]).operators),
-    [Mutation.ADD_SELF_CONN.name],
-  );
-});
 
 Deno.test("CreatureModeSplit: upgrade promotes legacy 2.x JSON with forwardOnly false", () => {
   const c = new Creature(2, 1, {

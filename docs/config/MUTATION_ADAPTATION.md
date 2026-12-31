@@ -473,17 +473,15 @@ topology scan, so the operator is bit-identical to the pre-#3974 build on a
 fixed seed — pinned by the squashes recorded in NEAT-AI-core's
 `neat-core/tests/mutate.rs`, which replays the same random numbers.
 
-**What counts as blocking is measured, not listed.**
-`src/methods/activations/GradientBlocking.ts` walks each activation's own
-`derivative()` over a fixed grid spanning `[-8, 8]` and calls it blocking when
-more than half of that grid is exactly zero — `STEP` and `BIPOLAR` (all of it),
-`HARD_TANH` (0.875) and `ReLU6` (0.625) qualify, `ReLU` (exactly half) does not.
-`ReLU6` is not on the issue's list and is down-weighted anyway: the rule follows
-the derivatives rather than a list. `IF`, `MINIMUM` and `MAXIMUM` expose no
-scalar derivative at all and gate the gradient onto one inbound branch, so they
-are blocking by construction; the deprecated aggregates that mix every branch
-are recorded separately, and any other activation without a derivative throws
-rather than being assumed safe.
+**What counts as blocking is measured, not listed.** NEAT-AI-core's
+`neat-core/src/mutate/squash.rs` walks each activation's own derivative over a
+fixed grid spanning `[-8, 8]` and calls it blocking when more than half of that
+grid is exactly zero — `STEP` and `BIPOLAR` (all of it), `HARD_TANH` (0.875) and
+`ReLU6` (0.625) qualify, `ReLU` (exactly half) does not. `ReLU6` is not on the
+issue's list and is down-weighted anyway: the rule follows the derivatives
+rather than a list. `IF`, `MINIMUM` and `MAXIMUM` expose no scalar derivative at
+all and gate the gradient onto one inbound branch, so they are blocking by
+construction.
 
 > [!NOTE]
 > The grid is the ordinary operating range, not the whole real line. A smooth
@@ -504,12 +502,13 @@ const config = createNeatConfig({
 
 ### 📊 What the matched baseline measured
 
-`bench/deep_chain_squash_bias.ts` runs three arms on one creature and one seed —
+`bench/deep_chain_squash_bias.ts` ran three arms on one creature and one seed —
 **baseline** (`deepChainSquashBias: 0`), **biased**, and **ceiling** (every run
 member set to `IDENTITY`, which bounds what any squash-level intervention could
 achieve). `IDENTITY` and not `TANH`: the ceiling arm must not carry the fault it
 exists to exclude, and `TANH` saturates to an exactly-zero derivative at the
-magnitudes this run reaches. Reproduce with:
+magnitudes this run reaches. The harness was removed with the TypeScript mutator
+it called (#4507); check out commit `7b9d1cd7` to reproduce with:
 
 ```bash
 # Draws aimed at the run — the mechanism.

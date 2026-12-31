@@ -2,14 +2,16 @@
  * What `takeMutationTurn` tells core of the live creature, and what it leaves
  * behind (Issue #4453). What each operator does is tested in NEAT-AI-core.
  */
-import { createNeatConfig } from "@config/NeatConfig.ts";
-import { assert, assertEquals, assertNotEquals } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertNotEquals,
+  assertThrows,
+} from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
 import { takeMutationTurn } from "@mutate/MutationTurn.ts";
-import { Mutation } from "@neat/Mutation.ts";
-import { Mutator } from "@neat/Mutator.ts";
 import { getLogger, setLogger } from "@utils/Logger.ts";
 import { initWasmActivation } from "@wasm/mod.ts";
 
@@ -66,21 +68,6 @@ Deno.test("a frozen neuron is frozen to core", () => {
   assertNotEquals(last, 0.5);
 });
 
-Deno.test("the limits a run sets on weights and biases reach core", () => {
-  const c = creature();
-  const mutator = new Mutator(createNeatConfig({
-    weightRegularisation: { maxAbsoluteWeight: 0.1 },
-    biasRegularisation: { maxAbsoluteBias: 0.1 },
-  }));
-  for (let i = 0; i < 100; i++) {
-    mutator.mutateCreature(c, Mutation.MOD_WEIGHT);
-    mutator.mutateCreature(c, Mutation.MOD_BIAS);
-  }
-  for (const value of [...biases(c), ...c.synapses.map((s) => s.weight)]) {
-    assert(Math.abs(value) <= 0.1, `${value} is over the limit`);
-  }
-});
-
 Deno.test("the memetic record goes with a change, and without a stale-file warning (#4062)", () => {
   const c = creature({
     memetic: {
@@ -118,4 +105,11 @@ Deno.test("the memetic record goes with a change, and without a stale-file warni
   creatureValidate(c);
   assertEquals(warnings.filter((w) => w.includes("Issue #4062")), []);
   assertEquals(c.memetic, undefined);
+});
+
+Deno.test("a creature whose neurons say another place than theirs is refused (#955)", () => {
+  const c = new Creature(2, 1, { layers: [{ count: 2 }] });
+  c.neurons[c.input].index = c.input + 1;
+
+  assertThrows(() => takeMutationTurn(c, [{ operator: "ADD_CONN" }]));
 });

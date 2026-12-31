@@ -10,9 +10,6 @@
  */
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
-import { Mutator } from "@neat/Mutator.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
-import { Mutation } from "@neat/Mutation.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -176,43 +173,6 @@ Deno.test("mutation batch with constant focus list should preserve focus cache",
     initialResults,
     afterMutationResults,
     "Focus results should be consistent after clearCache (structural change)",
-  );
-});
-
-/**
- * Test Mutator integration: focus cache should be cleared only when focus list changes.
- *
- * This tests the Mutator.mutate() path where we track the focus list and
- * only clear focus cache when it changes between mutations.
- */
-Deno.test("Mutator should clear focus cache only when focus list changes", () => {
-  // Create a creature with hidden layers for more complexity
-  const creature = new Creature(5, 3, { layers: [{ count: 3 }] });
-
-  const config = createNeatConfig({
-    mutationRate: 1.0,
-    mutationAmount: 3,
-    focusRate: 1.0, // Always use focus list
-    focusList: [1, 2],
-    feedbackLoop: false,
-    mutation: [Mutation.MOD_WEIGHT, Mutation.MOD_BIAS],
-  });
-
-  const mutator = new Mutator(config);
-
-  // Pre-populate focus cache
-  const focusList = config.focusList!;
-  for (let i = 0; i < creature.neurons.length; i++) {
-    creature.inFocus(i, focusList);
-  }
-
-  // Perform mutation batch - should preserve focus cache when focus list is constant
-  mutator.mutate([creature]);
-
-  // Verify creature is still valid after mutation
-  assert(
-    creature.neurons.length >= creature.input + creature.output,
-    "Creature should have valid neuron count after mutation",
   );
 });
 

@@ -25,6 +25,7 @@ import {
   setRandomNumberGenerator,
 } from "@utils/RandomNumberGenerator.ts";
 import { initWasmActivation, isWasmActivationAvailable } from "@wasm/mod.ts";
+import { mutateAtRandom } from "../mutate/_turns.ts";
 import { withRngTestLock } from "../_rngTestLock.ts";
 
 await initWasmActivation();
@@ -214,19 +215,11 @@ Deno.test(
 
 Deno.test(
   "WASM evolveDir coverage: mutation preserves creature validity",
-  async () => {
+  () => {
     const creature = createTestCreature(3, 2, [{ count: 6 }]);
     const original = Creature.fromJSON(creature.exportJSON());
 
-    // Apply a mutation via the public API
-    const { Mutator } = await import("@neat/Mutator.ts");
-    const { createNeatConfig } = await import("@config/NeatConfig.ts");
-
-    const config = createNeatConfig({
-      populationSize: 10,
-    });
-    const mutator = new Mutator(config);
-    mutator.mutate([creature]);
+    mutateAtRandom(creature);
 
     // Creature should still be valid and activatable after mutation
     assertEquals(creature.input, 3, "Input count preserved after mutation");
