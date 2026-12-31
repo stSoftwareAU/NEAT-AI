@@ -12,9 +12,10 @@ if (import.meta.main) {
   const dir = makeDataDir([
     { input: new Float32Array([0]), output: new Float32Array([1]) },
   ], 1);
-  // The library reads this once, at its first thread, and no machine has such a
-  // stack. Deno reads it too, so it goes before Deno starts a thread.
-  Deno.env.set("RUST_MIN_STACK", "40000000000000");
+  // The library reads this once, at its first thread. 2^60 bytes are more than a
+  // process can address, so also a system that promises more memory than it has
+  // refuses them. Deno reads it too, so it goes before Deno starts a thread.
+  Deno.env.set("RUST_MIN_STACK", String(2 ** 60));
   assertThrows(() => new EvolutionThreads({ threads: 1, long: 1 }));
   Deno.env.delete("RUST_MIN_STACK");
   try {
