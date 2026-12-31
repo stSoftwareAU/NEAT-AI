@@ -97,7 +97,7 @@ fn moved(before: &CreatureExport, after: &CreatureExport) -> Option<Moved> {
             comparisons += 1;
         }
     }
-    (comparisons > 0).then(|| Moved {
+    (comparisons > 0).then_some(Moved {
         worst,
         mean: total / comparisons as f64,
         largest_answer,
