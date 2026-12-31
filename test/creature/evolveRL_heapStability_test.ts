@@ -65,7 +65,7 @@ class MultiStepCorridorAdapter
         action,
         0.5,
       ]),
-      // Strictly negative reward so `defaultRewardToError` produces a
+      // Strictly negative reward so the run produces a
       // strictly positive error; the run never converges on targetError.
       reward: -0.1,
       terminated,

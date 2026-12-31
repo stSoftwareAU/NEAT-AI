@@ -216,6 +216,7 @@ fn judge(ask: &Ask) -> Vec<Verdict> {
     let verdict = |(uuid, creature): &(Arc<str>, Arc<Creature>)| Verdict {
         error: error_of(creature),
         tags: vec![("seen".to_owned(), uuid.to_string())],
+        ..Verdict::default()
     };
     ask.creatures.iter().map(verdict).collect()
 }

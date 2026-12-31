@@ -2,7 +2,6 @@
 
 use std::error::Error as AnyError;
 use std::fs;
-use std::io::{IsTerminal, stderr};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -11,13 +10,10 @@ use neat_core::{Creature, JsonValue};
 use super::events::Note;
 use super::{Evolution, Judge, Operators, Setup};
 use crate::checkpoint;
-use crate::colour::Colours;
-use crate::discovery::gpu::Gpu;
 use crate::discovery::log::Level;
-use crate::discovery::search::now;
 use crate::error::{Error, Refusal};
 use crate::mutation::operator;
-use crate::options::{Environment, Host, Value};
+use crate::options::Value;
 
 #[cfg(test)]
 mod tests;
@@ -146,18 +142,9 @@ fn setup(options: Value, data: PathBuf) -> Result<Setup, Box<dyn AnyError + Send
         }
     }
     Ok(Setup {
-        host: Host {
-            cores: std::thread::available_parallelism()?.get() as u64,
-            env: Environment::of_process(),
-            debug: false,
-        },
-        judge: Judge::Data(data),
         operators,
         dna: list(&options, "CRISPRs")?.to_vec(),
-        gpu: Gpu::Beside(std::env::current_exe()?),
-        start: now(),
-        colours: Colours(stderr().is_terminal() && std::env::var_os("NO_COLOR").is_none()),
-        options,
+        ..Setup::new(options, Judge::Data(data))
     })
 }
 

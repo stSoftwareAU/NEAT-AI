@@ -6,8 +6,9 @@ use std::time::Instant;
 
 use super::corpus::Corpus;
 use super::fitness::{Entrant, Fitness, Scored, Scores};
-use super::judge;
+use super::judge::{self, Ask};
 use super::member::Member;
+use super::play;
 use super::state::State;
 use super::statistics::{ScorerTotals, Work};
 use crate::discovery::log::Log;
@@ -30,6 +31,8 @@ pub(super) struct Scoring {
     /// How long it took, in milliseconds.
     pub(super) ms: f64,
     pub(super) totals: ScorerTotals,
+    /// How many steps the episodes had that were played, on average.
+    pub(super) episode_steps: f64,
 }
 
 impl State {
@@ -43,11 +46,14 @@ impl State {
         let entrants: Vec<_> = same.iter().map(name).collect();
         let mut log = Log::default();
         let scores = match &self.means.corpus {
-            Some(corpus) => self.score_on(corpus, &entrants, &mut log, go_on),
-            None => self.ask_caller(&entrants, &mut log, go_on),
+            Some(corpus) => {
+                let scores = self.score_on(corpus, &entrants, &mut log, go_on);
+                scores.map(|scores| Some((scores?, 0.0)))
+            }
+            None => self.hear(&entrants, &mut log, go_on),
         };
         self.notes.add(log);
-        let Some(scores) = scores? else {
+        let Some((scores, episode_steps)) = scores? else {
             return Ok(None);
         };
 
@@ -83,6 +89,7 @@ impl State {
                 creatures_batch_scored: scores.by_program,
                 creatures_per_creature_scored: scores.by_library,
             },
+            episode_steps,
         }))
     }
 
@@ -116,24 +123,50 @@ impl State {
         fitness.score(&named(entrants), &others.collect::<Vec<_>>(), log, go_on)
     }
 
-    /// Lets the caller of the run say how good the `entrants` are.
-    fn ask_caller(
+    /// Scores the `entrants` as the caller says, or by the episodes that they play. Says
+    /// how many steps those had, on average.
+    fn hear(
         &self,
         entrants: &[&Member],
         log: &mut Log,
         go_on: &dyn Fn() -> bool,
-    ) -> Result<Option<Scores>, Error> {
+    ) -> Result<Option<(Scores, f64)>, Error> {
         let start = Instant::now();
         let creatures = entrants
             .iter()
             .map(|member| (member.name(), member.shared()));
-        let creatures = creatures.collect();
-        let verdicts = self
-            .hearing
-            .ask(self.generation, creatures, &self.notes, go_on)?;
+        let ask = Ask {
+            generation: self.generation,
+            creatures: creatures.collect(),
+            seeds: self.episodes.as_ref().map_or_else(Vec::new, |episodes| {
+                episodes.seeds.of(self.generation)
+            }),
+        };
+        let threads = self.means.config.threads as usize;
+        let played = self.episodes.as_ref().and_then(|episodes| {
+            episodes.play(threads, &ask, log, go_on)
+        });
+        let mut busy_ms = 0.0;
+        let verdicts = match played {
+            Some(played) => played?.map(|(verdicts, ms)| {
+                busy_ms = ms;
+                verdicts
+            }),
+            None => self.hearing.ask(ask, &self.notes, go_on)?,
+        };
+        let Some(verdicts) = verdicts else {
+            return Ok(None);
+        };
         let ms = start.elapsed().as_secs_f64() * 1000.0;
+        let mut steps = 0.0;
+        if self.episodes.is_some() {
+            let names = entrants.iter().map(|member| member.uuid());
+            steps = play::tell(self.generation, names, &verdicts, &self.notes);
+        }
         let growth = self.means.config.cost_of_growth;
-        Ok(verdicts.map(|verdicts| judge::scores(&named(entrants), verdicts, ms, growth, log)))
+        let mut scores = judge::scores(&named(entrants), verdicts, ms, growth, log);
+        scores.library_ms = busy_ms;
+        Ok(Some((scores, steps)))
     }
 }
 

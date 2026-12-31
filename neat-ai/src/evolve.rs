@@ -13,6 +13,7 @@ mod lanes;
 pub mod member;
 mod mutate;
 pub mod plateau;
+mod play;
 pub mod program;
 pub mod racing;
 #[cfg(test)]
@@ -31,6 +32,7 @@ mod unique;
 mod watchdog;
 
 pub(crate) use evolution::cost;
+pub use crate::colour::Colours;
 pub use evolution::{Ended, Evolution, Failure, Setup, training_refusal};
 pub use judge::{Ask, Judge, Verdict};
 pub use mutate::Operators;

@@ -9,7 +9,6 @@
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { Creature } from "@creature";
 import { EpisodeWorkerPool } from "@creature/EpisodeWorkerPool.ts";
-import { buildRLSeedSet } from "@creature/EvolveRLSeedSet.ts";
 import { WorkerInitFailedError } from "@errors/WorkerInitFailedError.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
@@ -52,7 +51,7 @@ Deno.test("EpisodeWorkerPool: real workers start and run episodes", async () => 
   });
   try {
     assertEquals(pool.size, 2);
-    const seedSet = buildRLSeedSet(7, 1, 2);
+    const seedSet = [1558924552, 2587425174];
     const outcomes = await pool.runEpisodes(new Creature(1, 1), seedSet);
     assertEquals(outcomes.length, 2);
   } finally {

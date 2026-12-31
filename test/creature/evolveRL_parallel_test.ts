@@ -24,7 +24,6 @@
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { EpisodeWorkerPool } from "@creature/EpisodeWorkerPool.ts";
-import { buildRLSeedSet } from "@creature/EvolveRLSeedSet.ts";
 import type { EpisodeTrialsEvent } from "@creature/EpisodeTrials.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
@@ -69,7 +68,7 @@ Deno.test("EpisodeWorkerPool: runEpisodes returns per-trial outcomes", async () 
   });
   try {
     const creature = new Creature(1, 1);
-    const seedSet = buildRLSeedSet(7, 1, 3);
+    const seedSet = [1558924552, 2587425174, 3615843068];
     const outcomes = await pool.runEpisodes(creature, seedSet);
     assertEquals(outcomes.length, 3);
     for (let i = 0; i < 3; i++) {
@@ -176,7 +175,7 @@ Deno.test("evolveRL parallel: episodesPerCreature=3 returns the mean of the seed
   });
 
   assert(trials.length > 0, "Expected onEpisodeTrials to fire");
-  const expectedSeeds = buildRLSeedSet(12345, 1, 3);
+  const expectedSeeds = [1866007691, 837560331, 3923043996];
   const expectedRewards = expectedSeeds.map((s) =>
     -(((s >>> 0) % 1000) + 1) / 1001
   );

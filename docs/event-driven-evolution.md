@@ -22,6 +22,10 @@
 > [`REINFORCEMENT_LEARNING.md`](REINFORCEMENT_LEARNING.md#-driving-evolution-with-evolverl)
 > and [`api/EVOLUTION.md`](api/EVOLUTION.md#-creatureevolverl). The names in the
 > code blocks below are the original proposal, kept for design provenance.
+>
+> Rust now chooses the seeds, plays the episodes of an environment in Rust, and
+> makes fitness and milestones of the rewards (Issue #4508). See
+> [`RUST_LIBRARY.md`](RUST_LIBRARY.md#learning-by-playing).
 
 NEAT-AI today gives **supervised batch evolution** the full library treatment
 through `Creature.evolveDir()` / `Creature.evolveDataSet()`: worker pool,

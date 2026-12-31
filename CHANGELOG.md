@@ -115,6 +115,15 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   depth-aware squash bias (#3974) went with it. Their results stay in
   `docs/evidence/`.
 
+- **BREAKING — Issue #4508:** creatures can learn by playing without any
+  JavaScript. Write a `neat_ai::episodes::Environment` in Rust, and a run plays
+  the episodes on its own threads; `neat-ai/examples/walk` shows how. `evolveRL`
+  and `EpisodeAdapter` stay for environments in JavaScript, and Rust now chooses
+  their seeds and makes fitness and milestones of the rewards.
+  `defaultRewardToError` is gone: the error is `max(0, -meanReward)`, as before.
+  With an `rng` option the episodes follow from it too, so such a run can be
+  repeated. `onEpisodeTrials` hears of the episodes through the run, so shortly
+  after they were played.
 - **BREAKING — Issue #4506:** Rust, in `libneat_ai`, runs the whole of
   `evolveDir` and `evolveDataSet`: every generation, its trainings and
   discoveries, the deadlines, and the saving of the population. The TypeScript
@@ -710,6 +719,9 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4508:** a creature with loops no longer takes what it remembers of
+  one episode into the next. What it got depended on the episodes that it had
+  played before.
 - **Issue #4506:** scoring a creature with loops and a cost of your own, or with
   output ranges, gives the same error each time. The files were read in another
   order each time, and the first record started with what the creature

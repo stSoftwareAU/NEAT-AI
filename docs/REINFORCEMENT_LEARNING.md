@@ -227,7 +227,8 @@ flowchart TD
   persist across `activate` calls **inside the same episode** — that is the
   point of recurrence. Call `clearState()` **once per episode**, before the
   first tick, so the recurrent state starts clean. Do **not** call it between
-  ticks within the same episode.
+  ticks within the same episode. `evolveRL` needs no such call: each of its
+  episodes starts without a memory.
 - **Between creatures** in the same generation: each creature is its own object;
   you do not need to clear a different creature.
 - **Memory pressure** (long-running training): if you keep the same creature
@@ -338,6 +339,15 @@ Things to notice:
 For the full `EvolveRLOptions` and `EvolveRLMilestone` reference see
 [`docs/api/EVOLUTION.md`](api/EVOLUTION.md#-creatureevolverl) and the contract
 in [`event-driven-evolution.md`](event-driven-evolution.md).
+
+### Without JavaScript
+
+An environment in Rust needs none of the above. Write a
+`neat_ai::episodes::Environment` and give it to a run, which then plays the
+episodes on its own threads.
+[`neat-ai/examples/walk`](../neat-ai/examples/walk/main.rs) is a whole example,
+and [`RUST_LIBRARY.md`](RUST_LIBRARY.md#learning-by-playing) says how each name
+here is called there.
 
 ## 📚 Glossary
 

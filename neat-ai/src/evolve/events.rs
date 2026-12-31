@@ -9,6 +9,7 @@ use jiff::Timestamp;
 use serde::Serialize;
 
 use super::judge::Ask;
+pub use super::play::{Milestone, Played};
 use super::regressions::Reason;
 use super::statistics::{Phases, Throughput};
 use crate::colour::Colours;
@@ -69,6 +70,10 @@ pub enum Happening {
         candidate_count: usize,
         elapsed_ms: f64,
     },
+    /// A creature played its episodes. One of no use is left out.
+    EpisodeTrials(Played),
+    /// A generation came that a run with `statistics` tells more of, or the last one.
+    EvolverlMilestone(Milestone),
     /// The scored creatures were divided into species.
     SpeciesAdjusted {
         species_count: usize,
