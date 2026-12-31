@@ -2,7 +2,6 @@ import { assert, assertEquals, assertExists } from "@std/assert";
 import type { CreatureExport } from "../../mod.ts";
 import { Creature } from "@creature";
 import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
-import { tune } from "./tune.ts";
 import type { MemeticInterface } from "@blackbox/MemeticInterface.ts";
 import { convertMemeticExportToWireJson } from "@creature/MemeticWireExport.ts";
 
@@ -195,90 +194,4 @@ Deno.test("exportJSON memetic round-trip restores integer memetic for fine-tune"
     wire.memetic,
     "fine tuning should be given the same record after a round-trip",
   );
-});
-
-Deno.test("fineTuneImprovement should build ancestry history", async () => {
-  const fittest = makeCreature();
-  fittest.score = -0.1;
-
-  const previous = makeCreature();
-  previous.neurons[3].bias = 3.1;
-  previous.synapses[2].weight = 0.5;
-  previous.score = -0.2;
-
-  // First fine-tuning round
-  const population1 = await tune(fittest, previous);
-  assert(population1.length > 0, "Should produce fine-tuned creatures");
-
-  const tunedCreature1 = population1[0];
-  assertExists(tunedCreature1.memetic, "Tuned creature should have memetic");
-  assertEquals(
-    tunedCreature1.memetic.generation,
-    1,
-    "First tuning should be generation 1",
-  );
-
-  // Second fine-tuning round - this should build ancestry
-  tunedCreature1.score = -0.08;
-  const previous2 = makeCreature();
-  previous2.neurons[3].bias = tunedCreature1.neurons[3].bias;
-  previous2.synapses[2].weight = tunedCreature1.synapses[2].weight;
-  previous2.score = -0.1;
-
-  const population2 = await tune(tunedCreature1, previous2);
-  if (population2.length > 0) {
-    const tunedCreature2 = population2[0];
-    assertExists(
-      tunedCreature2.memetic,
-      "Second tuned creature should have memetic",
-    );
-    assertEquals(
-      tunedCreature2.memetic.generation,
-      2,
-      "Second tuning should be generation 2",
-    );
-
-    // Ancestry should be preserved with configurable depth
-    if (tunedCreature2.memetic.ancestry) {
-      assert(
-        tunedCreature2.memetic.ancestry.length <= 3,
-        "Ancestry should respect max depth (default 3)",
-      );
-    }
-  }
-});
-
-Deno.test("ancestry circular buffer should limit depth", async () => {
-  const creature = makeCreature();
-  creature.score = -0.05;
-
-  // Create memetic with max ancestry depth
-  const memetic: MemeticInterface = {
-    generation: 5,
-    weights: {},
-    biases: {},
-    score: -0.06,
-    ancestry: [
-      { generation: 4, weights: {}, biases: {}, score: -0.07 },
-      { generation: 3, weights: {}, biases: {}, score: -0.08 },
-      { generation: 2, weights: {}, biases: {}, score: -0.09 },
-    ],
-  };
-
-  creature.memetic = memetic;
-
-  const previous = makeCreature();
-  previous.neurons[3].bias = 3.1;
-  previous.score = -0.06;
-
-  const population = await tune(creature, previous);
-  if (population.length > 0) {
-    const tuned = population[0];
-    if (tuned.memetic?.ancestry) {
-      assert(
-        tuned.memetic.ancestry.length <= 3,
-        "Ancestry should not exceed max depth of 3",
-      );
-    }
-  }
 });

@@ -119,11 +119,6 @@ fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error
         "design.giveSquash" => design::give_squash(&request)?,
         "design.cleanKnowledge" => design::clean_knowledge(&request)?,
         "design.neuronsToTest" => design::neurons_to_test(&request)?,
-        "tuning.start" => tuning::start(&request)?,
-        "tuning.tune" => tuning::tune(&request)?,
-        "tuning.result" => tuning::result(&request)?,
-        "tuning.take" => tuning::take(&request)?,
-        "tuning.end" => tuning::end(&request)?,
         "evolve.check" => evolve::check(&request)?,
         "evolve.next" => evolve::next(&request)?,
         "evolve.scored" => evolve::scored(&request)?,
@@ -158,6 +153,11 @@ fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error
             let count = index::of(&request)?.count();
             vec![("count", JsonValue::Number(count as f64))]
         }
+        "tuning.start" => tuning::start(&request)?,
+        "tuning.tune" => tuning::tune(&request)?,
+        "tuning.result" => tuning::result(&request)?,
+        "tuning.take" => tuning::take(&request)?,
+        "tuning.end" => tuning::end(&request)?,
         "mutation.start" => mutation::start(&request)?,
         "mutation.choose" => mutation::choose(&request)?,
         "mutation.turn" => mutation::turn(&request)?,

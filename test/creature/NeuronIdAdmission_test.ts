@@ -10,7 +10,6 @@ import { removeHiddenNeuron } from "@compact/OrphanedNeuronCleanup.ts";
 import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { exportCheckpoint, importCheckpoint } from "@transfer/Checkpoint.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
-import { tune } from "../blackbox/tune.ts";
 import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
@@ -414,21 +413,4 @@ Deno.test("in-process reloads keep live handles outside the supplied ID range", 
   // A parsed copy is supplied JSON again, whatever produced its text.
   const parsed = JSON.parse(JSON.stringify(exported));
   assert(Creature.fromJSON(parsed).neurons[1].id < 2_000_000_000);
-});
-
-Deno.test("fine tuning keeps live handles and their memetic history", async () => {
-  await initWasmForTests();
-  const previous = liveHighHandleCreature(0);
-  previous.score = -2;
-  const fittest = liveHighHandleCreature(0.1);
-  fittest.score = -1;
-  const handle = fittest.neurons[1].id;
-
-  const tuned = await tune(fittest, previous, 3);
-  assert(tuned.length > 0);
-  for (const candidate of tuned) {
-    assertEquals(candidate.neurons[1].id, handle);
-    assert(candidate.memetic);
-    assert(handle in candidate.memetic.biases, "hidden bias history was lost");
-  }
 });

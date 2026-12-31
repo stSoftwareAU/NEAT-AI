@@ -1,13 +1,10 @@
 /**
  * A production-scale creature for the production-scale benchmarks.
  *
- * Shared by `bench/PruneSynapseProductionScale.ts` and
- * `bench/FineTuneImprovementProductionScale.ts`: both are only honest at the
- * GRQ lineage's working size — ~5,300 neurons, and **denser** than that lineage's
- * ~39,000 synapses: the layer shape and fan-out below produce ~87,000, so a
- * budget asserted against it is conservative rather than flattering. Two
- * private copies of this builder would let the benches quietly measure
- * different creatures.
+ * `bench/PruneSynapseProductionScale.ts` is only honest at the GRQ lineage's
+ * working size — ~5,300 neurons, and **denser** than that lineage's ~39,000
+ * synapses: the layer shape and fan-out below produce ~87,000, so a budget
+ * asserted against it is conservative rather than flattering.
  *
  * Not a benchmark itself: it declares no `Deno.bench`.
  *

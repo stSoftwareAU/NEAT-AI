@@ -23,7 +23,7 @@ export function exportCoreGraph(creature: Creature): CreatureExport {
 }
 
 /** A creature as core reads it, and the way back to the ids it came with. */
-export interface CoreWire {
+interface CoreWire {
   wire: CreatureExport;
   /** The name `wire` gives each neuron, by its runtime id. */
   uuids: ReadonlyMap<number, string>;

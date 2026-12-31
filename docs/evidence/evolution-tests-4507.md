@@ -1,10 +1,10 @@
-# 🧪 Where the tests of the TypeScript mutator and breeding went (Issue #4507)
+# 🧪 Where the tests of the TypeScript mutator, breeding and fine tuning went (Issue #4507)
 
-A run of evolution changes and breeds its creatures in Rust, in `libneat_ai`
-(Issue #4506). After that, only tests still called the TypeScript that did it
-before. It is deleted, and its tests moved to Rust. This lists each old test
-file, what it checked, and the Rust tests that check it now. Read an old file
-with `git show 7b9d1cd7:<file>`.
+A run of evolution changes, breeds and tunes its creatures in Rust, in
+`libneat_ai` (Issue #4506). After that, only tests still called the TypeScript
+that did it before. It is deleted, and its tests moved to Rust. This lists each
+old test file, what it checked, and the Rust tests that check it now. Read an
+old file with `git show 7b9d1cd7:<file>`.
 
 - A Rust test is under [`neat-ai/src/`](../../neat-ai/src), in the module that
   stands before its name, or in the named file of
@@ -73,6 +73,25 @@ ones, so `makes_the_recorded_children` stands for each of them.
 | `test/architecture/IntegerNeuronIds.ts`<br>`test/architecture/PrebuildInwardIndex.ts`                                                                                                                                                            |                                                                                                                           |                                                                                                                                                                                                                                                                            | Dropped: the integer ids of a child's neurons, and when its index of connections was built. Only the TypeScript `Creature` has them, and it no longer has children. |
 | `test/utils/Statistics.ts`                                                                                                                                                                                                                       |                                                                                                                           |                                                                                                                                                                                                                                                                            | Dropped with `src/utils/Statistics.ts`, which only the benchmark of cross-species breeding used.                                                                    |
 
+## Fine tuning
+
+`tests/tuning.rs` holds 126 recorded tunings and 40 recorded generations. The
+rules below hold for any creatures.
+
+| Old file                                                                  | What it checked                                                                                          | Rust tests that check it now                                                                                                                                                                                          | Notes                                                                                                                |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `test/blackbox/FineTune.ts`                                               | As many candidates as asked for; a candidate remembers nothing of a synapse it lost                      | `tuning`: `there_are_as_many_candidates_as_asked_for`, `a_candidate_remembers_nothing_of_a_synapse_it_lost`                                                                                                           |                                                                                                                      |
+| `test/blackbox/FineTuneChangedSquash_test.ts`                             | Weights are tuned also when the squash has changed                                                       | `tuning`: `weights_are_tuned_also_when_the_squash_has_changed`                                                                                                                                                        |                                                                                                                      |
+| `test/blackbox/FineTuneExactZeroProbes.ts`                                | No synapse of weight 0 comes from the other creature; the record is one generation on and keeps its past | `tuning`: `a_synapse_that_does_nothing_is_not_taken_over`                                                                                                                                                             |                                                                                                                      |
+| `test/blackbox/FineTuneForwardOnlyMissingSynapses.ts`                     | No synapse goes backward when the two creatures have their neurons in another order                      | `tuning`: `a_synapse_that_would_go_backward_is_left_out`                                                                                                                                                              |                                                                                                                      |
+| `test/blackbox/FineTuneUUID.ts`                                           | What both creatures agree on stays                                                                       | `tuning`: `what_both_creatures_agree_on_stays`                                                                                                                                                                        |                                                                                                                      |
+| `test/blackbox/FineTuneZeroScore.ts`                                      | Scores of 0, of -0, equal ones and one that is not a number                                              | `tuning`: `a_score_of_0_counts_and_nothing_comes_of_equal_ones`                                                                                                                                                       |                                                                                                                      |
+| `test/blackbox/MissingSynapses.ts`                                        | A candidate has the synapses of both creatures                                                           | `tuning`: `a_synapse_that_either_creature_has_is_in_every_candidate`                                                                                                                                                  |                                                                                                                      |
+| `test/blackbox/MemeticPreserved.ts`<br>`test/blackbox/MemeticAncestry.ts` | A candidate remembers the change, also when it is saved and read again, and the last three before it     | `tuning`: `every_tuning_is_a_generation_on_and_three_are_remembered`<br>`tests/tuning`: `a_tuned_creature_put_back_is_the_one_it_was_tuned_beside`<br>core: `every_recorded_creature_saves_or_fails_as_in_typescript` |                                                                                                                      |
+| `test/creature/NeuronIdAdmission_test.ts`                                 |                                                                                                          |                                                                                                                                                                                                                       | Dropped: that a candidate keeps the integer ids of its neurons. Only the TypeScript `Creature` has them.             |
+| `test/NEAT/CooperativeYield.ts`                                           |                                                                                                          |                                                                                                                                                                                                                       | Dropped with `src/NEAT/EvolutionWork.ts`. The loop runs on threads and has no JavaScript event loop to give time to. |
+| `test/blackbox/tune.ts`                                                   |                                                                                                          |                                                                                                                                                                                                                       | A helper of the tests above.                                                                                         |
+
 ## Benchmarks
 
 These timed the TypeScript that is gone:
@@ -81,6 +100,7 @@ These timed the TypeScript that is gone:
 - `bench/BreedPerformance.ts`
 - `bench/BreedTopologyWasm.ts`
 - `bench/CrossSpeciesBreedingProportion.ts`
+- `bench/FineTuneImprovementProductionScale.ts`
 - `bench/MutationLoopBatchRepair.ts`
 - `bench/MutationSerialisationCost.ts`
 - `bench/MutationTimingPerGeneration.ts`
