@@ -31,6 +31,30 @@ fn creature(json: &serde_json::Value) -> Creature {
     Creature::from_json(&json.to_string()).unwrap()
 }
 
+/// Whether they say the same. The library works a squash out with the mathematics of the
+/// machine, and the package did with those of WebAssembly, so the last digits of a number
+/// may differ.
+fn alike(got: &serde_json::Value, recorded: &serde_json::Value) -> bool {
+    use serde_json::Value::{Array, Number, Object};
+    match (got, recorded) {
+        (Number(got), Number(recorded)) => {
+            let (got, recorded) = (got.as_f64().unwrap(), recorded.as_f64().unwrap());
+            (got - recorded).abs() <= recorded.abs() * 1e-6
+        }
+        (Array(got), Array(recorded)) => {
+            got.len() == recorded.len() && got.iter().zip(recorded).all(|(a, b)| alike(a, b))
+        }
+        (Object(got), Object(recorded)) => {
+            got.len() == recorded.len()
+                && got.iter().all(|(name, value)| {
+                    let recorded = recorded.get(name);
+                    recorded.is_some_and(|recorded| alike(value, recorded))
+                })
+        }
+        _ => got == recorded,
+    }
+}
+
 /// The recorded run with some more options.
 fn started(player: Player, more: serde_json::Value) -> Evolution {
     let run = &RECORDED["run"];
@@ -84,7 +108,8 @@ fn an_episode_is_worth_what_it_was() {
                 "steps": episode.trial.steps,
                 "terminated": episode.end == End::Terminated,
             });
-            assert_eq!(&got, expected, "{}", played["name"]);
+            let name = &played["name"];
+            assert!(alike(&got, expected), "{name}: {got} is not {expected}");
         }
     }
 }
@@ -103,7 +128,8 @@ fn a_run_learns_what_it_did() {
                 .remove("generationWallClockMs");
             assert!(ms.unwrap().as_f64().unwrap() >= 0.0);
         }
-        assert_eq!(milestones, expected["milestones"]);
+        let wanted = &expected["milestones"];
+        assert!(alike(&milestones, wanted), "{milestones} is not {wanted}");
 
         let of_generation = |generation: u32| {
             let trials = told
@@ -118,16 +144,16 @@ fn a_run_learns_what_it_did() {
                 .iter()
                 .filter(|one| one["generation"] == generation);
             let wanted: Vec<_> = wanted.cloned().collect();
-            assert_eq!(of_generation(generation), json!(wanted));
+            let (got, wanted) = (of_generation(generation), json!(wanted));
+            assert!(alike(&got, &wanted), "{got} is not {wanted}");
         }
 
         let outcome = ended.result.unwrap();
-        assert_eq!(
-            json!({
-                "error": outcome.error, "score": outcome.score, "generation": outcome.generation,
-            }),
-            expected["outcome"]
-        );
+        let got = json!({
+            "error": outcome.error, "score": outcome.score, "generation": outcome.generation,
+        });
+        let wanted = &expected["outcome"];
+        assert!(alike(&got, wanted), "{got} is not {wanted}");
         let (best, score) = ended.best.unwrap();
         assert_eq!(score, outcome.score);
         let tag = best
@@ -170,7 +196,7 @@ impl Environment for Fragile {
     fn step(&mut self, output: &[f32], observation: &mut [f32]) -> Result<Step, Fault> {
         let spare = self
             .left
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |left| {
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |left| {
                 left.checked_sub(1)
             });
         spare.map_err(|_| "the ground gave way")?;

@@ -114,7 +114,7 @@ fn a_run_that_is_out_of_time_does_not_wait_for_an_episode() {
     let episodes = episodes(worth(Some(Trouble::NeverEnds)), "{}").unwrap();
     let left = AtomicU32::new(5);
     let go_on = || {
-        left.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |left| {
+        left.try_update(Ordering::Relaxed, Ordering::Relaxed, |left| {
             left.checked_sub(1)
         })
         .is_ok()

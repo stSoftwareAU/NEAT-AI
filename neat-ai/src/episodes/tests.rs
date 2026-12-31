@@ -45,6 +45,8 @@ impl<F: FnMut(&[f32], &mut [f32]) -> Result<Step, Fault> + Send> Environment for
     }
 }
 
+type Plain = fn(&[f32], &mut [f32]) -> Result<Step, Fault>;
+
 const fn worth(reward: f64, terminated: bool) -> Step {
     Step { reward, terminated }
 }
@@ -155,9 +157,8 @@ fn an_episode_stops_when_nobody_waits_for_it() {
 
 #[test]
 fn an_environment_that_cannot_be_used_is_refused() {
-    let refusal = |change: fn(&mut Scripted<fn(&[f32], &mut [f32]) -> Result<Step, Fault>>)| {
-        let mut environment =
-            scripted((|_, _| Ok(worth(0.0, true))) as fn(&[f32], &mut [f32]) -> _);
+    let refusal = |change: fn(&mut Scripted<Plain>)| {
+        let mut environment = scripted((|_, _| Ok(worth(0.0, true))) as Plain);
         change(&mut environment);
         match play(&mut environment, &adder(), 1).unwrap_err() {
             Error::Invalid(why) => why,

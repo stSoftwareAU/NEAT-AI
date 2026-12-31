@@ -234,7 +234,10 @@ fn a_run_of_episodes_says_which_ones_the_caller_plays() {
         // The first one cannot play, and the others are the better the later they are.
         let trials = |place: usize| match place {
             0 => json!([{"reward": null, "steps": 0}, {"reward": null, "steps": 0}]),
-            _ => json!([{"reward": place, "steps": 4}, {"reward": place + 2, "steps": 6}]),
+            _ => {
+                let reward = place as f64 - 50.0;
+                json!([{"reward": reward, "steps": 4}, {"reward": reward + 2.0, "steps": 6}])
+            }
         };
         let candidates = head["candidates"].as_array().unwrap().len();
         let trials: Vec<_> = (0..candidates).map(trials).collect();
@@ -244,10 +247,13 @@ fn a_run_of_episodes_says_which_ones_the_caller_plays() {
         assert_eq!(ask(&scored.to_string())[0]["taken"], true);
         seeds.push((head["seeds"].clone(), candidates));
     };
-    assert_eq!(last[0]["outcome"]["error"], 0.0);
-    let [(first, count), (second, _)] = &seeds[..] else {
+    let [(first, count), (second, others)] = &seeds[..] else {
         panic!("{seeds:?}")
     };
+    // The error is what the mean reward falls short of 0.
+    let error_of_the_last = |count: usize| 50.0 - count as f64;
+    let least = error_of_the_last(*count.max(others));
+    assert_eq!(last[0]["outcome"]["error"], least);
     assert_eq!(first.as_array().unwrap().len(), 2);
     assert_ne!(first, second);
 
@@ -256,10 +262,11 @@ fn a_run_of_episodes_says_which_ones_the_caller_plays() {
         (&trial["kind"], &trial["generation"]),
         (&json!("episode_trials"), &json!(1))
     );
-    assert_eq!(trial["trialRewards"], json!([1.0, 3.0]));
+    // Nothing is told of the one that cannot play.
+    assert_eq!(trial["trialRewards"], json!([-49, -47]));
     assert_eq!(
         (&trial["meanReward"], &trial["stdReward"], &trial["error"]),
-        (&json!(2.0), &json!(1.0), &json!(0.0))
+        (&json!(-48), &json!(1), &json!(48))
     );
     let milestones = events
         .iter()
