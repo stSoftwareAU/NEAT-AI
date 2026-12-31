@@ -94,6 +94,9 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4509:** the tests of learning by playing are now Rust tests, listed
+  in `docs/evidence/evolution-tests-4509.md`. Those of TypeScript adapters stay.
+
 - **Issue #4507:** more TypeScript that only its tests still called is deleted:
   the upgrade of a creature from an old file (NEAT-AI-core loads such files),
   the frozen structure check, `BufferPool` and `assertPathContained`.

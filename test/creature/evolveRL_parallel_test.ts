@@ -17,7 +17,7 @@
  * 4. Determinism — `evolveRL` results match across `threads = 1` and
  *    `threads = 2` for the same seed.
  * 5. Per-creature averaging — `episodesPerCreature = 3` returns mean of seeds.
- * 6. Seed rotation — second generation seeds differ from the first.
+ * 6. `generation_complete` events carry the throughput.
  * 7. Worker-init-failure fallback — bad adapter URL raises clearly.
  */
 
@@ -191,47 +191,7 @@ Deno.test("evolveRL parallel: episodesPerCreature=3 returns the mean of the seed
 });
 
 // ---------------------------------------------------------------------------
-// 6. Seed rotation under parallel execution
-// ---------------------------------------------------------------------------
-
-Deno.test("evolveRL parallel: seed set rotates per generation", async () => {
-  const adapter = (await import(SEED_REWARD_FIXTURE_URL)).default;
-  const adapterInstance = new adapter();
-  const creature = new Creature(1, 1);
-  const trialsByGeneration = new Map<number, readonly number[]>();
-  await creature.evolveRL(adapterInstance, {
-    iterations: 3,
-    populationSize: 3,
-    targetError: 0,
-    seed: 999,
-    threads: 2,
-    episodesPerCreature: 3,
-    adapterDescription: { url: SEED_REWARD_FIXTURE_URL, direct: true },
-    onEpisodeTrials: (e) => {
-      if (!trialsByGeneration.has(e.generation)) {
-        trialsByGeneration.set(e.generation, [...e.trialRewards]);
-      }
-    },
-  });
-  for (let g = 1; g <= 3; g++) {
-    assert(trialsByGeneration.has(g), `Expected event for generation ${g}`);
-  }
-  const all = Array.from(trialsByGeneration.entries());
-  for (let i = 0; i < all.length; i++) {
-    for (let j = i + 1; j < all.length; j++) {
-      const [gi, ri] = all[i];
-      const [gj, rj] = all[j];
-      const same = ri.length === rj.length && ri.every((v, k) => v === rj[k]);
-      assert(
-        !same,
-        `Reward triple for generation ${gi} should differ from ${gj}`,
-      );
-    }
-  }
-});
-
-// ---------------------------------------------------------------------------
-// 7. Throughput payload still emitted on generation_complete with a pool
+// 6. Throughput payload still emitted on generation_complete with a pool
 // ---------------------------------------------------------------------------
 
 Deno.test("evolveRL parallel: emits generation_complete throughput", async () => {
@@ -262,7 +222,7 @@ Deno.test("evolveRL parallel: emits generation_complete throughput", async () =>
 });
 
 // ---------------------------------------------------------------------------
-// 8. Worker-init-failure surfaces clearly
+// 7. Worker-init-failure surfaces clearly
 // ---------------------------------------------------------------------------
 
 Deno.test("EpisodeWorkerPool: bad adapter URL surfaces an init error", async () => {

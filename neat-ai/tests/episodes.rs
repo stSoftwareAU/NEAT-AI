@@ -216,3 +216,127 @@ fn a_run_whose_environment_fails_keeps_its_best_creature_and_can_go_on_from_it()
     let (told, ended) = read(&again);
     assert_eq!((told.generations, ended.result.is_ok()), (1, true));
 }
+
+/// It lasts one step, which is worth what its function makes of the seed and the output.
+struct OneStep {
+    seed: u32,
+    worth: fn(u32, f32) -> f64,
+}
+
+impl Environment for OneStep {
+    fn observation_len(&self) -> usize {
+        1
+    }
+
+    fn reset(&mut self, seed: u32, observation: &mut [f32]) -> Result<(), Fault> {
+        self.seed = seed;
+        observation[0] = 1.0;
+        Ok(())
+    }
+
+    fn step(&mut self, output: &[f32], _: &mut [f32]) -> Result<Step, Fault> {
+        Ok(Step {
+            reward: (self.worth)(self.seed, output[0]),
+            terminated: true,
+        })
+    }
+}
+
+/// What a run says whose steps have this `worth`, and how it ends.
+fn one_step(worth: fn(u32, f32) -> f64, options: serde_json::Value) -> (Told, Ended) {
+    let first = r#"{"input": 1, "output": 1,
+        "neurons": [{"type": "output", "uuid": "output-0", "bias": 0.7, "squash": "IDENTITY"}],
+        "synapses": [{"fromUUID": "input-0", "toUUID": "output-0", "weight": 0.5}]}"#;
+    let mut all = json!({"seed": 999, "populationSize": 6, "targetError": 0});
+    let given = options.as_object().unwrap().clone();
+    all.as_object_mut().unwrap().extend(given);
+    let options = Value::from_json(&neat_core::JsonValue::parse(&all.to_string()).unwrap());
+    let judge = Judge::Episodes(Player::of(move || OneStep { seed: 0, worth }));
+    let first = Creature::from_json(first).unwrap();
+    read(&Evolution::start(Setup::new(options, judge), first, Vec::new()).unwrap())
+}
+
+/// Below zero for every seed, whatever the creature does.
+fn of_seed(seed: u32, _: f32) -> f64 {
+    -f64::from(seed % 1000 + 1) / 1001.0
+}
+
+#[test]
+fn a_run_ends_once_a_creature_is_good_enough() {
+    let near_zero = |_, output: f32| -f64::from(output.abs());
+    let options = json!({"targetError": 0.1, "iterations": 50, "populationSize": 12});
+    let (_, ended) = one_step(near_zero, options);
+    let outcome = ended.result.unwrap();
+    assert!(outcome.error <= 0.1, "{}", outcome.error);
+    assert!(outcome.generation < 50, "{}", outcome.generation);
+}
+
+#[test]
+fn a_creature_gets_the_mean_of_the_episodes_of_its_generation() {
+    // The TypeScript package gave these until Rust took over (NEAT-AI#4508).
+    let seeds = [
+        [2_287_830_975, 1_259_336_984, 49_787_279],
+        [2_281_572_591, 3_310_036_375, 224_650_776],
+        [3_313_904_630, 2_285_442_204, 1_256_980_534],
+    ];
+    let (told, ended) = one_step(of_seed, json!({"iterations": 3, "episodesPerCreature": 3}));
+    assert_eq!(ended.result.unwrap().generation, 3);
+    for (generation, seeds) in (1..).zip(seeds) {
+        let rewards = seeds.map(|seed| of_seed(seed, 0.0));
+        let mean = rewards.iter().sum::<f64>() / 3.0;
+        let trials = told.trials.iter();
+        let trials: Vec<_> = trials.filter(|it| it.generation == generation).collect();
+        assert!(!trials.is_empty());
+        for trial in trials {
+            assert_eq!(trial.trial_rewards, rewards);
+            assert!((trial.mean_reward - mean).abs() < 1e-12);
+            assert_eq!(trial.error, -trial.mean_reward);
+        }
+    }
+}
+
+#[test]
+fn fixed_seeds_are_those_of_every_generation() {
+    let options = json!({"iterations": 4, "episodesPerCreature": 3, "fixedSeedSet": true});
+    let (told, _) = one_step(of_seed, options);
+    let first = &told.trials[0].trial_rewards;
+    assert_eq!(told.trials.last().unwrap().generation, 4);
+    assert!(told.trials.iter().all(|it| it.trial_rewards == *first));
+}
+
+#[test]
+fn a_run_tells_of_its_milestones_and_of_its_last_generation() {
+    let milestones = |iterations: u32, statistics: bool| {
+        let options = json!({
+            "iterations": iterations, "episodesPerCreature": 1, "statistics": statistics,
+        });
+        let (told, ended) = one_step(of_seed, options);
+        assert_eq!(ended.result.unwrap().generation, iterations);
+        for milestone in &told.milestones {
+            assert_eq!(milestone.mean_episode_steps, 1.0);
+            assert!(milestone.best_neurons >= 2);
+        }
+        let milestones = told.milestones.iter().map(|it| it.generation);
+        milestones.collect::<Vec<_>>()
+    };
+    assert_eq!(milestones(50, true), [1, 2, 5, 10, 20, 50]);
+    // The last one is told of too, and only once.
+    assert_eq!(milestones(7, true), [1, 2, 5, 7]);
+    assert_eq!(milestones(10, true), [1, 2, 5, 10]);
+    assert!(milestones(10, false).is_empty());
+}
+
+#[test]
+fn a_run_that_is_stopped_leaves_its_best_creature() {
+    let run = started(
+        Player::of(Walk::default),
+        json!({"iterations": 1_000_000, "targetError": 0}),
+    );
+    // It is stopped while creatures play.
+    std::thread::sleep(Duration::from_millis(100));
+    run.stop();
+    let (told, ended) = read(&run);
+    let outcome = ended.result.unwrap();
+    assert_eq!(outcome.generation, told.generations);
+    assert_eq!(ended.best.is_some(), told.generations > 0);
+}
