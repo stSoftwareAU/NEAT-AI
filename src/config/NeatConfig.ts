@@ -50,6 +50,41 @@ const MEMORY_VARIABLES = [
 ];
 
 /**
+ * What the library resolves the settings of a run from: the options as somebody
+ * wrote them, and the machine it runs on.
+ */
+export function askedSettings(
+  options: NeatOptionsInput,
+  env: EnvReader = Deno.env,
+): {
+  options: Record<string, unknown>;
+  cores: number;
+  env: Record<string, string>;
+  debug: boolean;
+} {
+  const {
+    creatures: _creatures,
+    CRISPRs: _CRISPRs,
+    logger: _logger,
+    logLevel: _logLevel,
+    mutation: _mutation,
+    onTrainingEvent: _onTrainingEvent,
+    rng: _rng,
+    selection,
+    ...settings
+  } = options;
+  const asked = toPlain(settings);
+  return {
+    options: selection
+      ? { ...asked, selection: String(selection.name) }
+      : asked,
+    cores: Math.max(1, navigator.hardwareConcurrency ?? 1),
+    env: { ...memoryVariables(env), ...rustScorerVariables() },
+    debug: getGlobalDebug(),
+  };
+}
+
+/**
  * Creates a validated NEAT configuration from user options.
  *
  * @param options - Partial configuration options from the user
@@ -70,21 +105,14 @@ export function createNeatConfig(
     logLevel,
     mutation,
     onTrainingEvent,
-    rng: ownRng,
     selection,
-    ...settings
   } = options;
-  const asked = toPlain(settings);
-  const rng = ownRng ?? createRng(asked);
+  const asked = askedSettings(options, env);
+  const rng = options.rng ?? createRng(asked.options);
   setRandomNumberGenerator(rng);
 
   const { config, warnings } = callNeatAi<Resolved>("options.resolve", {
-    options: selection
-      ? { ...asked, selection: String(selection.name) }
-      : asked,
-    cores: Math.max(1, navigator.hardwareConcurrency ?? 1),
-    env: { ...memoryVariables(env), ...rustScorerVariables() },
-    debug: getGlobalDebug(),
+    ...asked,
     // One for the way parents are chosen, when it is not given, and one for
     // `globalBreedingRate`.
     draws: selection ? [rng.random()] : [rng.random(), rng.random()],

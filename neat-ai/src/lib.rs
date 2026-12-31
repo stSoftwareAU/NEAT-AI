@@ -23,6 +23,7 @@ pub mod training;
 pub mod tuning;
 
 mod calls;
+mod colour;
 mod error;
 mod js_text;
 mod random;

@@ -6,10 +6,7 @@ import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolutio
 import { focusNeuronUuids } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryWireIdentity.ts";
 import { exportJSON } from "@creature/CreatureSerialization.ts";
 import { longCall, type LongCallNews } from "@discovery/LongCall.ts";
-import {
-  defaultMemoryUsageProvider,
-  resolveHeapLimit,
-} from "@neat/MemoryMonitor.ts";
+import { readHeapSizeLimit } from "@neat/HeapSizeLimit.ts";
 import {
   callNeatAiAboutAsync,
   findNeatAiLibrary,
@@ -72,7 +69,7 @@ export function callDiscovery<Answer>(
         run,
         id: CreatureUtil.makeUUID(creature),
         data: dataDir,
-        folder: config.discoveryBaseDirectory ?? defaultFolder(),
+        folder: config.discoveryBaseDirectory ?? usualDiscoveryFolder(),
         keepFiles: config.discoveryDisableCleanup,
         reuseRecording: config.discoverySkipRecordPhase,
         sampleRate: config.discoverySampleRate,
@@ -111,7 +108,7 @@ export function callDiscovery<Answer>(
 }
 
 /** Where searches make their folders, unless the options say. */
-function defaultFolder(): string {
+export function usualDiscoveryFolder(): string {
   const isOn = (name: string) => {
     try {
       const value = Deno.env.get(name)?.trim().toLowerCase();
@@ -127,14 +124,15 @@ function defaultFolder(): string {
 }
 
 /** What this process holds, in bytes. 0 is for what nobody knows. */
-function memoryUsage() {
-  const usage = defaultMemoryUsageProvider();
+export function memoryUsage() {
+  const { heapUsed, heapTotal, rss, external } = Deno.memoryUsage();
   return {
-    heapUsed: usage.heapUsed,
-    heapTotal: usage.heapTotal,
-    heapLimit: resolveHeapLimit(usage),
-    rss: usage.rss ?? 0,
-    external: usage.external ?? 0,
+    heapUsed,
+    heapTotal,
+    // The heap that is there now is only a small part of what it may become.
+    heapLimit: readHeapSizeLimit() || heapTotal,
+    rss,
+    external,
     machine: machineMemory(),
   };
 }

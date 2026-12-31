@@ -68,10 +68,9 @@ interface BackPropagationOptions {
 > [!IMPORTANT]
 > **`trainingSampleRate` samples records for backpropagation only.** It resolves
 > in the `neat-ai` crate (`neat-ai/src/training/`, call `training.settings`) and
-> lands as `maxRecords` on the training path — it never reaches
-> `src/architecture/Fitness.ts`, so lowering it leaves the cost of **scoring**
-> untouched. Scoring is made cheaper by pointing the run at a smaller corpus;
-> see
+> lands as `maxRecords` on the training path — it never reaches the scoring of a
+> run, so lowering it leaves the cost of **scoring** untouched. Scoring is made
+> cheaper by pointing the run at a smaller corpus; see
 > [Fitness corpus fidelity](../config/TRAINING.md#-fitness-corpus-fidelity--not-trainingsamplerate)
 > (Issue #3926).
 
@@ -134,9 +133,9 @@ options the internal `trainDir()` entry point accepts
 > [!WARNING]
 > `syntheticSynapses` is **not** a `NeatOptions` field, so it cannot be enabled
 > through `evolveDir()`, `evolveDataSet()`, or `createNeatConfig()`. Passing it
-> in those options is a type error, and the train options the evolution loop
-> builds internally (`src/NEAT/NeatScheduling.ts`) do not forward it. There is
-> currently no public API that turns synthetic synapses on.
+> in those options is a type error, and the trainings of a run
+> (`neat-ai/src/evolve/heavy/training.rs`) do not use it. There is currently no
+> public API that turns synthetic synapses on.
 
 Internally — and in the repository's own tests — the flag is set on the options
 handed to `trainDir()`:

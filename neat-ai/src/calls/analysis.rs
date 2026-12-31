@@ -1,33 +1,13 @@
 //! The calls that look through what discovery recorded.
 
 use jiff::Timestamp;
-use neat_ai_discovery::{
-    CandidateNeuronJson, CandidateSynapseJson, CoordinatedStructuralCandidateJson,
-};
-use neat_core::{JsonObject, JsonValue};
-use serde::Serialize;
+use neat_core::JsonValue;
 
 use super::{Answer, Request, lines, object};
 use crate::Error;
 use crate::discovery::analysis::{Findings, NeuronAnalysis, Pass};
+use crate::discovery::proposals::{coordinated, neuron, synapse};
 use crate::discovery::squash_analysis::{BetterSquash, HarmfulNeuron, SquashAnalysis};
-
-/// What the caller is told of a synapse or neuron to add, besides the neurons
-/// that it joins.
-const FACTS: &[&str] = &[
-    "weight",
-    "incomingWeight",
-    "outgoingWeight",
-    "squash",
-    "bias",
-    "targetNeuronImpact",
-    "expectedCreatureErrorReduction",
-    "expectedCreatureScoreGain",
-    "improvedCount",
-    "totalCount",
-    "comment",
-    "targetNeuronStats",
-];
 
 /// Looks for synapses and neurons that improve what `neurons` give.
 ///
@@ -81,24 +61,6 @@ fn tell(findings: Findings) -> Vec<(&'static str, JsonValue)> {
     answer
 }
 
-pub(super) fn coordinated(together: &CoordinatedStructuralCandidateJson) -> JsonValue {
-    let mut together = as_json(together);
-    together.insert("type", JsonValue::String("coordinated_structural".into()));
-    JsonValue::Object(together)
-}
-
-pub(super) fn synapse(synapse: &CandidateSynapseJson) -> JsonValue {
-    joining(&synapse.from_neuron_uuid, &synapse.to_neuron_uuid, synapse)
-}
-
-pub(super) fn neuron(neuron: &CandidateNeuronJson) -> JsonValue {
-    joining(
-        &neuron.source_neuron_uuid,
-        &neuron.target_neuron_uuid,
-        neuron,
-    )
-}
-
 /// The list of UUIDs that the request has under `name`.
 pub(super) fn uuids<'a>(request: &'a Request<'_>, name: &str) -> Result<Vec<&'a str>, Error> {
     let uuids = request.array(name)?.iter().map(|uuid| {
@@ -118,27 +80,6 @@ fn pass(went: Pass) -> JsonValue {
         ]);
     }
     object(fields)
-}
-
-/// What the caller is told of `candidate`, which joins `from` to `to`.
-fn joining(from: &str, to: &str, candidate: &impl Serialize) -> JsonValue {
-    let candidate = as_json(candidate);
-    let facts = FACTS.iter();
-    let facts = facts.filter_map(|&name| Some((name, candidate.get(name)?.clone())));
-    let ends = [("fromNeuronUuid", from), ("toNeuronUuid", to)];
-    let ends = ends.map(|(name, uuid)| (name, JsonValue::String(uuid.to_string())));
-    object(ends.into_iter().chain(facts))
-}
-
-/// `candidate` as NEAT-AI-Discovery writes it. Going by way of text gives a
-/// number in single precision its shortest form, 0.1 and not
-/// 0.10000000149011612.
-fn as_json(candidate: &impl Serialize) -> JsonObject {
-    let text = serde_json::to_string(candidate).expect("a candidate has no map in it");
-    match JsonValue::parse(&text) {
-        Ok(JsonValue::Object(candidate)) => candidate,
-        _ => unreachable!("a candidate is written as an object"),
-    }
 }
 
 /// Looks for better activation functions for `neurons`, and for the neurons

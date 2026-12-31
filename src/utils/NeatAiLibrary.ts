@@ -297,7 +297,7 @@ export async function sendAsync(
 }
 
 /** Sends `lines`, each as JSON, and reads the answer a line at a time. */
-export function send(
+function send(
   call: string,
   lines: unknown[],
   fileError?: FileError,
@@ -348,7 +348,14 @@ export function failed(
 ): Error {
   switch (kind) {
     case "invalid":
-      return new TopologyError(message, "INVALID_STATE");
+      return new TopologyError(
+        message.includes("there is no call named")
+          ? `${message}. The libneat_ai that was found is older than this ` +
+            "package. Install the matching one with `./scripts/runlib.sh` in " +
+            "the NEAT-AI repository, or point NEAT_AI_LIB_PATH at it"
+          : message,
+        "INVALID_STATE",
+      );
     case "file":
       return fileError(message, path ?? "");
     case "option":

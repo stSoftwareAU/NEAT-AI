@@ -4,9 +4,8 @@
  * Issue #1644: Benchmark & investigate optimising breeding crossover
  * with reduced Map/object allocation.
  *
- * Measures the full breeding pipeline including:
- * - Gene alignment (Father.ts UUID remapping)
- * - Offspring.breed() crossover, which NEAT-AI-core does
+ * Measures Offspring.breed(): NEAT-AI-core gives the father the names of his
+ * mother's neurons and makes the child.
  *
  * Run with:
  *   deno bench --allow-read --allow-write bench/BreedCrossoverAllocation.ts

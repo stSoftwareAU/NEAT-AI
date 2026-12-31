@@ -11,11 +11,12 @@ use std::path::Path;
 use neat_core::JsonValue;
 use rust_scorer::cost::CostKind;
 
-use super::cycle::{cost, output_weights};
+use super::cycle::output_weights;
 use super::design::score;
 use super::{Answer, Request, lines, object};
 use crate::Error;
 use crate::discovery::log::Log;
+use crate::evolve::cost;
 use crate::evolve::fitness::{Entrant, Fitness, Scored};
 use crate::options::{Environment, Racing, RustScorer, Value};
 

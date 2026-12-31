@@ -11,7 +11,7 @@ import { Creature } from "@creature";
 import { Costs } from "@costs";
 import { makeDataDir } from "@architecture/DataSet.ts";
 import { trainDir, trainDirAsync } from "@architecture/Training.ts";
-import { assertBackpropReadyForRun } from "@architecture/training/BackpropPreflight.ts";
+import { evolveDir } from "@creature/EvolveDir.ts";
 import { setLogger, SILENT_LOGGER } from "@utils/Logger.ts";
 
 /** Answers of the double, kept as long as their pointers may be read. */
@@ -56,9 +56,6 @@ function replaceLibrary(): void {
 }
 
 async function start(entry: string): Promise<void> {
-  if (entry === "evolveDir") {
-    return assertBackpropReadyForRun("evolveDir", 3, "MSE");
-  }
   const dir = makeDataDir(
     [0, 1].map((x) => ({
       input: new Float32Array([x, x]),
@@ -67,6 +64,10 @@ async function start(entry: string): Promise<void> {
     2,
   );
   try {
+    if (entry === "evolveDir") {
+      await evolveDir(new Creature(2, 1), dir, { iterations: 1 });
+      return;
+    }
     await (entry === "trainDir" ? trainDir : trainDirAsync)(
       new Creature(2, 1),
       dir,

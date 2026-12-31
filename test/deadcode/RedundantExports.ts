@@ -49,10 +49,6 @@ const STRIPPED_MODULES: readonly StrippedModule[] = [
     removed: ["moveNeuronToIndex"],
   },
   {
-    specifier: "../../src/breed/Father.ts",
-    removed: ["DEFAULT_SYNTHETIC_ALIGNMENT_THRESHOLD"],
-  },
-  {
     specifier: "../../src/workers/WorkerHandlerBase.ts",
     removed: ["readV8HeapLimitMb"],
   },
@@ -90,19 +86,13 @@ Deno.test("Issue #3511 - file-local symbols are absent from the module namespace
 
   // The 24 symbols listed in Issue #3511, less those whose modules have since
   // been deleted outright.
-  assertEquals(checked, 9);
+  assertEquals(checked, 8);
 });
 
 Deno.test("Issue #3511 - modules keep the exports their consumers rely on", async () => {
-  // Spot-check the surviving public shape of the two most heavily imported
-  // modules touched by the sweep, so a mis-targeted line number would fail
+  // Spot-check the surviving public shape of the most heavily imported
+  // module touched by the sweep, so a mis-targeted line number would fail
   // here rather than at the first downstream import.
-  const father = await import("../../src/breed/Father.ts") as Record<
-    string,
-    unknown
-  >;
-  assertEquals(typeof father.createCompatibleFatherFromCreatures, "function");
-
   const simplify = await import("../../src/optimize/Simplify.ts") as Record<
     string,
     unknown

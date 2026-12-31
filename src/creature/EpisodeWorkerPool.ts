@@ -51,8 +51,6 @@ interface PendingTask {
   readonly seedSet: readonly number[];
   readonly resolve: (outcomes: readonly EpisodeOutcome[]) => void;
   readonly reject: (err: Error) => void;
-  /** Timestamp (ms since epoch) when the task was queued. */
-  readonly queuedAt: number;
 }
 
 /**
@@ -80,8 +78,6 @@ export class EpisodeWorkerPool {
   private readonly idle: EpisodeWorkerHandler[] = [];
   private readonly pending: PendingTask[] = [];
   private terminated = false;
-  /** Cumulative wall-clock spent waiting for a free worker (ms). */
-  private waitMs = 0;
 
   /**
    * Build the pool and wait for every worker to finish init. A worker that
@@ -156,26 +152,9 @@ export class EpisodeWorkerPool {
         seedSet,
         resolve,
         reject,
-        queuedAt: Date.now(),
       });
       this.dispatch();
     });
-  }
-
-  /** Cumulative milliseconds spent waiting for a free worker. */
-  getQueueWaitMs(): number {
-    return this.waitMs;
-  }
-
-  /**
-   * Sum of `getCumulativeBusyMs()` across every handler in the pool.
-   * Mirrors {@link WorkerPool.getTotalBusyMs} so the throughput counters
-   * emitted on `generation_complete` look identical to the dataset path.
-   */
-  getTotalBusyMs(): number {
-    let total = 0;
-    for (const h of this.handlers) total += h.getCumulativeBusyMs();
-    return total;
   }
 
   /** Terminate every worker. Safe to call multiple times. */
@@ -203,9 +182,6 @@ export class EpisodeWorkerPool {
     while (this.pending.length > 0 && this.idle.length > 0) {
       const handler = this.idle.shift()!;
       const task = this.pending.shift()!;
-      // Account for queue wait: time the task spent sitting in the
-      // pending queue before a worker picked it up.
-      this.waitMs += Math.max(0, Date.now() - task.queuedAt);
       handler.runEpisodes(task.creature, task.seedSet).then((outcomes) => {
         task.resolve(outcomes);
       }, (err) => {
