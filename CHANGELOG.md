@@ -31,8 +31,8 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   result. `Judge::Records` takes training data that is in memory, options are
   read from text, `neat_ai::random::Numbers` gives seeded random numbers, and
   `neat_ai::neat_core` has the creatures. `neat-ai/examples/xor.rs` uses all of
-  that and is run as a test.
-  The package and `libneat_ai` use NEAT-AI-core 0.51.0.
+  that and is run as a test. The package and `libneat_ai` use NEAT-AI-core
+  0.51.0.
 
 - **Issue #4493:** what evolution does today is written down before a Rust loop
   replaces it. `test/fixtures/evolution/` holds one whole generation and the
