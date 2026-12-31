@@ -6,6 +6,7 @@ use std::cell::Cell;
 use std::collections::HashMap;
 
 use common::{fields, fixture, given, number, sorted, text};
+use neat_ai::discovery::log::Log;
 use neat_ai::identity::identity;
 use neat_ai::tuning::{
     Generation, Member, Outcomes, Partner, Peers, Remembering, Scored, Share, StepSize, Tuner,
@@ -109,9 +110,12 @@ fn the_candidates_beside_one_creature_are_the_same() {
         assert_eq!(tuner.identity(), text(case, "uuid"), "case {at}");
         let count = number(case.get("count")) as usize;
         let back = flag(case, "back");
+        let mut log = Log::default();
+        let mut random = || draws.next();
         let found = tuner
-            .improve(&previous, count, back, &mut || draws.next(), &|| false)
+            .improve(&previous, count, back, &mut random, &|| false, &mut log)
             .expect("tuning works");
+        assert_eq!(log, Log::default(), "case {at}");
         let expected = items(case, "found").iter().map(fields);
         let expected: Vec<_> = expected
             .map(|found| {
@@ -201,8 +205,10 @@ fn a_generation_tunes_beside_the_same_creatures() {
                     Partner::Retry(uuid) => ("retry", Some(uuid.clone()), Some(whole(uuid))),
                 };
                 steps.push((operation.to_string(), uuid, done));
-                let more = generation.tune(given, &mut random, &|| false);
+                let mut log = Log::default();
+                let more = generation.tune(given, &mut random, &|| false, &mut log);
                 found.extend(more.expect("tuning works"));
+                assert_eq!(log, Log::default(), "case {at}");
             }
         }
 
@@ -267,7 +273,9 @@ fn a_stop_between_two_candidates_keeps_the_ones_that_are_made() {
         let mut tuner = Tuner::new(fittest, flag(case, "feedback"), step(case));
         let count = number(case.get("count")) as usize;
         let back = flag(case, "back");
-        let found = tuner.improve(&previous, count, back, &mut || draws.next(), stop);
+        let mut random = || draws.next();
+        let mut log = Log::default();
+        let found = tuner.improve(&previous, count, back, &mut random, stop, &mut log);
         let found = found.expect("tuning works");
         found.iter().map(as_text).collect()
     };
@@ -318,7 +326,8 @@ fn a_tuned_creature_put_back_is_the_one_it_was_tuned_beside() {
     let scored = |creature, score| Scored { creature, score };
     let previous = scored(whole(3.1, 0.5), -0.2);
     let mut tuner = Tuner::new(scored(whole(1.0, -0.5), -0.1), false, StepSize::default());
-    let found = tuner.improve(&previous, 5, false, &mut || 0.5, &|| false);
+    let mut log = Log::default();
+    let found = tuner.improve(&previous, 5, false, &mut || 0.5, &|| false, &mut log);
     let found = found.expect("tuning works");
     assert!(!found.is_empty());
     for tuned in found {
@@ -349,7 +358,8 @@ fn a_synapse_from_the_other_creature_keeps_its_tags() {
         {"fromUUID":"input-2","toUUID":"output-0","weight":0.8,"tags":[{"name":"found","value":"here"}]}"#;
     let mut tuner = Tuner::new(scored(whole(1.0, ""), -0.1), false, StepSize::default());
     let previous = scored(whole(3.1, more), -0.2);
-    let found = tuner.improve(&previous, 1, false, &mut || 0.5, &|| false);
+    let mut log = Log::default();
+    let found = tuner.improve(&previous, 1, false, &mut || 0.5, &|| false, &mut log);
     let found = found.expect("tuning works");
     let tags = |from| found[0].synapse_tags(from, "output-0", SynapseType::Standard);
     assert_eq!(
