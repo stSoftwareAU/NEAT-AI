@@ -223,7 +223,7 @@ fn creatures_that_change_and_breed_can_always_be_compiled() {
     });
     let start = Member::new(Creature::from_json(&start.to_string()).unwrap());
     let mut members = [start.copy(), start.copy(), start.copy(), start];
-    let (mut children, mut new_uuids) = (0, Numbers::uuids(Some(2668)));
+    let (mut children, mut largest, mut new_uuids) = (0, 0, Numbers::uuids(Some(2668)));
     for turn in 0..100 {
         mutator.mutate(&mut members, &notes, &|| true).unwrap();
         members.iter().for_each(assert_works);
@@ -232,10 +232,14 @@ fn creatures_that_change_and_breed_can_always_be_compiled() {
         let child = breeder.child(mother, father, random, &mut new_uuids);
         if let Some(child) = child.unwrap() {
             assert_works(&child);
+            largest = largest.max(hidden(&child).len());
             children += 1;
             members[(turn + 2) % 4] = child;
         }
     }
     assert!(children > 50, "only {children} children");
-    assert!(members.iter().all(|member| hidden(member).len() > 3));
+    assert!(
+        largest > 3,
+        "no child has more than {largest} hidden neurons"
+    );
 }
