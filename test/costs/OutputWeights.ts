@@ -111,18 +111,6 @@ Deno.test("createNeatConfig: validates outputWeights once, at configuration time
   );
 });
 
-Deno.test("createNeatConfig: outputWeights cannot be combined with outputRanges", () => {
-  assertThrows(
-    () =>
-      createNeatConfig({
-        outputWeights: [1],
-        outputRanges: [{ min: 0, max: 1 }],
-      }),
-    ConfigurationError,
-    "outputRanges",
-  );
-});
-
 Deno.test("evolveDir refuses output weights that do not match the creature's outputs before starting workers", async () => {
   const dataSetDir = await Deno.makeTempDir({ prefix: "neat-output-weights-" });
   try {

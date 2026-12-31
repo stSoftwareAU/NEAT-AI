@@ -223,9 +223,9 @@ Deno.test("finaliseExactZero - a changed result reloads: uuid recomputed, semant
   );
 });
 
-Deno.test("finaliseExactZeroExport - a marked probe goes even as an output's last inbound", async () => {
+Deno.test("finaliseExactZeroExport - an output keeps its last inbound edge at zero", async () => {
   await initWasmForTests();
-  const json: CreatureExport = {
+  const guarded = finaliseExactZeroExport({
     semanticVersion: "4.0.0",
     forwardOnly: true,
     input: 1,
@@ -236,17 +236,8 @@ Deno.test("finaliseExactZeroExport - a marked probe goes even as an output's las
     synapses: [
       { fromUUID: "input-0", toUUID: "output-0", weight: 0 },
     ],
-  };
-
-  // Without the mark, the last-inbound guard keeps the zero edge.
-  const guarded = finaliseExactZeroExport(json);
-  assertEquals(guarded.synapses.length, 1, "guard keeps the edge");
-
-  // With the mark, the caller owns the edge and it goes.
-  const probed = finaliseExactZeroExport(json, [
-    { fromUUID: "input-0", toUUID: "output-0" },
-  ]);
-  assertEquals(probed.synapses.length, 0, "marked probe removed");
+  });
+  assertEquals(guarded.synapses.length, 1);
 });
 
 Deno.test("finaliseExactZero - a core refusal raises TopologyError", async () => {
@@ -262,12 +253,12 @@ Deno.test("finaliseExactZero - a core refusal raises TopologyError", async () =>
       },
     });
   assertThrows(
-    () => finaliseExactZero(creature, [], refusingBundle, null),
+    () => finaliseExactZero(creature, refusingBundle, null),
     TopologyError,
     "CLEANUP_REFUSED",
   );
   assertThrows(
-    () => finaliseExactZero(creature, [], refusingBundle, null),
+    () => finaliseExactZero(creature, refusingBundle, null),
     TopologyError,
     "synthetic refusal",
   );

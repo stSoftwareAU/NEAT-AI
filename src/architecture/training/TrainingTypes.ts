@@ -1,8 +1,8 @@
 /**
  * TrainingTypes.ts — Shared interfaces for the split training pipeline.
  *
- * Issue #2399: Extracted from Training.ts so each training phase module
- * (setup, loop, teardown) imports types from a single source.
+ * Issue #2399: Extracted from Training.ts so that its setup and its Rust bridge
+ * import types from a single source.
  */
 
 import type {
@@ -28,18 +28,16 @@ export interface TrainingResult {
   /** Compact export of the best creature, when available. */
   compact: CreatureExport | undefined;
   /**
-   * `true` when a deadline-capable native trainer stopped the run at its
-   * absolute deadline (Issue #4119). Absent for a legacy native trainer,
-   * which cannot report a timeout.
+   * `true` when the trainer stopped the run at its absolute deadline (Issue
+   * #4119). Like `bestMeasure`, set on every result of `trainDir`.
    */
   timedOut?: boolean;
   /**
-   * The measure `error` was taken from, for a deadline-capable native run
-   * (Issue #4119). `"full"` means `error` is the trainer's complete MSE over
+   * The measure `error` was taken from (Issue #4119). `"full"` means `error` is the trainer's complete MSE over
    * the selection. `"partial"` and `"unmeasured"` mean no MSE was measured, so
    * `error` is the creature's pre-training error (the `error` tag, or the
    * `untrained-error` tag the worker dispatch sends instead), or `NaN` when
-   * neither holds a finite number. Absent for a legacy native trainer.
+   * neither holds a finite number.
    */
   bestMeasure?: "full" | "partial" | "unmeasured";
 }

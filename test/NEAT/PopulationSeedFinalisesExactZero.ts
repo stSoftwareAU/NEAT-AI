@@ -15,12 +15,12 @@ import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { finaliseExactZero } from "@wasm/WasmCompactCreature.ts";
 import { Neat } from "@neat/Neat.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
 import { initWasmForTests } from "../_initWasm.ts";
+import { TestWorker } from "../_worker.ts";
 
 const EUROPA_URL = new URL(
   "../fixtures/cross-species/europa.json",
@@ -121,7 +121,7 @@ Deno.test(
     await initWasmForTests();
     const europa = await loadEuropa();
     const dataDir = createDataDir();
-    const workers = [new WorkerHandler(dataDir, "MSE", true)];
+    const workers = [new TestWorker(dataDir, "MSE")];
 
     try {
       const neat = new Neat(europa.input, europa.output, {
@@ -169,9 +169,6 @@ Deno.test(
         "the scored creature must still be the finalised one",
       );
     } finally {
-      await Promise.all(
-        workers.map((worker) => worker.waitUntilReady().catch(() => {})),
-      );
       for (const worker of workers) worker.terminate();
     }
   },

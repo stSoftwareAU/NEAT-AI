@@ -1,34 +1,19 @@
 /**
- * Typed error for a `rust_scorer` failure raised under strict mode.
+ * The `rust_scorer` program was there and failed.
  *
- * Issue #3815: the native scorer used to degrade to WASM scoring whenever it
- * could not be executed or its output could not be parsed. That made an
- * entirely dead native path look green — Issue #3810 had `rust_scorer`
- * rejecting every creature carrying a `memetic` block for an unknown length of
- * time, visible only as stderr noise.
- *
- * Under strict mode — the default since Issue #3864 — the same failure throws a
- * `ScorerStrictError` instead of being logged and reconciled to a successful
- * run. The scorer's stderr is carried **verbatim** on {@link stderr} and
- * appended to the message so the real diagnostic is the failure text, not
- * something buried in hundreds of repeated log lines.
- * `NEAT_AI_RUST_SCORER_STRICT=0` restores the degrading path.
+ * Nothing scores in its place, for that once hid a scorer that failed on every
+ * creature (Issue #3815). What the program wrote to its standard error is on
+ * {@link ScorerStrictError.stderr} as it is, and at the end of the message.
  *
  * @module ScorerStrictError
  */
 
 export type ScorerStrictReason =
-  /** The scorer process exited non-zero, or could not be spawned at all. */
+  /** It could not start, took too long or ended with an error. */
   | "EXEC_FAILURE"
-  /** The process succeeded but its stdout could not be parsed/reconciled. */
+  /** Its answer could not be read. */
   | "INVALID_OUTPUT"
-  /** A batch generation fell back to the per-creature/WASM path. */
-  | "BATCH_FALLBACK"
-  /**
-   * `outputWeights` is set but cannot reach a `rust_scorer` that applies it
-   * (`--output-weights`); scoring unweighted, or in TypeScript / WASM, would
-   * use the wrong cost.
-   */
+  /** `outputWeights` came with a cost function that has no use for them. */
   | "OUTPUT_WEIGHTS";
 
 /** Options carrying the scorer diagnostics onto the error. */
@@ -67,27 +52,4 @@ export class ScorerStrictError extends Error {
     this.exitCode = options.exitCode;
     this.stderr = stderr;
   }
-}
-
-/**
- * Escalate an arbitrary failure to a {@link ScorerStrictError}, preserving an
- * already-typed strict error unchanged (its verbatim stderr is not re-wrapped).
- *
- * @param error - The failure being escalated.
- * @param message - Context prefix for a newly created error.
- * @param reason - Reason recorded when a new error is created.
- * @param stderr - Raw scorer stderr to carry, when available.
- */
-export function toScorerStrictError(
-  error: unknown,
-  message: string,
-  reason: ScorerStrictReason,
-  stderr?: string,
-): ScorerStrictError {
-  if (error instanceof ScorerStrictError) return error;
-  const detail = error instanceof Error ? error.message : String(error);
-  return new ScorerStrictError(`${message}: ${detail}`, reason, {
-    stderr,
-    cause: error,
-  });
 }

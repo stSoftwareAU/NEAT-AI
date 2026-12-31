@@ -31,21 +31,12 @@ pipeline internals see [DISCOVERY_ARCHITECTURE.md](DISCOVERY_ARCHITECTURE.md).
   to `~/.cargo/bin`. To keep the library elsewhere, set `NEAT_AI_LIB_PATH`.
 - A GPU adapter. Discovery's synapse/neuron analysis is **GPU-only** — see
   [GPU_ACCELERATION.md](GPU_ACCELERATION.md).
-- Discovery-aware builds of `NEAT-AI`. `discoveryDir()` internally calls
-  `isRustDiscoveryEnabled()` and skips the discovery phase when the Rust module
-  cannot be loaded, so a missing library degrades gracefully rather than
-  throwing. The guard returns `true` only when the native library loads; GPU
-  availability is probed separately and is **not** part of that gate, and the
-  result is cached after the first call for low overhead. The implementation
-  lives in
-  [`RustDiscoveryLibrary.ts`](../src/architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts).
 
 > [!NOTE]
-> If `isRustDiscoveryEnabled()` returns `false`, the Rust library is not
-> available and the discovery phase is skipped. When the library is available
-> but no GPU adapter is, discovery is still _enabled_ — but every analysis pass
-> returns "GPU adapter not available" and yields no proposals. Both cases leave
-> evolution itself running normally.
+> Without the Rust library, `discoveryDir()` stops with a `DiscoveryError` that
+> names the folders that were searched. Without a GPU, discovery still records,
+> but every analysis pass is refused with "GPU adapter not available" and there
+> are no proposals. Evolution itself runs normally then.
 
 When the analyser is available, neuron discovery currently explores industry
 standard squashes including ReLU, GELU, ELU, SELU, Softplus, LOGISTIC (sigmoid),
@@ -294,7 +285,7 @@ look at uses the same impact. It is worked out in Discovery only.
 ## 🛠️ Troubleshooting Checklist
 
 - **Rust module not found** – run `./scripts/runlib.sh` and confirm
-  `isRustDiscoveryEnabled()` returns `true`. Use `NEAT_AI_LIB_PATH` to point
+  `scripts/check_discovery.ts` finds it. Use `NEAT_AI_LIB_PATH` to point
   directly at the compiled library if your installation directory differs from
   the defaults.
 - **JSON outputs are empty** – check that the controlling script writes to a

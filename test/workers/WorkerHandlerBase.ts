@@ -1,16 +1,20 @@
 /**
  * Tests for the shared WorkerHandlerBase class.
  *
- * Issue #1600: Validates that the extracted base class correctly manages
- * task lifecycle, busy state, idle listeners, and deferred promises.
+ * Issue #1600: Validates that the base class correctly manages task lifecycle,
+ * busy state, and deferred promises.
  */
-import { assertEquals, assertRejects, assertStrictEquals } from "@std/assert";
+import { assertEquals, assertRejects } from "@std/assert";
 import type {
   BaseRequestData,
   BaseResponseData,
   WorkerInterface,
 } from "@workers/WorkerInterface.ts";
-import { WorkerHandlerBase } from "@workers/WorkerHandlerBase.ts";
+import {
+  notifyWorkerError,
+  WorkerHandlerBase,
+} from "@workers/WorkerHandlerBase.ts";
+import { WorkerTaskCancelledError } from "@workers/WorkerTaskCancelledError.ts";
 
 /** Minimal request type for testing. */
 interface TestRequest extends BaseRequestData {
@@ -28,7 +32,7 @@ interface TestResponse extends BaseResponseData {
  * A trivial in-process mock worker for testing the base class.
  */
 class TestMockWorker implements WorkerInterface<TestRequest> {
-  private callBack: EventListener | null = null;
+  callBack: EventListener | null = null;
   public lastPosted: TestRequest | null = null;
 
   addEventListener(
@@ -127,30 +131,6 @@ Deno.test("WorkerHandlerBase: makePromise increments busyCount and resolves", as
   handler.terminate();
 });
 
-Deno.test("WorkerHandlerBase: idle listener fires when work completes", async () => {
-  const mock = new TestMockWorker();
-  const handler = new TestWorkerHandler(
-    mock,
-    Promise.resolve({ taskID: 0, duration: 0, initialize: { status: "OK" } }),
-  );
-
-  let idleFired = false;
-  handler.addIdleListener(() => {
-    idleFired = true;
-  });
-
-  const promise = handler.sendMessage({
-    taskID: handler.getNextTaskID(),
-    echo: { message: "test" },
-  });
-
-  assertEquals(idleFired, false);
-  await promise;
-  assertEquals(idleFired, true);
-
-  handler.terminate();
-});
-
 Deno.test("WorkerHandlerBase: makePromiseDeferred waits for ready", async () => {
   const mock = new TestMockWorker();
 
@@ -206,24 +186,43 @@ Deno.test("WorkerHandlerBase: makePromiseDeferred rejects when init fails", asyn
   handler.terminate();
 });
 
-Deno.test("WorkerHandlerBase: terminate cleans up resources", () => {
+Deno.test("WorkerHandlerBase: an answer after the end is dropped (GRQ #4489)", async () => {
   const mock = new TestMockWorker();
   const handler = new TestWorkerHandler(
     mock,
     Promise.resolve({ taskID: 0, duration: 0, initialize: { status: "OK" } }),
   );
-
-  let idleFired = false;
-  handler.addIdleListener(() => {
-    idleFired = true;
-  });
-
+  let answered = false;
+  handler.sendMessage({
+    taskID: handler.getNextTaskID(),
+    echo: { message: "late" },
+  }).then(() => answered = true);
+  const listener = mock.callBack;
   handler.terminate();
+  assertEquals(handler.isBusy(), false);
 
-  // After termination, the idle listener should be cleared.
-  // We verify by checking isBusy is still false (no crash).
-  assertStrictEquals(handler.isBusy(), false);
-  assertEquals(idleFired, false);
+  listener?.(new MessageEvent("message", { data: { taskID: 1, duration: 1 } }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assertEquals(answered, false);
+});
+
+Deno.test("WorkerHandlerBase: a crash fails every task in flight and ends the worker (GRQ #4489)", async () => {
+  const mock = new TestMockWorker();
+  const handler = new TestWorkerHandler(mock, new Promise(() => {}));
+  const tasks = ["a", "b"].map((message) =>
+    handler.sendMessageDeferred({
+      taskID: handler.getNextTaskID(),
+      echo: { message },
+    })
+  );
+  const crash = new Error("Worker error event (worker-1) | message=boom");
+  notifyWorkerError(mock, crash);
+  const errors = await Promise.all(
+    tasks.map((task) => assertRejects(() => task, WorkerTaskCancelledError)),
+  );
+  assertEquals(errors.map(({ cause }) => cause), [crash, crash]);
+  assertEquals(handler.isBusy(), false);
+  assertEquals(mock.callBack, null, "the worker was ended");
 });
 
 Deno.test("WorkerHandlerBase: multiple concurrent tasks track busyCount", async () => {

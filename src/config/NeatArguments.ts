@@ -26,7 +26,6 @@ import type { RequiredWasmCacheConfig } from "@config/WasmCacheConfig.ts";
 import type { RequiredRustScorerConfig } from "@config/RustScorerConfig.ts";
 import type { RequiredRacingConfig } from "@config/RacingConfig.ts";
 import type { RequiredWeightRegularisationConfig } from "@config/WeightRegularisationConfig.ts";
-import type { RequiredOutputRange } from "@config/OutputRangeConfig.ts";
 import type { RequiredDiscoveryCacheConfig } from "@config/DiscoveryCacheConfig.ts";
 import type { RequiredDiskSpaceConfig } from "@config/DiskSpaceConfig.ts";
 import type { RequiredWorkerThreadCapConfig } from "@config/WorkerThreadCapConfig.ts";
@@ -85,10 +84,10 @@ export interface NeatArguments {
    * dominated by its largest output.
    *
    * Only the Rust engines apply it: `rust_scorer --output-weights` scores and
-   * `libneat_ai_backpropagation` trains. There is no TypeScript or WASM
-   * implementation and no fallback, so a run with weights needs the Rust
-   * scorer enabled and a scorer and trainer that advertise the capability; a
-   * request neither can serve fails loud rather than running unweighted.
+   * `libneat_ai` trains. There is no TypeScript or WASM implementation and no
+   * fallback, so a run with weights needs the Rust scorer enabled and a scorer
+   * that advertises the capability; otherwise it fails loud rather than running
+   * unweighted.
    *
    * Requires `costName` `"MSE"` (the default) or `"RMSE"`. `createNeatConfig()`
    * delegates numeric validation to core through WASM, at Float32 precision;
@@ -146,21 +145,11 @@ export interface NeatArguments {
   timeoutMinutes: number;
 
   /**
-   * When true, the library exits the process via `Deno.exit()` — preserving
-   * `Deno.exitCode` — 10 s after teardown, instead of letting the process hang
-   * until an external watchdog kills it. The guard is armed only when `evolveDir`
-   * returns or throws while a worker could not be stopped: one it quarantined or
-   * terminated with a task still unanswered, or one it detached because `terminate()` threw or outlived
-   * the teardown budget (a thread blocked in native code ignores
-   * `Worker.terminate()`).
+   * Has no effect. It ended the process when a worker could not be stopped, which
+   * kept the process alive. The threads that do a run's work now do not (Issue
+   * #4502).
    *
-   * Takes effect in `evolveDir`, the entry point that schedules native-trainer
-   * tasks. It is accepted but has no effect in `evolveRL` today: its
-   * EpisodeWorkerPool does not report unstoppable workers.
-   *
-   * Default false: a library does not exit its host unasked. Only enable it in a
-   * script that has nothing left to do after the evolve call returns (or finishes
-   * within the grace period).
+   * @deprecated Accepted so that callers that still pass it need no change.
    */
   exitOnUnreclaimableWorkers: boolean;
 
@@ -310,8 +299,8 @@ export interface NeatArguments {
   structuralWeightScale: number;
 
   /**
-   * Compaction passes a newly inserted neuron is exempt from `compactUnused`
-   * removal (Issue #3970). `0` (the default) reproduces the historical
+   * Trainings that a newly inserted neuron is safe from being left out of the
+   * smaller copy (Issue #3970). `0` (the default) reproduces the historical
    * behaviour. A positive value keeps a near-identity newborn alive long
    * enough for a gradient step to give its structure a job.
    */
@@ -855,15 +844,6 @@ export interface NeatArguments {
   rng: RandomNumberGenerator;
 
   /**
-   * Optional per-output range constraints.
-   *
-   * Issue #1620: When specified, creatures that produce outputs outside these
-   * ranges receive a fitness penalty proportional to the excess. Each element
-   * corresponds to one output neuron, in order.
-   */
-  outputRanges: ReadonlyArray<RequiredOutputRange>;
-
-  /**
    * Optional callback for structured training lifecycle events.
    *
    * Issue #1615: When provided, this callback is invoked for each lifecycle
@@ -911,10 +891,8 @@ export interface NeatArguments {
   /**
    * Parallel batch creature evaluation configuration.
    *
-   * Issue #1862: Controls topology-aware grouping and concurrency
-   * limits for population fitness evaluation. Topology grouping
-   * clusters same-structure creatures in the evaluation queue to
-   * maximise WASM compilation cache hits across workers.
+   * Issue #1862: Controls whether same-structure creatures follow one another
+   * in the evaluation queue.
    */
   parallelEvaluation: RequiredParallelEvaluationConfig;
 

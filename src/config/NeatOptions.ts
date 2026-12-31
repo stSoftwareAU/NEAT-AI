@@ -17,7 +17,6 @@ import type { DiscoveryCacheConfig } from "@config/DiscoveryCacheConfig.ts";
 import type { DiskSpaceConfig } from "@config/DiskSpaceConfig.ts";
 import type { WasmCacheConfig } from "@config/WasmCacheConfig.ts";
 import type { WeightRegularisationConfig } from "@config/WeightRegularisationConfig.ts";
-import type { OutputRange } from "@config/OutputRangeConfig.ts";
 import type { WorkerThreadCapConfig } from "@config/WorkerThreadCapConfig.ts";
 import type { MCMCConfig } from "@config/MCMCConfig.ts";
 import type { ParallelEvaluationConfig } from "@config/ParallelEvaluationConfig.ts";
@@ -118,7 +117,6 @@ export type NeatOptions =
     | "speciesStagnation"
     | "compatibilityGating"
     | "selectionPressure"
-    | "outputRanges"
     | "logger"
     | "rng"
     | "onTrainingEvent"
@@ -187,14 +185,6 @@ export type NeatOptions =
     compatibilityGating?: CompatibilityGatingConfig;
     /** Partial overrides for selection-pressure configuration (Issue #2929, defaults applied if not specified) */
     selectionPressure?: SelectionPressureConfig;
-    /**
-     * Optional per-output range constraints (Issue #1620).
-     *
-     * When specified, creatures that produce outputs outside these ranges
-     * receive a fitness penalty proportional to the excess. Each element
-     * corresponds to one output neuron, in order.
-     */
-    outputRanges?: readonly OutputRange[];
     /**
      * Custom logger instance. When provided, all NEAT-AI log output is
      * routed through this logger instead of the default console logger.
@@ -285,7 +275,6 @@ export type NeatOptionsInput =
     | "speciesStagnation"
     | "compatibilityGating"
     | "selectionPressure"
-    | "outputRanges"
     | "logger"
     | "logLevel"
     | "seed"
@@ -332,8 +321,6 @@ export type NeatOptionsInput =
     compatibilityGating?: CoerceNumeric<CompatibilityGatingConfig>;
     /** Selection-pressure configuration (Issue #2929). Numeric fields coerced from CLI. */
     selectionPressure?: CoerceNumeric<SelectionPressureConfig>;
-    /** Per-output range constraints (Issue #1620). Numeric fields coerced from CLI. */
-    outputRanges?: readonly CoerceNumeric<OutputRange>[];
     /** Custom logger instance (not coerced — functions cannot come from CLI). */
     logger?: Logger;
     /** Log level filter for the default console logger. */

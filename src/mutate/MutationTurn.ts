@@ -49,6 +49,48 @@ export interface MutationTurn {
   before: CreatureExport;
 }
 
+/** A creature as Rust reads it for a change. */
+export interface MutationWire {
+  wire: CreatureExport;
+  /** The name `wire` gives each neuron, by its runtime id. */
+  uuids: ReadonlyMap<number, string>;
+  /**
+   * Puts what Rust made of `wire` on the creature, on the same neurons.
+   *
+   * @param newIds Runtime ids for neurons that are not in `wire`, by UUID. The
+   *   others that are new are given one.
+   */
+  putBack(changed: CreatureExport, newIds?: Record<string, number>): void;
+}
+
+/** @param remember Whether Rust is to have the memetic record as well. */
+export function toMutationWire(
+  creature: Creature,
+  remember: boolean,
+): MutationWire {
+  const source = exportCoreGraph(creature);
+  delete source.memetic;
+  const { wire, uuids, ids, fromWire } = toCoreWire(source);
+  if (remember && creature.memetic) {
+    wire.memetic = convertMemeticExportToWireJson(
+      creature,
+      creature.memetic,
+      uuids,
+    );
+  }
+  return {
+    wire,
+    uuids,
+    putBack(changed, newIds = {}) {
+      for (const [uuid, id] of Object.entries(newIds)) ids.set(uuid, id);
+      applyCoreGraph(creature, fromWire(changed), { mayAdd: true });
+      const memetic = changed.memetic as MemeticWireData | undefined;
+      creature.memetic = memetic &&
+        convertMemeticToIntIds(memetic, ids).memetic as MemeticInterface;
+    },
+  };
+}
+
 /**
  * Make `planned` in turn, and then the repair, if one is asked for.
  *
@@ -65,16 +107,7 @@ export function takeMutationTurn(
   repair?: { forwardOnly: boolean },
   remember = false,
 ): MutationTurn {
-  const source = exportCoreGraph(creature);
-  delete source.memetic;
-  const { wire, uuids, ids, fromWire } = toCoreWire(source);
-  if (remember && creature.memetic) {
-    wire.memetic = convertMemeticExportToWireJson(
-      creature,
-      creature.memetic,
-      uuids,
-    );
-  }
+  const { wire, uuids, putBack } = toMutationWire(creature, remember);
   const turn = coreMutateCreature({
     creature: wire,
     mutations: planned.map(({ operator, focus }) => ({
@@ -90,12 +123,7 @@ export function takeMutationTurn(
   const places = new Map(
     turn.creature?.neurons.map((n, i) => [n.uuid, creature.input + i]),
   );
-  if (turn.creature) {
-    applyCoreGraph(creature, fromWire(turn.creature), { mayAdd: true });
-    const memetic = turn.creature.memetic as MemeticWireData | undefined;
-    creature.memetic = memetic &&
-      convertMemeticToIntIds(memetic, ids).memetic as MemeticInterface;
-  }
+  if (turn.creature) putBack(turn.creature);
   return {
     changed: turn.creature !== undefined,
     mutations: turn.mutations.map((mutation) => ({

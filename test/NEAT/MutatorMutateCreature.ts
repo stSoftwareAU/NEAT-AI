@@ -8,7 +8,7 @@ import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
-import { WasmRequestError } from "@errors/WasmRequestError.ts";
+import { TopologyError } from "@errors/TopologyError.ts";
 import { Mutation } from "@neat/Mutation.ts";
 import { Mutator } from "@neat/Mutator.ts";
 
@@ -155,7 +155,7 @@ Deno.test("MutatorMutateCreature: throws on an unknown mutation method", () => {
 
   assertThrows(
     () => mutator.mutateCreature(creature, { name: "UNKNOWN_MUTATION" }),
-    WasmRequestError,
+    TopologyError,
     "UNKNOWN_MUTATION",
   );
 });

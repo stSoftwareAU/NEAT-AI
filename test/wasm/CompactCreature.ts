@@ -44,7 +44,6 @@ interface RecordedAnswer {
   }[];
   oldNeurons?: number;
   provenance?: { mode: string; sourceRevision: string; crateVersion?: string };
-  unityConstant?: { uuid: string; slot: number };
   failure?: { malformed: boolean; reason: string; message: string };
 }
 
@@ -69,10 +68,7 @@ function loadCases(file: string): RecordedCase[] {
   ) as RecordedCase[];
 }
 
-const CASES: RecordedCase[] = [
-  ...loadCases("compact_wasm_parity.json"),
-  ...loadCases("compact_unused_wasm_parity.json"),
-];
+const CASES: RecordedCase[] = loadCases("compact_wasm_parity.json");
 
 function caseNamed(name: string): RecordedCase {
   const found = CASES.find((recorded) => recorded.name === name);
@@ -140,7 +136,6 @@ for (const recorded of CASES) {
       // The whole compacted creature, not just its sizes. Recorded requests
       // must retain the canonical response metadata without changing structure.
       assertEquals(result.creature, response.creature);
-      assertEquals(result.unityConstant, response.unityConstant);
       return;
     }
 

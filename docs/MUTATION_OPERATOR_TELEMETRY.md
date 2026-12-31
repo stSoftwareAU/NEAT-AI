@@ -1,12 +1,11 @@
 # 📊 Per-operator mutation telemetry (Issue #3971)
 
-`MCMCDiagnostics` — Markov Chain Monte Carlo ([MCMC](GLOSSARY.md#-acronyms))
-acceptance diagnostics, Issue #2201 — has always counted mutation acceptance
-**in aggregate** — proposed, accepted, rejected, and a rolling rate. That
-aggregate cannot answer the question a structural-evolution change has to be
-judged against: _is `AddNeuron` rejected more often than `ModWeight`, at what
-depth did the rejected change land, and how much evaluation wall-clock went into
-offspring that were then thrown away?_
+The Markov Chain Monte Carlo ([MCMC](GLOSSARY.md#-acronyms)) acceptance of
+mutations was first counted **in aggregate** (Issue #2201): proposed, accepted
+and rejected. That aggregate cannot answer the question a structural-evolution
+change has to be judged against: _is `AddNeuron` rejected more often than
+`ModWeight`, at what depth did the rejected change land, and how much evaluation
+wall-clock went into offspring that were then thrown away?_
 
 Per-operator mutation telemetry answers exactly those. It is **always on** — it
 adds no evaluations, only counters around evaluations already being paid for.
@@ -24,7 +23,7 @@ gradient-refinement pass that runs beside mutation.
 | `proposed`                                      | Times the operator was invoked.                                                                                      |
 | `noChange`                                      | Times it reported no change, or produced an identical Universally Unique Identifier ([UUID](GLOSSARY.md#-acronyms)). |
 | `applied`                                       | Times it actually changed the creature.                                                                              |
-| `reverted`                                      | Applied changes rolled back before any evaluation (failed repair, or a Metropolis-Hastings rejection).               |
+| `reverted`                                      | Applied changes rolled back before any evaluation (a turn that failed, or a Metropolis-Hastings rejection).          |
 | `mcmcAccepted` / `mcmcRejected`                 | M-H decisions covering a batch containing this operator.                                                             |
 | `evaluated`                                     | Offspring carrying this operator that reached `Fitness.calculate()`.                                                 |
 | `accepted` / `rejected`                         | Of those, how many survived selection into the next generation.                                                      |
@@ -64,13 +63,13 @@ Alongside the existing per-generation diagnostics — no new output channel:
 
 ```mermaid
 flowchart LR
-  B[Breed: parent score recorded] --> P[Mutator: recordProposed]
+  B[Breed: parent score recorded] --> P[Mutation chosen: proposed]
   P --> N[noChange — cost nothing]
-  P --> A[recordApplied: operator + depth bucket]
-  A --> R[recordReverted — repair failure or M-H rejection]
-  A --> E[Fitness.calculate: recordEvaluated + wall-clock]
+  P --> A[applied: operator + depth bucket]
+  A --> R[reverted — failed turn or M-H rejection]
+  A --> E[Fitness.calculate: evaluated + wall-clock]
   A -.->|de-duplicated or culled| D[discarded — never evaluated]
-  E --> F[finaliseGeneration: accepted or rejected by selection]
+  E --> F[end of the generation: accepted or rejected by selection]
 ```
 
 Three rules make the numbers honest:
@@ -97,7 +96,7 @@ Three rules make the numbers honest:
 
 The delta is measured against the **parent** score: `ParallelBreeding` records
 the ranked parent's score for each offspring it produces
-(`lastParentBaselines`), and the tracker reads it when the mutation lands. A
+(`lastParentBaselines`), and the library reads it when the mutation lands. A
 creature that already carries a score of its own (an elite being re-mutated) is
 measured against that instead. The score is captured **at evaluation time**,
 because an offspring dropped from the population is disposed — which clears its
@@ -106,36 +105,27 @@ precisely the delta worth measuring. When no baseline exists (the seed
 population's first mutations, for example) the offspring is counted in
 `deltaUnavailable` rather than given a guessed delta.
 
-## Reconciliation with `MCMCDiagnostics`
+## Decisions and operators
 
-`report.mcmc` counts M-H **decisions**, not operators, so it reconciles exactly
-with `MCMCDiagnostics.getGenerationStats()`:
-
-```typescript
-assertEquals(report.mcmc.proposed, aggregate.proposedCount);
-assertEquals(report.mcmc.accepted, aggregate.acceptedCount);
-assertEquals(report.mcmc.rejected, aggregate.rejectedCount);
-```
-
-A discrepancy means attribution is dropping or double-counting decisions. The
-per-operator `mcmcAccepted` / `mcmcRejected` credit every operator in the batch,
-so they sum to a multiple of the aggregate — never to a smaller number.
+`report.mcmc` counts M-H **decisions**, not operators, so `proposed` is always
+`accepted` plus `rejected`. The per-operator `mcmcAccepted` / `mcmcRejected`
+credit every operator in the batch, so they sum to a multiple of the aggregate —
+never to a smaller number.
 
 ## Cost
 
 Every hook is a counter or one map write **per mutation**, never per synapse.
-The single non-constant call is the depth bucket, which walks the topology via
-`computeLayerBucket` — so it is computed for **structural** mutations only.
-Weight and bias mutations, the overwhelming majority, report the `unknown`
-bucket and never trigger the walk.
+The single non-constant call is the depth bucket, which walks the topology, so
+it is computed for **structural** mutations only. Weight and bias mutations, the
+overwhelming majority, report the `unknown` bucket and never trigger the walk.
 
 ## Related
 
-- [`src/NEAT/MutationOperatorTelemetry.ts`](../src/NEAT/MutationOperatorTelemetry.ts)
-  — the tracker.
+- [`neat-ai/src/mutation/report.rs`](../neat-ai/src/mutation/report.rs) — the
+  counting.
 - [`src/NEAT/MutationOperatorReport.ts`](../src/NEAT/MutationOperatorReport.ts)
   — the report shapes carried on the training event.
-- [`src/NEAT/MCMCDiagnostics.ts`](../src/NEAT/MCMCDiagnostics.ts) — the
-  aggregate acceptance tracking this extends.
-- [`src/NEAT/SquashEffectivenessTracker.ts`](../src/NEAT/SquashEffectivenessTracker.ts)
-  — the per-role fitness-delta EMA that shares the same layer bucketing.
+- [`neat-ai/src/mutation/acceptance.rs`](../neat-ai/src/mutation/acceptance.rs)
+  — the acceptance of mutations.
+- [`neat-ai/src/mutation/squashes.rs`](../neat-ai/src/mutation/squashes.rs) —
+  the per-role fitness-delta EMA that shares the same layer bucketing.

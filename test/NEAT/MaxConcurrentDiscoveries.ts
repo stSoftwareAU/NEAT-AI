@@ -2,11 +2,12 @@ import { assertEquals } from "@std/assert";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import { Neat } from "@neat/Neat.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
+import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
+import { terminateWorkers, TestWorker } from "../_worker.ts";
 
 /**
  * Issue #2238: Allow pipelined discovery by replacing the binary
@@ -29,14 +30,7 @@ function createTestDataDir(input: number, output: number): string {
 }
 
 function createTestWorkers(dataDir: string): WorkerHandler[] {
-  return [new WorkerHandler(dataDir, "MSE", true)];
-}
-
-async function terminateWorkers(workers: WorkerHandler[]): Promise<void> {
-  await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
-  for (const w of workers) {
-    w.terminate();
-  }
+  return [new TestWorker(dataDir, "MSE")];
 }
 
 Deno.test("maxConcurrentDiscoveries defaults to 1", () => {
@@ -56,7 +50,7 @@ Deno.test("maxConcurrentDiscoveries accepts string input from CLI", () => {
   assertEquals(config.maxConcurrentDiscoveries, 2);
 });
 
-Deno.test("maxConcurrentDiscoveries: guard allows scheduling when below limit", async () => {
+Deno.test("maxConcurrentDiscoveries: guard allows scheduling when below limit", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -77,11 +71,11 @@ Deno.test("maxConcurrentDiscoveries: guard allows scheduling when below limit", 
       "Should allow scheduling when in-progress count is below the limit",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
-Deno.test("maxConcurrentDiscoveries: guard blocks scheduling at limit", async () => {
+Deno.test("maxConcurrentDiscoveries: guard blocks scheduling at limit", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -102,11 +96,11 @@ Deno.test("maxConcurrentDiscoveries: guard blocks scheduling at limit", async ()
       "Should block scheduling when in-progress count equals the limit",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
-Deno.test("maxConcurrentDiscoveries=1 preserves backward-compatible behaviour", async () => {
+Deno.test("maxConcurrentDiscoveries=1 preserves backward-compatible behaviour", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -127,11 +121,11 @@ Deno.test("maxConcurrentDiscoveries=1 preserves backward-compatible behaviour", 
       "Default of 1 should block when any discovery is in progress",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
-Deno.test("finishUp: handles multiple concurrent discoveries", async () => {
+Deno.test("finishUp: handles multiple concurrent discoveries", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -171,6 +165,6 @@ Deno.test("finishUp: handles multiple concurrent discoveries", async () => {
       "Should return true after all discoveries cleared and cleanup delay drained",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });

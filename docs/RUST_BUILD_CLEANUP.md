@@ -6,7 +6,8 @@ Audit date: 5 December 2026. Parent:
 ## NEAT-AI entry points
 
 The audit started at `9e135f4e579ee0756a13b6d88fb2271a2a4e0002`. `quality.sh`
-directly builds the sibling scorer, core and Backpropagation crates. It
+directly built the sibling scorer, core and Backpropagation crates (it no longer
+builds Backpropagation, which is part of `libneat_ai` since Issue #4620). It
 delegates Discovery installation to that repository's canonical
 `scripts/runlib.sh`. All Rust siblings now consume the shared cleanup lifecycle.
 
@@ -42,15 +43,10 @@ wasm-pack. `bump-deps.sh` and `scripts/parity-gate.sh` delegate to this download
 path; `wasm_activation/pkg` is the vendored runtime, not disposable Cargo
 output.
 
-The `native-backprop.yml` and `coverage.yaml` workflows restore or build pinned
-Rust engines through the `native-engine` action (Issue #4407); the first skips
-it on verified Markdown-only PRs. The action builds into explicit `RUNNER_TEMP`
-targets on GitHub-hosted Ubuntu runners. Those targets live for the job so later
-native tests can load the binaries; the ephemeral runner owns their disposal.
-They are not persistent unattended-host checkouts or candidates for a
-filesystem-wide sweep. Only a push to Develop saves the engines, the backprop
-`.so` files, to the Actions cache; a pull request restores them and never
-writes.
+`coverage.yaml` builds `libneat_ai` once on a GitHub-hosted runner and hands it
+to every shard. The ephemeral runner owns the disposal of its target folder. It
+is not a persistent unattended-host checkout or a candidate for a
+filesystem-wide sweep.
 
 ## Examples
 

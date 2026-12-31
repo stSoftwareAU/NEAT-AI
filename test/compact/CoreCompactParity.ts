@@ -8,10 +8,7 @@
  * match the recorded canonical structure and existing numeric tolerance.
  */
 import { assert, assertEquals } from "@std/assert";
-import {
-  type CoreCompactProbeSynapse,
-  finaliseExactZeroExport,
-} from "@wasm/WasmCompactCreature.ts";
+import { finaliseExactZeroExport } from "@wasm/WasmCompactCreature.ts";
 import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 
@@ -26,9 +23,7 @@ interface GoldenCase {
     mode: string;
     weightThreshold?: number;
     frozenSynapses?: unknown[];
-    traceDependent?: unknown;
     mcmc?: { temperature: number; draws: number[] };
-    probeSynapses?: unknown[];
   };
   requestText: string;
   response: {
@@ -44,16 +39,15 @@ interface GoldenCase {
 
 const FIXTURE_DIR = new URL("../fixtures/compact-core/", import.meta.url);
 const COMPACT_FIXTURE = new URL("compact_wasm_parity.json", FIXTURE_DIR);
-const UNUSED_FIXTURE = new URL("compact_unused_wasm_parity.json", FIXTURE_DIR);
 
 /** Positive control: the number of cases each mode must actually compare. */
 const EXPECTED_COMPARED: Readonly<Record<Mode, number>> = {
   safe: 31,
   aggressive: 30,
-  exactZero: 9,
+  exactZero: 7,
 };
-const EXPECTED_SKIPPED = 67;
-const EXPECTED_TOTAL = 137;
+const EXPECTED_SKIPPED = 54;
+const EXPECTED_TOTAL = 122;
 
 /** An accepted divergence: why it exists and the exact differences it may show. */
 interface KnownDivergence {
@@ -87,6 +81,14 @@ const NOT_COMPARABLE = new Map<string, string>([
     "wire-decoding failure; covered by the adapter test",
   ],
   [
+    "exactZero/probe_removes_output_last_inbound",
+    "TypeScript marks no temporary edges: Rust takes them out after a training (Issue #4502)",
+  ],
+  [
+    "exactZero/probe_into_minimum_stays",
+    "TypeScript marks no temporary edges: Rust takes them out after a training (Issue #4502)",
+  ],
+  [
     "exactZero/omit_noop_weight_0",
     "core's opt-in omitNoOpCreature (core Issue #1065); no TS caller sends it",
   ],
@@ -99,14 +101,6 @@ const NOT_COMPARABLE = new Map<string, string>([
 /** Whole groups with no public TypeScript equivalent in this test. */
 const NO_TS_EQUIVALENT = new Map<string, string>([
   ["postPrune", "core-only post-prune entry point; no public TS equivalent"],
-  [
-    "traceDependent",
-    "core-only trace-dependent entry point; no public TS equivalent",
-  ],
-  [
-    "accepted",
-    "core's ABI-parity acceptance of the ignored trace-dependent reconnect draws; no public TS caller sends them",
-  ],
   [
     "repairInward",
     "wire-level inward-role repair; covered by core's golden cases and the adapter test",
@@ -151,13 +145,7 @@ function classify(c: GoldenCase): Lane {
 }
 
 async function loadGoldenCases(): Promise<GoldenCase[]> {
-  const compact = JSON.parse(
-    await Deno.readTextFile(COMPACT_FIXTURE),
-  ) as GoldenCase[];
-  const unused = JSON.parse(
-    await Deno.readTextFile(UNUSED_FIXTURE),
-  ) as GoldenCase[];
-  return [...compact, ...unused];
+  return JSON.parse(await Deno.readTextFile(COMPACT_FIXTURE)) as GoldenCase[];
 }
 
 /** Numeric tolerance: relative to the larger magnitude, with an absolute floor of 1e-9. */
@@ -310,9 +298,6 @@ function runTs(
     if (mode === "exactZero") {
       const finalised = finaliseExactZeroExport(
         structuredClone(request.creature),
-        Array.isArray(request.probeSynapses)
-          ? request.probeSynapses as CoreCompactProbeSynapse[]
-          : [],
       );
       return Creature.fromJSON(finalised);
     }

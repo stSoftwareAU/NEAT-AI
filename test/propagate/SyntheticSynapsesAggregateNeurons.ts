@@ -1,16 +1,15 @@
 /**
  * Tests for synthetic synapses with aggregate neurons (IF, MAXIMUM, MINIMUM).
  *
- * Issue #1940 - Corner cases discovered when SyntheticSynapses is enabled
+ * Issue #1940 - Corner cases discovered when synthetic synapses are enabled
  * by default. Aggregate neurons have special structural requirements
  * (typed connections for IF, minimum inward counts) that synthetic
- * synapse generation and removal must respect.
+ * synapse generation and removal must respect. NEAT-AI-core's tests cover the
+ * choice of connections; these train with them (Issue #4502).
  */
-import { assert, assertEquals, assertNotEquals } from "@std/assert";
+import { assert } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
-import { generateSyntheticSynapses } from "@propagate/SyntheticSynapses.ts";
-import { removeSyntheticSynapses } from "@propagate/RemoveSyntheticSynapses.ts";
 import { trainDir } from "@architecture/Training.ts";
 import { makeDataDir } from "@architecture/DataSet.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
@@ -125,95 +124,6 @@ function makeTrainingData(): DataRecordInterface[] {
     },
   ];
 }
-
-// --- Unit tests: generateSyntheticSynapses skips aggregate neurons ---
-
-Deno.test("generateSyntheticSynapses skips IF neurons as targets", () => {
-  const creature = makeCreatureWithIF();
-  const ifNeuronIdx = creature.neurons.findIndex((n) => n.squash === "IF");
-  assert(ifNeuronIdx >= 0, "IF neuron should exist");
-
-  const result = generateSyntheticSynapses(creature);
-
-  // Verify no synthetic synapse targets the IF neuron.
-  for (const key of result.syntheticKeys) {
-    const toIdx = parseInt(key.split("-")[1], 10);
-    assertNotEquals(
-      toIdx,
-      ifNeuronIdx,
-      `Synthetic synapse should not target IF neuron (index ${ifNeuronIdx})`,
-    );
-  }
-  creature.validate();
-});
-
-Deno.test("generateSyntheticSynapses skips MAXIMUM neurons as targets", () => {
-  const creature = makeCreatureWithMAXIMUM();
-  const maxNeuronIdx = creature.neurons.findIndex(
-    (n) => n.squash === "MAXIMUM",
-  );
-  assert(maxNeuronIdx >= 0, "MAXIMUM neuron should exist");
-
-  const result = generateSyntheticSynapses(creature);
-
-  for (const key of result.syntheticKeys) {
-    const toIdx = parseInt(key.split("-")[1], 10);
-    assertNotEquals(
-      toIdx,
-      maxNeuronIdx,
-      `Synthetic synapse should not target MAXIMUM neuron (index ${maxNeuronIdx})`,
-    );
-  }
-  creature.validate();
-});
-
-Deno.test("generateSyntheticSynapses skips MINIMUM neurons as targets", () => {
-  const creature = makeCreatureWithMINIMUM();
-  const minNeuronIdx = creature.neurons.findIndex(
-    (n) => n.squash === "MINIMUM",
-  );
-  assert(minNeuronIdx >= 0, "MINIMUM neuron should exist");
-
-  const result = generateSyntheticSynapses(creature);
-
-  for (const key of result.syntheticKeys) {
-    const toIdx = parseInt(key.split("-")[1], 10);
-    assertNotEquals(
-      toIdx,
-      minNeuronIdx,
-      `Synthetic synapse should not target MINIMUM neuron (index ${minNeuronIdx})`,
-    );
-  }
-  creature.validate();
-});
-
-// --- Unit tests: removeSyntheticSynapses preserves aggregate neuron structure ---
-
-Deno.test("removeSyntheticSynapses preserves IF neuron typed connections", () => {
-  const creature = makeCreatureWithIF();
-  const ifNeuronIdx = creature.neurons.findIndex((n) => n.squash === "IF");
-
-  // Record existing typed connections before.
-  const beforeTyped = creature.inwardConnections(ifNeuronIdx)
-    .filter((c) => c.type)
-    .map((c) => `${c.from}-${c.to}:${c.type}`);
-
-  // Generate and remove synthetic synapses (IF should be skipped as target).
-  const genResult = generateSyntheticSynapses(creature);
-  removeSyntheticSynapses(creature, genResult.syntheticKeys);
-
-  // Verify IF neuron still has all its typed connections.
-  const afterTyped = creature.inwardConnections(ifNeuronIdx)
-    .filter((c) => c.type)
-    .map((c) => `${c.from}-${c.to}:${c.type}`);
-
-  assertEquals(
-    beforeTyped.length,
-    afterTyped.length,
-    "IF neuron should retain all typed connections after synthetic synapse lifecycle",
-  );
-  creature.validate();
-});
 
 // --- Integration tests: training with syntheticSynapses and aggregate neurons ---
 
@@ -368,40 +278,6 @@ Deno.test("training with syntheticSynapses=true and MINIMUM neuron produces vali
 });
 
 // --- Regression test: large creature with IF neurons ---
-
-Deno.test("syntheticSynapses with large creature containing IF neurons", async () => {
-  const creature = Creature.fromJSON(
-    JSON.parse(
-      await Deno.readTextFile("test/propagate/large/creature.json"),
-    ),
-  );
-
-  // Verify the creature has IF neurons.
-  const ifCount = creature.neurons.filter((n) => n.squash === "IF").length;
-  assert(ifCount > 0, "Large creature should have IF neurons");
-
-  // Generate synthetic synapses — IF neurons should be skipped as targets.
-  const genResult = generateSyntheticSynapses(creature);
-  assert(genResult.addedCount > 0, "Should add synthetic synapses");
-
-  // Verify no synthetic synapses target IF neurons.
-  const ifIndices = new Set(
-    creature.neurons
-      .filter((n) => n.squash === "IF")
-      .map((n) => n.index),
-  );
-  for (const key of genResult.syntheticKeys) {
-    const toIdx = parseInt(key.split("-")[1], 10);
-    assert(
-      !ifIndices.has(toIdx),
-      `Synthetic synapse must not target IF neuron at index ${toIdx}`,
-    );
-  }
-
-  // Remove and verify creature is still valid.
-  removeSyntheticSynapses(creature, genResult.syntheticKeys);
-  creature.validate();
-});
 
 // --- Corner case: well-connected IDENTITY network ---
 

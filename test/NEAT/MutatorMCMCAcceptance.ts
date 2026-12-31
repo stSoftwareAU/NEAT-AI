@@ -76,7 +76,8 @@ Deno.test("MCMC enabled: creature reverted to snapshot on M-H rejection", () => 
 
   const neuronCountBefore = creature.neurons.length;
 
-  const mutator = new Mutator(config, 1e-15);
+  const mutator = new Mutator(config);
+  mutator.round = { byChance: true };
   const population = [creature];
   mutator.mutate(population);
 
@@ -98,7 +99,8 @@ Deno.test("MCMC enabled: topology mutations always accepted regardless of temper
 
   const creature = new Creature(2, 1, { layers: [{ count: 2 }] });
 
-  const mutator = new Mutator(config, 1e-15);
+  const mutator = new Mutator(config);
+  mutator.round = { byChance: true };
 
   // Directly test that topology mutations are flagged for unconditional acceptance
   // by calling mutateCreature with a topology method
@@ -122,7 +124,8 @@ Deno.test("MCMC enabled: at high temperature most mutations accepted", () => {
 
   const creature = new Creature(2, 1, { layers: [{ count: 3 }] });
 
-  const mutator = new Mutator(config, 1000.0);
+  const mutator = new Mutator(config);
+  mutator.round = { byChance: true };
   CreatureUtil.makeUUID(creature);
 
   mutator.mutate([creature]);

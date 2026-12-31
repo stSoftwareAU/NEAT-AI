@@ -3,11 +3,11 @@ import { Creature, type CreatureExport } from "../../mod.ts";
 import { Fitness } from "@architecture/Fitness.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
+import { TestWorker } from "../_worker.ts";
 
 Deno.test("Creature with constant output achieves perfect score on matching dataset", async () => {
   const directory = ".test/optimize/simplify/TAN";
@@ -53,13 +53,9 @@ Deno.test("Creature with constant output achieves perfect score on matching data
 
   const dataSetDir = makeDataDir(dataSet, config.dataSetPartitionBreak);
   const workers = [
-    new WorkerHandler(dataSetDir, config.costName, true),
+    new TestWorker(dataSetDir, config.costName),
   ];
-  const fitness = new Fitness(
-    workers,
-    config.costOfGrowth,
-    config.feedbackLoop,
-  );
+  const fitness = new Fitness(workers, config);
 
   await fitness.calculate([complex]);
 

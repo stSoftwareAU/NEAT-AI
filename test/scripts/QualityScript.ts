@@ -53,21 +53,6 @@ async function writeFakeRustScorer(dir: string): Promise<string> {
   return path;
 }
 
-/**
- * Write a stand-in for `libneat_ai_backpropagation`. Issue #4241 made the
- * library a hard requirement of every test run (trainDir runs only on it), so a
- * shimmed full `quality.sh` run has to resolve one. The gate only checks the
- * file exists; the load check runs through the `deno` shim.
- *
- * @param dir - Directory to write the stand-in into.
- * @returns Absolute path to it, for `NEAT_AI_BACKPROP_LIB_PATH`.
- */
-async function writeFakeBackpropLib(dir: string): Promise<string> {
-  const path = `${dir}/libneat_ai_backpropagation.so`;
-  await Deno.writeTextFile(path, "");
-  return path;
-}
-
 /** Write a `cargo` that does nothing, for this repository's own library. */
 async function writeFakeCargo(binDir: string): Promise<void> {
   await Deno.writeTextFile(`${binDir}/cargo`, "#!/usr/bin/env bash\nexit 0\n");
@@ -150,7 +135,6 @@ Deno.test("worker reads process maps", async () => {
         stderr: "piped",
         env: {
           HOME: home,
-          NEAT_AI_BACKPROP_LIB_PATH: await writeFakeBackpropLib(home),
           QUALITY_TEST_DENO: Deno.execPath(),
           DENO_JOBS: "1",
           NEAT_AI_TEST_HEAP_MB: "128",
@@ -460,8 +444,7 @@ Deno.test(
 
 Deno.test(
   {
-    name:
-      "quality.sh --help documents fail-loud native scorer and backprop gates",
+    name: "quality.sh --help documents its fail-loud native gate",
     permissions: { run: true, read: true },
     fn: async () => {
       const result = await runQuality(["--help"]);
@@ -501,16 +484,6 @@ Deno.test(
       assert(
         result.stdout.includes(".quality-in-flight"),
         "Expected help to name the default in-flight directory",
-      );
-      assert(
-        result.stdout.includes(
-          "libneat_ai_backpropagation (Deno FFI) is required for every test run",
-        ),
-        "Expected help to say the trainDir library is required (Issue #4241)",
-      );
-      assert(
-        !result.stdout.includes("--next"),
-        "Expected help to no longer offer --next (Issue #4241)",
       );
     },
   },
@@ -576,64 +549,6 @@ Deno.test(
   },
 );
 
-Deno.test(
-  {
-    name:
-      "quality.sh fails loud when libneat_ai_backpropagation is missing (Issue #4241, no CLI/WASM fallback)",
-    permissions: { run: true, read: true, write: true, env: true },
-    fn: async () => {
-      const tmp = await Deno.makeTempDir({ prefix: "neat-quality-backprop-" });
-      try {
-        await Deno.copyFile("./quality.sh", `${tmp}/quality.sh`);
-        await copyRustCleanupHelper(tmp);
-        await Deno.chmod(`${tmp}/quality.sh`, 0o755);
-        const command = new Deno.Command("bash", {
-          args: [
-            "./quality.sh",
-            `--rust-scorer-bin=${await writeFakeRustScorer(tmp)}`,
-          ],
-          stdout: "piped",
-          stderr: "piped",
-          cwd: tmp,
-          env: {
-            PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
-            HOME: tmp,
-            NEAT_AI_BACKPROP_LIB_PATH:
-              "/nonexistent/libneat_ai_backpropagation.so",
-          },
-        });
-        const output = await command.output();
-        assert(
-          output.code !== 0,
-          "quality.sh must fail when libneat_ai_backpropagation cannot be resolved",
-        );
-        const stderr = new TextDecoder().decode(output.stderr);
-        assert(
-          stderr.includes("libneat_ai_backpropagation is required") &&
-            stderr.includes("no CLI/WASM fallback"),
-          `Expected fail-loud FFI trainDir error; got: ${stderr}`,
-        );
-      } finally {
-        await Deno.remove(tmp, { recursive: true });
-      }
-    },
-  },
-);
-
-Deno.test({
-  name:
-    "quality.sh --next is rejected with the reason it was removed (Issue #4241)",
-  permissions: { run: true, read: true },
-  fn: async () => {
-    const result = await runQuality(["--dry-run", "--next"]);
-    assert(result.code !== 0, "--next must not be accepted any more");
-    assert(
-      result.stderr.includes("--next was removed in Issue #4241"),
-      `Expected the removal to be named; got: ${result.stderr}`,
-    );
-  },
-});
-
 Deno.test({
   name: "quality.sh rust-scorer tests set NEAT_SCORER_GPU=off (no Metal OOM)",
   permissions: { run: true, read: true, write: true, env: true },
@@ -670,7 +585,6 @@ Deno.test({
         env: {
           PATH: Deno.env.get("PATH") ?? "",
           HOME: home,
-          NEAT_AI_BACKPROP_LIB_PATH: await writeFakeBackpropLib(home),
         },
       });
       const output = await command.output();
@@ -754,7 +668,6 @@ exit 0
       env: {
         PATH: Deno.env.get("PATH") ?? "",
         HOME: home,
-        NEAT_AI_BACKPROP_LIB_PATH: await writeFakeBackpropLib(home),
       },
     });
     const output = await command.output();
@@ -955,13 +868,6 @@ Deno.test({
       stdout.includes("Rust scorer mode"),
       "Expected the rust_scorer test step",
     );
-    // Issue #4241: trainDir runs only on libneat_ai_backpropagation, so every
-    // test run builds or verifies it.
-    assert(
-      stdout.includes("Building native neat_ai_backpropagation") ||
-        stdout.includes("Verifying native libneat_ai_backpropagation"),
-      `a test run must plan the trainDir library; got: ${stdout}`,
-    );
   },
 });
 
@@ -999,7 +905,6 @@ exit 0
           HOME: home,
           DENO_JOBS: "2",
           NEAT_AI_TEST_HEAP_MB: "2048",
-          NEAT_AI_BACKPROP_LIB_PATH: await writeFakeBackpropLib(home),
         },
       });
       const output = await command.output();
@@ -1089,95 +994,6 @@ Deno.test({
       await Deno.remove(home, { recursive: true });
       await Deno.remove(workDir, { recursive: true });
       await Deno.remove(neighbour, { recursive: true });
-    }
-  },
-});
-
-Deno.test({
-  name:
-    "quality.sh points deno test at the trainDir library and passes no retired switch (Issue #4241)",
-  permissions: { run: true, read: true, write: true, env: true },
-  fn: async () => {
-    const home = await Deno.makeTempDir({
-      prefix: "neat-quality-backprop-env-",
-    });
-    try {
-      const binDir = `${home}/.deno/bin`;
-      await Deno.mkdir(binDir, { recursive: true });
-      await writeFakeCargo(binDir);
-      const callLog = `${home}/deno-calls.log`;
-      await Deno.writeTextFile(
-        `${binDir}/deno`,
-        `#!/usr/bin/env bash
-printf 'LIB=%s ENABLED=%s REQUIRE_FFI=%s argv:%s\\n' \\
-  "\${NEAT_AI_BACKPROP_LIB_PATH-<unset>}" \\
-  "\${NEAT_AI_BACKPROP_ENABLED-<unset>}" \\
-  "\${NEAT_AI_BACKPROP_REQUIRE_FFI-<unset>}" \\
-  "$*" >> "${callLog}"
-exit 0
-`,
-      );
-      await Deno.chmod(`${binDir}/deno`, 0o755);
-
-      await Deno.copyFile("./quality.sh", `${home}/quality.sh`);
-      await copyRustCleanupHelper(home);
-      await Deno.chmod(`${home}/quality.sh`, 0o755);
-      const fakeLib = await writeFakeBackpropLib(home);
-
-      const env = Deno.env.toObject();
-      delete env.NEAT_AI_BACKPROP_ENABLED;
-      delete env.NEAT_AI_BACKPROP_REQUIRE_FFI;
-      const command = new Deno.Command("bash", {
-        args: [
-          "./quality.sh",
-          `--rust-scorer-bin=${await writeFakeRustScorer(home)}`,
-          "--skip-wasm",
-        ],
-        stdout: "piped",
-        stderr: "piped",
-        cwd: home,
-        clearEnv: true,
-        env: {
-          ...env,
-          PATH: Deno.env.get("PATH") ?? "",
-          HOME: home,
-          NEAT_AI_BACKPROP_LIB_PATH: fakeLib,
-        },
-      });
-      const output = await command.output();
-      assertEquals(
-        output.code,
-        0,
-        `quality.sh must succeed with the shim; stderr=${
-          new TextDecoder().decode(output.stderr)
-        }`,
-      );
-
-      const calls = (await Deno.readTextFile(callLog))
-        .split("\n")
-        .filter((l) => l.trim().length > 0);
-      const check = calls.find((l) =>
-        l.includes("check_native_backprop_train.ts")
-      );
-      assert(
-        check !== undefined,
-        `the library must be load-checked before the tests; got: ${
-          JSON.stringify(calls)
-        }`,
-      );
-      const testCall = calls.find((l) => l.includes("argv:test "));
-      assert(
-        testCall !== undefined,
-        `expected a 'deno test' invocation; got: ${JSON.stringify(calls)}`,
-      );
-      assert(
-        testCall.startsWith(
-          `LIB=${fakeLib} ENABLED=<unset> REQUIRE_FFI=<unset>`,
-        ),
-        `deno test must see the library and no retired switch; got: ${testCall}`,
-      );
-    } finally {
-      await Deno.remove(home, { recursive: true });
     }
   },
 });

@@ -11,10 +11,10 @@ needed to read them.
 | `options/`           | what every option was taken to mean, and what was refused           | `neat-ai/tests/evolve_options.rs` and `test/evolution/EvolveOptions.ts` |
 
 They were recorded at NEAT-AI `2aacbb85`. The first generation was recorded
-again when fine tuning moved to Rust (Issue #4491) and when the choice of
-parents did (Issue #4500): each now takes one draw, for its seed. The longer
-runs that show whether evolution still learns as well are in
-[`bench/evolution/`](../../../bench/evolution/README.md).
+again when fine tuning moved to Rust (Issue #4491), when the choice of parents
+did (Issue #4500) and when the mutations did (Issue #4506): each now takes one
+draw, for its seed. The longer runs that show whether evolution still learns as
+well are in [`bench/evolution/`](../../../bench/evolution/README.md).
 
 ## 🥇 The first generation
 

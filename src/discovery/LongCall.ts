@@ -5,10 +5,6 @@
  * @module LongCall
  */
 
-import {
-  discoveryTeardownReason,
-  enterDiscoveryNativeCall,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 import { getLogger } from "@utils/Logger.ts";
 import { callNeatAi } from "@utils/NeatAiLibrary.ts";
 
@@ -24,9 +20,14 @@ interface Look {
 
 /** What a call can be told while it goes on. */
 export interface LongCallNews {
+  /**
+   * Told that the call begins. What it gives back is called once nothing of it runs
+   * any more, which can be after the answer.
+   */
+  enter?: () => () => void;
   /** The memory that Deno holds. */
   usage?: () => object;
-  /** Stops the call. It also stops when this worker is about to end. */
+  /** Stops the call. */
   signal?: AbortSignal;
   /** Looked at every so often. It stops the call once it gives a reason. */
   stop?: () => string | undefined;
@@ -37,15 +38,14 @@ export interface LongCallNews {
 /** Makes a call that goes on for a while. `make` gives it the name `run`. */
 export async function longCall<Answer>(
   make: (run: string) => Promise<Answer>,
-  { usage, signal, stop, onProgress }: LongCallNews = {},
+  { enter, usage, signal, stop, onProgress }: LongCallNews = {},
 ): Promise<Answer> {
   const run = crypto.randomUUID();
   const look = (end: boolean) => {
     const { lines, progress, running } = callNeatAi<Look>("discovery.look", {
       run,
       usage: usage?.(),
-      stop: discoveryTeardownReason() ??
-        (signal?.aborted ? "the caller asked to" : stop?.()),
+      stop: signal?.aborted ? "the caller asked to" : stop?.(),
       end,
     });
     for (const { level, text } of lines) getLogger()[level](text);
@@ -55,9 +55,7 @@ export async function longCall<Answer>(
   const lookNow = () => void look(false);
   if (signal?.aborted) lookNow();
   signal?.addEventListener("abort", lookNow);
-  // The end of the worker waits for steps that the call gave up, too. When that
-  // end has begun, the call is refused.
-  const leave = enterDiscoveryNativeCall() ?? (() => {});
+  const leave = enter?.() ?? (() => {});
   const looks = setInterval(lookNow, LOOK_EVERY);
   try {
     return await make(run);

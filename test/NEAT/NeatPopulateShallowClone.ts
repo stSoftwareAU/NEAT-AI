@@ -3,11 +3,12 @@ import { Creature } from "@creature";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { Neat } from "@neat/Neat.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
+import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
+import { terminateWorkers, TestWorker } from "../_worker.ts";
 
 /**
  * Tests verifying that populatePopulation produces valid creatures
@@ -36,14 +37,7 @@ function createTestDataDir(input: number, output: number): string {
 }
 
 function createTestWorkers(dataDir: string): WorkerHandler[] {
-  return [new WorkerHandler(dataDir, "MSE", true)];
-}
-
-async function terminateWorkers(workers: WorkerHandler[]): Promise<void> {
-  await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
-  for (const w of workers) {
-    w.terminate();
-  }
+  return [new TestWorker(dataDir, "MSE")];
 }
 
 Deno.test("populatePopulation: clones validate correctly", async () => {
@@ -67,7 +61,7 @@ Deno.test("populatePopulation: clones validate correctly", async () => {
       creatureValidate(neat.population[i]);
     }
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -104,7 +98,7 @@ Deno.test("populatePopulation: clones can be exported and re-imported", async ()
       }
     }
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -149,6 +143,6 @@ Deno.test("populatePopulation: clones are independent of seed creature", async (
       );
     }
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });

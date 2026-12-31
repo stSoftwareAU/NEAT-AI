@@ -92,6 +92,15 @@ For deep dives on a single topic, follow the dedicated docs (full index in
   generation does means recording them again in the same change. The longer runs
   it has to match are frozen in
   [`bench/evolution/README.md`](./bench/evolution/README.md).
+- **Training lifecycle fixtures** — recorded `trainDir` runs in JSON
+  [`test/fixtures/training/README.md`](./test/fixtures/training/README.md); gate
+  test
+  [`test/architecture/training/TrainingLifecycleParity.ts`](./test/architecture/training/TrainingLifecycleParity.ts)
+  (Issue #4489).
+  [`neat-ai/tests/training_lifecycle.rs`](./neat-ai/tests/training_lifecycle.rs)
+  reads the same cases. They record what `trainDir` did before its lifecycle
+  logic moved to Rust, so change an answer only when training is meant to behave
+  differently.
 - **Crossover corpus** — the language-neutral JSON cases
   [`test/fixtures/breed/crossover/README.md`](./test/fixtures/breed/crossover/README.md);
   gate test
@@ -634,8 +643,7 @@ things faster), write a benchmark in `bench/`.
 - Never call `Deno.env.set` / `Deno.env.delete` from a test: every file under
   `deno test --parallel` shares one process environment, so the mutation leaks
   into sibling tests. Inject the value instead — an `EnvReader` /
-  `(key) => string | undefined` parameter on the code under test, or a
-  per-isolate test hook such as `__setRustScorerTmpDirForTests` — or run the
+  `(key) => string | undefined` parameter on the code under test — or run the
   case in a child process as `test/config/RustScorerOption.ts` does (Issue
   #4034).
 
@@ -738,12 +746,17 @@ actionable error pointing at `./build.sh`.
   finite non-negative values above `Number.MAX_SAFE_INTEGER`; `magnitudePenalty`
   clamps in core.
 - **Backpropagation and elastic distribution**: training runs only in the Rust
-  trainer (`libneat_ai_backpropagation`, via
-  `src/architecture/training/RustTrainDirBridge.ts`), which refuses any request
-  it cannot honour with a `RustTrainDirError`. The TypeScript backprop
-  (`Creature.propagate`, `propagateUpdate`, `applyLearnings`) was removed in
-  Issue #4240. Elastic error distribution for discovery recording happens inside
-  core's error recorder, which `libneat_ai` calls
+  trainer, NEAT-AI-Backpropagation, which is built into `libneat_ai` (Issue
+  #4620). `src/architecture/training/RustTrainDirBridge.ts` calls it and refuses
+  any request it cannot honour with a `RustTrainDirError`. The TypeScript
+  backprop (`Creature.propagate`, `propagateUpdate`, `applyLearnings`) was
+  removed in Issue #4240. The orchestration policy around the trainer (dataset
+  checks, option refusals, settings, the deadline, the engine request and
+  response, and how a run is finalised) is in the `neat-ai` crate
+  (`neat-ai/src/training/`, Issue #4489), reached through
+  `src/architecture/training/RustTrainingPolicy.ts`. It needs `libneat_ai`.
+  Elastic error distribution for discovery recording happens inside core's error
+  recorder, which `libneat_ai` calls
   (`neat-ai/src/discovery/recording/recorder.rs`).
 - **Topology export** (DOT / JSON): when available from core (Issue #2417), the
   thin TS wrapper delegates formatting to core; there is no TS re-implementation
@@ -850,10 +863,9 @@ NEAT-AI's own Rust library, `libneat_ai`, at the commit that
 [`docs/DISCOVERY_GUIDE.md`](./docs/DISCOVERY_GUIDE.md). The conventions that
 matter for contributors:
 
-- **Discovery is always optional.** When the library cannot be resolved, tests
-  skip gracefully and discovery is disabled — no environment variable required.
-- **Guard discovery calls with `isRustDiscoveryEnabled()`** so controllers fail
-  fast when the module is unavailable.
+- **Discovery is always optional, the library is not.** A run works without a
+  GPU and with discovery off. Without the library it stops at once, with an
+  error that names the folders that were searched.
 
 ## 🦀 NEAT-AI-core Dependency Policy
 

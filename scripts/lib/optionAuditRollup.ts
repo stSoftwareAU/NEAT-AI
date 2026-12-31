@@ -224,9 +224,6 @@ const SLICE_C: RollupEntry[] = [
  * `predictiveCoding` when predictive coding was removed in 9.0.0.
  */
 const SLICE_D: RollupEntry[] = [
-  inUse("outputRanges", "D", {
-    interfaces: ["src/config/OutputRangeConfig.ts::OutputRange"],
-  }),
   qualifies("squashBudget", "D", 3563, {
     interfaces: ["src/config/SquashBudgetConfig.ts::SquashBudgetConfig"],
     note:
@@ -283,7 +280,7 @@ const SLICE_E: RollupEntry[] = [
     ],
     note:
       "`maxConcurrentEvaluations` was the one QUALIFIES field; #3566 removed " +
-      "it, leaving `topologyGrouping` as the load-bearing default.",
+      "it, leaving `topologyGrouping`, which changes nothing since #4506.",
   }),
   keep("wasmCache", "E", {
     interfaces: ["src/config/WasmCacheConfig.ts::WasmCacheConfig"],
@@ -321,7 +318,7 @@ const SLICE_E: RollupEntry[] = [
       "src/config/RacingConfig.ts::RequiredRacingConfig",
     ],
     note:
-      "#3928 racing / early exit: read by Fitness.calculate and RacingPolicy on the native batch path.",
+      "#3928 racing / early exit: read by the race in `neat-ai/src/evolve/racing.rs`.",
   },
 ];
 
@@ -378,7 +375,7 @@ const ROLLUP_GAP_FILLS: RollupEntry[] = [
   }),
   keep("structuralNewbornGraceRounds", "roll-up", {
     note: "Added after the slices by #3970 — the newborn compaction grace " +
-      "`AddNeuron` tags and `compactUnused` honours.",
+      "`AddNeuron` tags and the finish of a training honours.",
   }),
   keep("skipConnectionRate", "roll-up", {
     note: "Added after the slices by #3973 — selection rate for the targeted " +

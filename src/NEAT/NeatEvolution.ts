@@ -16,17 +16,13 @@ import {
 } from "@blackbox/FineTunePopulation.ts";
 import { Breed } from "@breed/Breed.ts";
 import { ParallelBreeding } from "@breed/ParallelBreeding.ts";
-import { buildCohortStdContext } from "@neat/CohortStd.ts";
 import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { Genus } from "@neat/Genus.ts";
 import { checkMemoryAndEvict, logMemoryUsage } from "@neat/MemoryMonitor.ts";
-import { createMemoryPressureSink } from "@neat/createMemoryPressureSink.ts";
 import {
   capTrainingMinutes,
   minutesLeft,
 } from "@neat/PerTaskTrainingTimeout.ts";
-import { Mutator } from "@neat/Mutator.ts";
-import { mutateCooperatively } from "@neat/CooperativeMutation.ts";
 import type { EvolutionWork } from "@neat/EvolutionWork.ts";
 import type { EventLoopWatchdogPhase } from "@neat/EventLoopWatchdog.ts";
 import { CRISPR } from "@reconstruct/CRISPR.ts";
@@ -336,17 +332,11 @@ export async function evolve(
   // Check heap pressure BEFORE the fitness phase so that WASM caches are
   // evicted proactively rather than reactively per-creature inside
   // CreatureActivation.ts. This reduces GC pauses during fitnessMs.
-  // Issue #3431: broadcast reduced WASM cache caps to worker isolates and
-  // surface live worker count in diagnostics when heap pressure is detected.
-  const memoryPressureSink = createMemoryPressureSink(neat.workers);
 
   const preFitnessMemoryStartMs = monotonicMs();
   const preFitnessMemory = checkMemoryAndEvict(
     neat.config.memory,
     getLogger(),
-    undefined,
-    undefined,
-    memoryPressureSink,
   );
   const preFitnessMemoryMs = monotonicMs() - preFitnessMemoryStartMs;
   if (preFitnessMemory.evicted) {
@@ -440,14 +430,7 @@ export async function evolve(
     );
   }
 
-  // Issue #2457: Commit any squash-mutation outcomes captured last generation
-  // now that the freshly evaluated fitness is available. Each creature is
-  // a no-op unless it is carrying a pending entry recorded by ModSquash.
-  if (neat.config.squashEffectiveness.enabled) {
-    for (const creature of neat.population) {
-      neat.squashEffectivenessTracker.commit(creature, creature.score);
-    }
-  }
+  neat.mutator.scored(neat.population);
   // Issue #2312: Snapshot after fitness — workers should be heavily utilised
   const fitnessUtilisation = captureUtilisationSnapshot(fastPool, heavyPool);
 
@@ -952,77 +935,21 @@ export async function evolve(
   // Issue #2314: Compute plateau and MCMC configuration while workers breed.
   // Issue #1039: Apply plateau stagnation response - increase mutation rate
   const mutationMultiplier = neat.plateauDetector.getMutationMultiplier();
-  let mutatorConfig = neat.config;
+  let mutationRate = neat.config.mutationRate;
   if (mutationMultiplier > 1.0) {
-    const adjustedMutationRate = Math.min(
-      neat.config.mutationRate * mutationMultiplier,
-      1.0,
-    );
-    mutatorConfig = Object.freeze({
-      ...neat.config,
-      mutationRate: adjustedMutationRate,
-    });
+    mutationRate = Math.min(mutationRate * mutationMultiplier, 1.0);
     if (neat.config.verbose) {
       getLogger().info(
         `[Plateau] Stagnation detected - mutation rate increased from ` +
           `${(neat.config.mutationRate * 100).toFixed(1)}% to ` +
-          `${(adjustedMutationRate * 100).toFixed(1)}% ` +
+          `${(mutationRate * 100).toFixed(1)}% ` +
           `(${neat.plateauDetector.getGenerationsOnPlateau()} generations on plateau)`,
       );
     }
   }
 
-  // Issue #2200: Pass MCMC temperature to the mutator when enabled.
-  // Issue #2201: Pass diagnostics for acceptance rate tracking.
-  // Temperature is cooled once per generation after mutation.
-  const mcmcTemperature = neat.config.mcmc.enabled
-    ? neat.mcmcState.getTemperature()
-    : undefined;
-  const mcmcDiagnostics = neat.config.mcmc.enabled
-    ? neat.mcmcState.diagnostics
-    : undefined;
-
-  const mutator = new Mutator(
-    mutatorConfig,
-    mcmcTemperature,
-    mcmcDiagnostics,
-    // Issue #2457: Reuse the run-wide squash effectiveness tracker so its
-    // histogram persists across generations.
-    neat.squashEffectivenessTracker,
-    // Issue #3971: Reuse the run-wide per-operator telemetry so an offspring
-    // mutated this generation can still be resolved after it is evaluated in
-    // the next one.
-    neat.mutationOperatorTelemetry,
-  );
-  mutator.setWarmupContext(neat.warmupGenerations, neat.currentGeneration);
-
-  // Issue #2527: Provide the per-creature cohort std lookup so the
-  // Mutator can run M-H acceptance against the GRPO group-relative
-  // delta when `mcmcAdvantageMode === "groupRelative"`. No-op when the
-  // mode is `"absolute"` so existing behaviour is unchanged.
-  if (
-    neat.config.mcmc.enabled &&
-    neat.config.mcmc.mcmcAdvantageMode === "groupRelative"
-  ) {
-    const cohortContext = buildCohortStdContext(
-      genus,
-      neat.config.mcmc.minCohortSize,
-    );
-    mutator.setMcmcCohortContext(
-      cohortContext.stdByUuid,
-      cohortContext.fallbackStd,
-    );
-  }
-
-  // Issue #3909: Share the run-wide rank-shaping reference cohort so the
-  // window survives the per-generation Mutator rebuild. No-op in the other
-  // advantage modes.
-  if (
-    neat.config.mcmc.enabled &&
-    neat.config.mcmc.mcmcAdvantageMode === "rankShaped"
-  ) {
-    mutator.setRankShapingWindow(neat.mcmcState.rankShaping);
-  }
+  const { mutator } = neat;
+  mutator.spread(genus);
 
   // Issue #1099: Single-pass de-duplication (constructed early so it is ready
   // when needed after mutation, without waiting for breeding to complete).
@@ -1061,16 +988,15 @@ export async function evolve(
   // Issue #4096: name the phase for the off-main-thread watchdog breach line.
   neat.markPhase("mutation");
   const mutationStartMs = monotonicMs();
-  // Issue #3971: a bred offspring has no score of its own, so the telemetry
-  // measures its mutations against the score of the parent it came from.
-  neat.mutationOperatorTelemetry.setParentBaselines(
-    parallelBreeding.lastParentBaselines,
-  );
-  const mutationWork = workFor("mutation");
-  const mutationCompleted = await mutateCooperatively(
+  mutator.round = {
+    rate: mutationRate,
+    growing: neat.isWarmingUp(),
+    byChance: true,
+    parentScores: parallelBreeding.lastParentBaselines,
+  };
+  const mutationCompleted = await mutator.mutateAsync(
     newPopulation,
-    (creature) => mutator.mutateAsync([creature], mutationWork),
-    abandoned,
+    workFor("mutation"),
   );
   if (!mutationCompleted) {
     return abandonedConstructionResult();
@@ -1086,19 +1012,7 @@ export async function evolve(
   // Issue #2312: Snapshot after mutation — main thread only
   const mutationUtilisation = captureUtilisationSnapshot(fastPool, heavyPool);
 
-  // Issue #2200: Cool the MCMC temperature after each generation.
-  // Issue #2201: cool() now also finalises generation diagnostics
-  // and applies adaptive temperature tuning.
-  // Issue #2456: Pass the live diversity snapshot so cool() can reheat
-  // temperature when diversity collapses below threshold. The species
-  // count comes from the speciation pass run earlier this generation;
-  // mean within-species compatibility is reserved for a future telemetry
-  // signal (the diversity-aware reheat fires on either branch).
-  if (neat.config.mcmc.enabled) {
-    neat.mcmcState.cool(neat.config.verbose, {
-      speciesCount: genus.speciesMap.size,
-    });
-  }
+  mutator.cool(genus.speciesMap.size);
 
   /** make sure we do at least one more loop */
   if (trainedPopulation.length > 0 && neat.additionalGenerationCount <= 0) {
@@ -1252,9 +1166,6 @@ export async function evolve(
   const memoryResult = checkMemoryAndEvict(
     neat.config.memory,
     getLogger(),
-    undefined,
-    undefined,
-    memoryPressureSink,
   );
   if (memoryResult.evicted) {
     if (memoryResult.pressureLevel === "warning") {
@@ -1289,9 +1200,7 @@ export async function evolve(
   // Issue #3971: resolve this generation's mutation attributions against the
   // population that survived. Offspring mutated *this* generation have not
   // been evaluated yet and stay pending until they are.
-  const mutationOperators = neat.mutationOperatorTelemetry.finaliseGeneration(
-    neat.population,
-  );
+  const mutationOperators = neat.mutator.finish(neat.population);
 
   // Issue #2239: Compute total generation time and build phase timing
   const totalMs = monotonicMs() - evolveStartMs;

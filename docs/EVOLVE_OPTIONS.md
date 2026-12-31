@@ -34,8 +34,7 @@ A bad `squashBudget` is a `ValidationError`.
 ## 🔗 Options that have to agree
 
 - `elitism` is less than `populationSize`.
-- `outputWeights` and `outputRanges` are not used together, and `outputWeights`
-  needs a cost that takes them.
+- `outputWeights` needs a cost that takes them.
 - `structuralWeightScale` is above 0.
 - `interSpeciesCrossoverThreshold` is no more than
   `geneticCompatibilityThreshold`.
@@ -97,7 +96,7 @@ A default without code marks depends on the machine or on other options.
 | `mutationAmount`                           | `1`                              | whole, 1 or more       | Changes made to a gene that mutates.                                                                                         |
 | `selection`                                | drawn at random                  | one of the three names | How parents are chosen: `POWER`, `TOURNAMENT` or `FITNESS_PROPORTIONATE`.                                                    |
 | `timeoutMinutes`                           | `0`                              | whole, 0 or more       | Evolution stops after this many minutes. 0 is no limit.                                                                      |
-| `exitOnUnreclaimableWorkers`               | `false`                          | `true` or `false`      | Ends the process when a worker cannot be stopped at the end of a run.                                                        |
+| `exitOnUnreclaimableWorkers`               | `false`                          | `true` or `false`      | Has no effect since Issue #4502: nothing of a run can keep the process alive.                                                |
 | `traceStore`                               | none                             | text                   | The folder to keep training traces in.                                                                                       |
 | `trainPerGen`                              | a fifth of `populationSize`      | whole, 0 or more       | Training sessions in each generation.                                                                                        |
 | `trainingTaskTimeoutMinutes`               | `5`                              | 0 or more              | The longest that one training session may take. 0 is no limit.                                                               |
@@ -112,7 +111,7 @@ A default without code marks depends on the machine or on other options.
 | `maximumBiasAdjustmentScale`               | `1`                              | 0 or more              | The most that one training step may move a bias.                                                                             |
 | `maximumWeightAdjustmentScale`             | `1`                              | 0 or more              | The most that one training step may move a weight.                                                                           |
 | `structuralWeightScale`                    | `1`                              | 0 or more              | Scales the random weight of a new synapse.                                                                                   |
-| `structuralNewbornGraceRounds`             | `0`                              | whole, 0 or more       | Rounds of compaction that a new neuron is safe from.                                                                         |
+| `structuralNewbornGraceRounds`             | `0`                              | whole, 0 or more       | Trainings that a new neuron is safe in.                                                                                      |
 | `skipConnectionRate`                       | `0`                              | 0 to 1                 | How often a mutation adds a connection that skips a run of neurons.                                                          |
 | `skipMinRunLength`                         | `4`                              | whole, 2 or more       | The shortest run of neurons worth skipping.                                                                                  |
 | `deepChainSquashBias`                      | `0`                              | 0 to 1                 | How strongly deep chains avoid activations that block gradients.                                                             |
@@ -156,7 +155,6 @@ A default without code marks depends on the machine or on other options.
 | `maxConcurrentDiscoveries`                 | `1`                              | whole, 1 or more       | Discoveries that run at once.                                                                                                |
 | `allowPoolBorrowing`                       | `true`                           | `true` or `false`      | Lets idle workers of one kind do the other kind's work.                                                                      |
 | `tolerateCorruptParents`                   | `true`                           | `true` or `false`      | Passes over a parent that cannot be read, and carries on.                                                                    |
-| `outputRanges`                             | `[]`                             | a list of ranges       | What each output may be before the score suffers.                                                                            |
 
 ## `discoveryMinCandidatesPerCategory`
 
@@ -258,7 +256,7 @@ The scorer that runs as a program of its own.
 | `binaryPath` | `"rust_scorer"` | text              | The program. `NEAT_AI_RUST_SCORER_BINARY_PATH`.                                             |
 | `timeoutMs`  | `0`             | whole, 0 or more  | The longest that one call may take. 0 is no limit. `NEAT_AI_RUST_SCORER_TIMEOUT_MS`.        |
 | `env`        | `{}`            | text by name      | The variables that the program gets besides ours. `NEAT_AI_RUST_SCORER_ENV`, a JSON object. |
-| `batch`      | `true`          | `true` or `false` | Scores a folder of creatures in one call. `NEAT_AI_RUST_SCORER_BATCH`.                      |
+| `batch`      | `true`          | `true` or `false` | Whether it scores generations, each in one call. `NEAT_AI_RUST_SCORER_BATCH`.               |
 
 ## `racing`
 
@@ -352,9 +350,9 @@ Warms the run up again when creatures become too alike.
 
 How creatures are scored side by side.
 
-| Option             | Default | Takes             | What it does                            |
-| ------------------ | ------- | ----------------- | --------------------------------------- |
-| `topologyGrouping` | `true`  | `true` or `false` | Scores creatures of one shape together. |
+| Option             | Default | Takes             | What it does                |
+| ------------------ | ------- | ----------------- | --------------------------- |
+| `topologyGrouping` | `true`  | `true` or `false` | Nothing, since Issue #4506. |
 
 ## `squashEffectiveness`
 
@@ -422,13 +420,3 @@ How strongly good scores are favoured as parents.
 | `adaptiveTournamentMinSize`      | `3`     | whole, 1 or more  | The smallest that they get.                          |
 | `adaptiveTournamentSqrtExponent` | `0.5`   | above 0           | The power of the population's size that they follow. |
 | `adaptiveTournamentCapFraction`  | `0.1`   | above 0, up to 1  | The most of the population that one takes.           |
-
-## Each of `outputRanges`
-
-What an output may be before the score suffers.
-
-| Option          | Default | Takes     | What it does                                  |
-| --------------- | ------- | --------- | --------------------------------------------- |
-| `min`           | `0`     | a number  | The least.                                    |
-| `max`           | `0`     | a number  | The most.                                     |
-| `penaltyWeight` | `1`     | 0 or more | How much each unit outside adds to the error. |

@@ -99,8 +99,8 @@ flowchart LR
 ## 2. Production scoring lane — native vs WASM (confirmed with evidence)
 
 **The lane is env-gated and defaults to JS/WASM.** The authoritative selection
-lives in this repo: `getEnvRustScorerConfig()` in
-`src/score/RustScorerBridge.ts` sets `enabled` from
+lived in this repo at the time (Issue #4506 has since moved scoring to Rust):
+`getEnvRustScorerConfig()` in `src/score/RustScorerBridge.ts` set `enabled` from
 `NEAT_AI_RUST_SCORER_ENABLED` and **defaults it to `false`**. The native
 `rust_scorer` is used only when that variable is exported truthy.
 

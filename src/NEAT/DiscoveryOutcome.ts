@@ -19,9 +19,8 @@ import type { DiscoveryAnalysisOutcome } from "@architecture/ErrorGuidedStructur
  * Minimal projection of a `DiscoverResult` needed to choose an outcome.
  *
  * Defined as an interface (not a re-export of `DiscoverResult`) so callers
- * can pass any shape that carries the relevant fields — including the
- * wire-cloned payload produced by `buildDiscoverResponsePayload` in the
- * worker thread.
+ * can pass any shape that carries the relevant fields, such as the answer that
+ * a lane gives (`WorkerHandler.discover`).
  */
 export interface DiscoveryOutcomeInputs {
   /**

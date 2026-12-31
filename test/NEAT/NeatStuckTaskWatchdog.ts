@@ -1,11 +1,12 @@
 import { assert, assertEquals } from "@std/assert";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { Neat } from "@neat/Neat.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
+import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
+import { terminateWorkers, TestWorker } from "../_worker.ts";
 
 /**
  * Unit tests for Neat.abandonStuckTrainingTasks() — the incremental
@@ -30,17 +31,10 @@ function createTestDataDir(input: number, output: number): string {
 }
 
 function createTestWorkers(dataDir: string): WorkerHandler[] {
-  return [new WorkerHandler(dataDir, "MSE", true)];
+  return [new TestWorker(dataDir, "MSE")];
 }
 
-async function terminateWorkers(workers: WorkerHandler[]): Promise<void> {
-  await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
-  for (const w of workers) {
-    w.terminate();
-  }
-}
-
-Deno.test("abandonStuckTrainingTasks: abandons only the task past its own deadline", async () => {
+Deno.test("abandonStuckTrainingTasks: abandons only the task past its own deadline", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -66,11 +60,11 @@ Deno.test("abandonStuckTrainingTasks: abandons only the task past its own deadli
     );
     assert(neat.trainingDeadlines.has("fresh"));
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
-Deno.test("abandonStuckTrainingTasks: respects the grace window", async () => {
+Deno.test("abandonStuckTrainingTasks: respects the grace window", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -88,11 +82,11 @@ Deno.test("abandonStuckTrainingTasks: respects the grace window", async () => {
     assertEquals(abandoned.length, 0, "Within grace → not abandoned");
     assert(neat.trainingInProgress.has("recent"));
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
-Deno.test("abandonStuckTrainingTasks: a zero deadline is never abandoned", async () => {
+Deno.test("abandonStuckTrainingTasks: a zero deadline is never abandoned", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -109,6 +103,6 @@ Deno.test("abandonStuckTrainingTasks: a zero deadline is never abandoned", async
     assertEquals(abandoned.length, 0, "A 0 deadline means no per-task cap");
     assert(neat.trainingInProgress.has("no-deadline"));
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });

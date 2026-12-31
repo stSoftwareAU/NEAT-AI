@@ -1,32 +1,9 @@
 import { assert } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { Creature } from "@creature";
-import {
-  deterministicIdFromUuid,
-  outputNeuronId,
-} from "@architecture/NeuronId.ts";
 import type { CrisprInterface } from "@reconstruct/CRISPR.ts";
 import { verifiedRepair } from "@repair/VerifiedRepair.ts";
-
-/**
- * Resolve a UUID string to a runtime integer neuron ID.
- * Handles `input-X`, `output-X`, and arbitrary UUID strings.
- */
-function resolveUuid(
-  uuid: string,
-  neuronUuidMap: Map<string, number>,
-): number {
-  const inputMatch = uuid.match(/^input-(\d+)$/);
-  if (inputMatch) return parseInt(inputMatch[1], 10);
-
-  const outputMatch = uuid.match(/^output-(\d+)$/);
-  if (outputMatch) return outputNeuronId(parseInt(outputMatch[1], 10));
-
-  const mapped = neuronUuidMap.get(uuid);
-  if (mapped !== undefined) return mapped;
-
-  return deterministicIdFromUuid(uuid);
-}
+import { callNeatAi } from "@utils/NeatAiLibrary.ts";
 
 /**
  * Upgrade class providing static methods to correct and apply CRISPR modifications to creatures.
@@ -92,45 +69,8 @@ export class Upgrade {
    * @returns The cleaned and updated CRISPR data.
    */
   static CRISPR(dnaLegacy: CrisprInterface): CrisprInterface {
-    const dnaClean: CrisprInterface = JSON.parse(JSON.stringify(dnaLegacy));
-
-    // Normalise legacy property names (nodes → neurons, connections → synapses).
-    const raw = dnaClean as unknown as Record<string, unknown>;
-    if (raw.nodes) {
-      raw.neurons = raw.nodes;
-      delete raw.nodes;
-    }
-    if (raw.connections) {
-      raw.synapses = raw.connections;
-      delete raw.connections;
-    }
-
-    // Ensure mode is set to "insert" or "append"
-    if (dnaClean.mode !== "insert") dnaClean.mode = "append";
-
-    // Resolve UUID fields to runtime integer IDs for internal processing
-    const neuronUuidMap = new Map<string, number>();
-    if (dnaClean.neurons) {
-      for (const neuron of dnaClean.neurons) {
-        // deno-lint-ignore no-explicit-any
-        const rawN = neuron as any;
-        if (typeof rawN.uuid === "string" && neuron.id === undefined) {
-          neuron.id = deterministicIdFromUuid(rawN.uuid);
-          neuronUuidMap.set(rawN.uuid, neuron.id);
-        }
-      }
-    }
-    for (const synapse of dnaClean.synapses) {
-      // deno-lint-ignore no-explicit-any
-      const rawS = synapse as any;
-      if (typeof rawS.fromUUID === "string" && synapse.fromId === undefined) {
-        synapse.fromId = resolveUuid(rawS.fromUUID, neuronUuidMap);
-      }
-      if (typeof rawS.toUUID === "string" && synapse.toId === undefined) {
-        synapse.toId = resolveUuid(rawS.toUUID, neuronUuidMap);
-      }
-    }
-
-    return dnaClean;
+    return callNeatAi<{ dna: CrisprInterface }>("crispr.upgrade", {
+      dna: dnaLegacy,
+    }).dna;
   }
 }

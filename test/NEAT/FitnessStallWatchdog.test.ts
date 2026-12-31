@@ -1,12 +1,13 @@
 import { assert, assertEquals } from "@std/assert";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { Neat } from "@neat/Neat.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
+import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
+import { terminateWorkers, TestWorker } from "../_worker.ts";
 
 /**
  * Fitness-stall watchdog (GRQ #4141): a stall *inside* fitness must be
@@ -30,14 +31,7 @@ function createTestDataDir(input: number, output: number): string {
 }
 
 function createTestWorkers(dataDir: string): WorkerHandler[] {
-  return [new WorkerHandler(dataDir, "MSE", true)];
-}
-
-async function terminateWorkers(workers: WorkerHandler[]): Promise<void> {
-  await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
-  for (const w of workers) {
-    w.terminate();
-  }
+  return [new TestWorker(dataDir, "MSE")];
 }
 
 function makeRecordingLogger(): { logger: Logger; lines: string[] } {
@@ -106,7 +100,7 @@ Deno.test("fitness stall watchdog: reports the stalled phase by name while inter
     );
   } finally {
     setLogger(priorLogger);
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -146,6 +140,6 @@ Deno.test("fitness stall watchdog: pollHardDeadlineWatchdog uses the instance ha
     );
   } finally {
     setLogger(priorLogger);
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });

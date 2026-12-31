@@ -7,6 +7,7 @@ use std::sync::Arc;
 use jiff::Timestamp;
 use neat_core::Creature;
 
+use super::gpu::Gpu;
 use super::recording::ChunkSize;
 use super::recording::coverage::Coverage;
 
@@ -25,6 +26,8 @@ mod voice;
 mod waiting;
 
 pub use control::Control;
+pub(crate) use folder::Leftovers;
+pub(crate) use journal::Journal;
 pub use memory::{Limits, Usage};
 pub use passes::{Effort, Found};
 
@@ -70,9 +73,8 @@ pub struct Search {
     pub cost_name: String,
     /// How much memory it may use.
     pub memory: Limits,
-    /// The lifecycle of the process that has the GPU, or why there is none.
-    /// Without one, the search only looks for other activation functions.
-    pub gpu: Result<u64, String>,
+    /// The GPU. Without one, the search only looks for other activation functions.
+    pub gpu: Gpu,
     /// Whether to log what goes to plan.
     pub verbose: bool,
     /// Where the random choices start. With the same seed they are the same.

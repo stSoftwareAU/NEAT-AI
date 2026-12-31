@@ -2,11 +2,12 @@ import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { Neat } from "@neat/Neat.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
+import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
+import { terminateWorkers, TestWorker } from "../_worker.ts";
 
 /**
  * Unit tests for Neat class construction and initialisation.
@@ -39,20 +40,12 @@ function createTestWorkers(
 ): WorkerHandler[] {
   const workers: WorkerHandler[] = [];
   for (let i = 0; i < count; i++) {
-    workers.push(new WorkerHandler(dataDir, "MSE", true));
+    workers.push(new TestWorker(dataDir, "MSE"));
   }
   return workers;
 }
 
-/** Helper to clean up workers after tests. */
-async function terminateWorkers(workers: WorkerHandler[]): Promise<void> {
-  await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
-  for (const w of workers) {
-    w.terminate();
-  }
-}
-
-Deno.test("NeatConstruction: creates instance with correct input/output", async () => {
+Deno.test("NeatConstruction: creates instance with correct input/output", () => {
   const dataDir = createTestDataDir(3, 2);
   const workers = createTestWorkers(dataDir);
 
@@ -68,11 +61,11 @@ Deno.test("NeatConstruction: creates instance with correct input/output", async 
     assertEquals(neat.input, 3, "Input count should be 3");
     assertEquals(neat.output, 2, "Output count should be 2");
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
-Deno.test("NeatConstruction: initialises population from creatures option", async () => {
+Deno.test("NeatConstruction: initialises population from creatures option", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -95,11 +88,11 @@ Deno.test("NeatConstruction: initialises population from creatures option", asyn
       "Population should have 2 creatures from options",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
-Deno.test("NeatConstruction: initialises with empty population when no creatures provided", async () => {
+Deno.test("NeatConstruction: initialises with empty population when no creatures provided", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -112,11 +105,11 @@ Deno.test("NeatConstruction: initialises with empty population when no creatures
 
     assertEquals(neat.population.length, 0, "Population should be empty");
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
-Deno.test("NeatConstruction: config is frozen and correctly created", async () => {
+Deno.test("NeatConstruction: config is frozen and correctly created", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -134,11 +127,11 @@ Deno.test("NeatConstruction: config is frozen and correctly created", async () =
     assertEquals(neat.config.elitism, 3);
     assert(Object.isFrozen(neat.config), "Config should be frozen");
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
-Deno.test("NeatConstruction: plateau detector is initialised", async () => {
+Deno.test("NeatConstruction: plateau detector is initialised", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -159,11 +152,11 @@ Deno.test("NeatConstruction: plateau detector is initialised", async () => {
       "Should not be on plateau initially",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
-Deno.test("NeatConstruction: no fine-tune outcome is recorded yet", async () => {
+Deno.test("NeatConstruction: no fine-tune outcome is recorded yet", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -176,11 +169,11 @@ Deno.test("NeatConstruction: no fine-tune outcome is recorded yet", async () => 
 
     assertEquals(neat.fineTuneOutcomes, []);
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
-Deno.test("NeatConstruction: discovery replay queue is initialised", async () => {
+Deno.test("NeatConstruction: discovery replay queue is initialised", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -196,11 +189,11 @@ Deno.test("NeatConstruction: discovery replay queue is initialised", async () =>
       "Discovery replay queue should be initialised",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
-Deno.test("NeatConstruction: worker pool is initialised", async () => {
+Deno.test("NeatConstruction: worker pool is initialised", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir, 2);
 
@@ -219,7 +212,7 @@ Deno.test("NeatConstruction: worker pool is initialised", async () => {
     assert(neat.heavyWorkerPool !== undefined);
     assert(neat.workerPool === neat.fastWorkerPool);
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
@@ -263,7 +256,7 @@ Deno.test(
   },
 );
 
-Deno.test("NeatConstruction: timeout is set when timeoutMinutes provided", async () => {
+Deno.test("NeatConstruction: timeout is set when timeoutMinutes provided", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -292,11 +285,11 @@ Deno.test("NeatConstruction: timeout is set when timeoutMinutes provided", async
       "hardDeadlineTS should be endTimeTS + 5 minutes of grace",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
-Deno.test("NeatConstruction: timeout is zero when not provided", async () => {
+Deno.test("NeatConstruction: timeout is zero when not provided", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -319,11 +312,11 @@ Deno.test("NeatConstruction: timeout is zero when not provided", async () => {
       "hardDeadlineTS should be 0 when no timeout",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
-Deno.test("NeatConstruction: CRISPRs are empty by default", async () => {
+Deno.test("NeatConstruction: CRISPRs are empty by default", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -340,11 +333,11 @@ Deno.test("NeatConstruction: CRISPRs are empty by default", async () => {
       "Should have 0 CRISPRs by default",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
-Deno.test("NeatConstruction: setDataDir sets the data directory", async () => {
+Deno.test("NeatConstruction: setDataDir sets the data directory", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -356,6 +349,6 @@ Deno.test("NeatConstruction: setDataDir sets the data directory", async () => {
     const neat = new Neat(2, 1, options, workers);
     neat.setDataDir("/tmp/test-data");
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });

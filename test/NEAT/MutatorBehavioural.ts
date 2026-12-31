@@ -256,7 +256,7 @@ Deno.test("MutatorBehavioural: MOD_BIAS changes neuron biases", () => {
 // ============================================================================
 
 Deno.test("MutatorBehavioural: forward-only constraint preserved across multiple mutations", () => {
-  const config = createConfig();
+  const config = createConfig({ mutationRate: 1 });
   const mutator = new Mutator(config);
 
   const creature = new Creature(3, 2, { layers: [{ count: 5 }] });
@@ -265,10 +265,7 @@ Deno.test("MutatorBehavioural: forward-only constraint preserved across multiple
 
   // Apply many mutations and verify forward-only is never violated
   for (let i = 0; i < 50; i++) {
-    const method = mutator.selectMutationMethod(creature);
-    mutator.mutateCreature(creature, method);
-    // Issue #1583: fix/validate deferred — call repair before checking.
-    mutator.repairAfterMutation(creature);
+    mutator.mutate([creature]);
 
     // Verify all synapses go forward
     for (const synapse of creature.synapses) {
@@ -414,55 +411,6 @@ Deno.test("MutatorBehavioural: mutation amount controls mutations per creature",
   assert(
     totalChange5 >= totalChange1,
     `More mutations (${totalChange5}) should cause >= change than fewer (${totalChange1})`,
-  );
-});
-
-// ============================================================================
-// Select Mutation Method
-// ============================================================================
-
-Deno.test("MutatorBehavioural: selectMutationMethod returns valid mutations", () => {
-  const config = createConfig();
-  const mutator = new Mutator(config);
-
-  const creature = new Creature(3, 2, { layers: [{ count: 5 }] });
-  CreatureUtil.makeUUID(creature);
-
-  const validNames = new Set(Mutation.FFW.map((m) => m.name));
-
-  for (let i = 0; i < 100; i++) {
-    const method = mutator.selectMutationMethod(creature);
-    assert(
-      validNames.has(method.name),
-      `Selected mutation '${method.name}' should be a valid FFW mutation`,
-    );
-  }
-});
-
-Deno.test("MutatorBehavioural: selectMutationMethod prefers weight/bias for large creatures", () => {
-  const config = createConfig();
-  const mutator = new Mutator(config);
-
-  // Create a large creature — should heavily favour weight/bias mutations
-  const creature = new Creature(3, 2, { layers: [{ count: 20 }] });
-  CreatureUtil.makeUUID(creature);
-
-  let weightBiasCount = 0;
-  const total = 1000;
-
-  for (let i = 0; i < total; i++) {
-    const method = mutator.selectMutationMethod(creature);
-    if (method.name === "MOD_WEIGHT" || method.name === "MOD_BIAS") {
-      weightBiasCount++;
-    }
-  }
-
-  // Large creatures should have > 70% weight/bias preference
-  const ratio = weightBiasCount / total;
-  assertGreater(
-    ratio,
-    0.7,
-    `Weight/bias ratio for large creature should be > 0.7, got ${ratio}`,
   );
 });
 

@@ -1,280 +1,71 @@
 /**
- * Tests for orphaned discovery temporary directory cleanup.
+ * Clearing away the folders of searches that never ended (Issue #1702).
  *
- * Issue #1702: When a discovery process crashes or is killed, its temporary
- * directory (`.discovery/{creature-uuid}/`) may be left behind. These tests
- * verify that orphaned directories are detected and cleaned up correctly,
- * while active directories (with valid lock files) are preserved.
+ * Which folders a search still uses is the library's to know, and its own tests
+ * cover that: `neat-ai/src/discovery/search/folder.rs`.
  */
 
-import { assertEquals, assertGreater } from "@std/assert";
-import { ensureDirSync } from "@std/fs";
+import { assertEquals, assertThrows } from "@std/assert";
 import {
   cleanOrphanedDiscoveryDirs,
   forceCleanAllDiscoveryDirs,
-  isDirectoryOrphaned,
 } from "@discovery/DiscoveryCleanup.ts";
 
-/** Helper to create a temporary base directory for tests. */
-function makeTempBase(): string {
-  return Deno.makeTempDirSync({ prefix: "discovery-cleanup-test-" });
-}
+const HOUR = 60 * 60 * 1000;
 
-/** Helper to create a fake discovery directory with a specific mtime. */
-function createFakeDiscoveryDir(
-  baseDir: string,
-  name: string,
-  ageMs?: number,
-): string {
-  const dir = `${baseDir}/${name}`;
-  ensureDirSync(dir);
-  // Write a dummy file so the directory is not empty
-  Deno.writeTextFileSync(`${dir}/dummy.txt`, "test");
-  if (ageMs !== undefined) {
-    const pastTime = new Date(Date.now() - ageMs);
-    Deno.utimeSync(dir, pastTime, pastTime);
-  }
-  return dir;
-}
-
-/** Marks `dir` as in use by this process, as a search does. */
-function lock(dir: string): void {
-  const startedAt = Temporal.Now.instant().toString();
-  Deno.writeTextFileSync(
-    `${dir}/.discovery.lock`,
-    JSON.stringify({ pid: Deno.pid, startedAt }),
-  );
-}
-
-// ── Orphan detection tests ───────────────────────────────────────────
-
-Deno.test("isDirectoryOrphaned returns true for directory without lock file", () => {
-  const baseDir = makeTempBase();
-  const dir = createFakeDiscoveryDir(baseDir, "no-lock");
+/** A base folder with a file, and one folder of each age in hours. */
+async function withBase(
+  ages: Record<string, number>,
+  test: (base: string, left: () => string[]) => void,
+): Promise<void> {
+  const base = await Deno.makeTempDir({ prefix: "discovery-cleanup-test-" });
   try {
-    const result = isDirectoryOrphaned(dir);
-    assertEquals(result, true);
-  } finally {
-    Deno.removeSync(baseDir, { recursive: true });
-  }
-});
-
-Deno.test("isDirectoryOrphaned returns false for directory with lock from current PID", () => {
-  const baseDir = makeTempBase();
-  const dir = createFakeDiscoveryDir(baseDir, "current-pid");
-  try {
-    lock(dir);
-    const result = isDirectoryOrphaned(dir);
-    assertEquals(result, false);
-  } finally {
-    Deno.removeSync(baseDir, { recursive: true });
-  }
-});
-
-Deno.test("isDirectoryOrphaned returns true for directory with lock from non-existent PID", () => {
-  const baseDir = makeTempBase();
-  const dir = createFakeDiscoveryDir(baseDir, "dead-pid");
-  try {
-    // Write a lock file with a PID that almost certainly doesn't exist
-    const lockPath = `${dir}/.discovery.lock`;
-    const fakePid = 999999999;
-    Deno.writeTextFileSync(
-      lockPath,
-      JSON.stringify({
-        pid: fakePid,
-        startedAt: new Date().toISOString(),
+    await Deno.writeTextFile(`${base}/some-file.txt`, "hello");
+    await Promise.all(
+      Object.entries(ages).map(async ([name, hours]) => {
+        const folder = `${base}/${name}`;
+        await Deno.mkdir(folder);
+        await Deno.writeTextFile(`${folder}/dummy.txt`, "test");
+        const then = new Date(Date.now() - hours * HOUR);
+        await Deno.utime(folder, then, then);
       }),
     );
-    const result = isDirectoryOrphaned(dir);
-    assertEquals(result, true);
+    test(base, () => [...Deno.readDirSync(base)].map((e) => e.name).sort());
   } finally {
-    Deno.removeSync(baseDir, { recursive: true });
+    await Deno.remove(base, { recursive: true });
   }
+}
+
+Deno.test("cleanOrphanedDiscoveryDirs removes what is older than a day", () =>
+  withBase({ old: 48, recent: 1 }, (base, left) => {
+    assertEquals(cleanOrphanedDiscoveryDirs(base), ["old"]);
+    assertEquals(left(), ["recent", "some-file.txt"]);
+  }));
+
+Deno.test("cleanOrphanedDiscoveryDirs goes by the age that it is given", () =>
+  withBase({ "two-hours-old": 2 }, (base) => {
+    const most = (hours: number) =>
+      cleanOrphanedDiscoveryDirs(base, { maxAgeMs: hours * HOUR });
+    assertEquals(most(3), []);
+    assertEquals(most(1), ["two-hours-old"]);
+  }));
+
+Deno.test("forceCleanAllDiscoveryDirs removes every folder", () =>
+  withBase({ a: 0, b: 1, c: 48 }, (base, left) => {
+    assertEquals(forceCleanAllDiscoveryDirs(base).sort(), ["a", "b", "c"]);
+    assertEquals(left(), ["some-file.txt"]);
+  }));
+
+Deno.test("a base folder that does not exist has nothing to remove", () => {
+  assertEquals(cleanOrphanedDiscoveryDirs("/tmp/does-not-exist-test"), []);
+  assertEquals(forceCleanAllDiscoveryDirs("/tmp/does-not-exist-test"), []);
 });
 
-Deno.test("isDirectoryOrphaned returns true for directory with malformed lock file", () => {
-  const baseDir = makeTempBase();
-  const dir = createFakeDiscoveryDir(baseDir, "bad-lock");
-  try {
-    Deno.writeTextFileSync(`${dir}/.discovery.lock`, "not-json");
-    const result = isDirectoryOrphaned(dir);
-    assertEquals(result, true);
-  } finally {
-    Deno.removeSync(baseDir, { recursive: true });
-  }
-});
-
-// ── Cleanup tests ────────────────────────────────────────────────────
-
-Deno.test("cleanOrphanedDiscoveryDirs removes old orphaned directories", () => {
-  const baseDir = makeTempBase();
-  try {
-    // Create an old orphaned directory (48 hours old)
-    createFakeDiscoveryDir(baseDir, "old-orphan", 48 * 60 * 60 * 1000);
-    // Create a recent directory (1 hour old - should not be removed with 24h threshold)
-    createFakeDiscoveryDir(baseDir, "recent-dir", 1 * 60 * 60 * 1000);
-
-    const removed = cleanOrphanedDiscoveryDirs(baseDir, {
-      maxAgeMs: 24 * 60 * 60 * 1000,
-    });
-
-    assertEquals(removed.length, 1);
-    assertEquals(removed[0], "old-orphan");
-
-    // Verify old directory was removed
-    let oldExists = true;
-    try {
-      Deno.statSync(`${baseDir}/old-orphan`);
-    } catch {
-      oldExists = false;
-    }
-    assertEquals(oldExists, false);
-
-    // Verify recent directory still exists
-    const recentStat = Deno.statSync(`${baseDir}/recent-dir`);
-    assertEquals(recentStat.isDirectory, true);
-  } finally {
-    Deno.removeSync(baseDir, { recursive: true });
-  }
-});
-
-Deno.test("cleanOrphanedDiscoveryDirs preserves directories with active lock files", () => {
-  const baseDir = makeTempBase();
-  try {
-    // Create an old directory with a valid lock file from the current process
-    const dir = createFakeDiscoveryDir(
-      baseDir,
-      "active-old",
-      48 * 60 * 60 * 1000,
-    );
-    lock(dir);
-
-    const removed = cleanOrphanedDiscoveryDirs(baseDir, {
-      maxAgeMs: 24 * 60 * 60 * 1000,
-    });
-
-    assertEquals(removed.length, 0);
-
-    // Verify the directory still exists
-    const stat = Deno.statSync(dir);
-    assertEquals(stat.isDirectory, true);
-  } finally {
-    Deno.removeSync(baseDir, { recursive: true });
-  }
-});
-
-Deno.test("cleanOrphanedDiscoveryDirs uses default 24-hour threshold", () => {
-  const baseDir = makeTempBase();
-  try {
-    // Create a very old orphaned directory (72 hours)
-    createFakeDiscoveryDir(baseDir, "very-old", 72 * 60 * 60 * 1000);
-
-    const removed = cleanOrphanedDiscoveryDirs(baseDir);
-    assertEquals(removed.length, 1);
-  } finally {
-    Deno.removeSync(baseDir, { recursive: true });
-  }
-});
-
-Deno.test("cleanOrphanedDiscoveryDirs handles non-existent base directory", () => {
-  const removed = cleanOrphanedDiscoveryDirs(
-    "/tmp/does-not-exist-cleanup-test",
+Deno.test("forceCleanAllDiscoveryDirs refuses an empty path", () => {
+  assertThrows(
+    () => forceCleanAllDiscoveryDirs(""),
+    Error,
+    "must not be empty",
   );
-  assertEquals(removed.length, 0);
-});
-
-Deno.test("cleanOrphanedDiscoveryDirs skips non-directory entries", () => {
-  const baseDir = makeTempBase();
-  try {
-    // Create a regular file in the base directory (not a subdirectory)
-    Deno.writeTextFileSync(`${baseDir}/some-file.txt`, "hello");
-    // Create an old orphaned directory
-    createFakeDiscoveryDir(baseDir, "orphan", 48 * 60 * 60 * 1000);
-
-    const removed = cleanOrphanedDiscoveryDirs(baseDir, {
-      maxAgeMs: 24 * 60 * 60 * 1000,
-    });
-
-    // Only the directory should be removed, not the file
-    assertEquals(removed.length, 1);
-    assertEquals(removed[0], "orphan");
-    // File should still exist
-    const fileStat = Deno.statSync(`${baseDir}/some-file.txt`);
-    assertEquals(fileStat.isFile, true);
-  } finally {
-    Deno.removeSync(baseDir, { recursive: true });
-  }
-});
-
-// ── Force cleanup tests ──────────────────────────────────────────────
-
-Deno.test("forceCleanAllDiscoveryDirs removes all subdirectories", () => {
-  const baseDir = makeTempBase();
-  try {
-    createFakeDiscoveryDir(baseDir, "dir-1");
-    createFakeDiscoveryDir(baseDir, "dir-2");
-    const dir3 = createFakeDiscoveryDir(baseDir, "dir-3");
-    // Even directories with lock files are removed in force mode
-    lock(dir3);
-
-    const removed = forceCleanAllDiscoveryDirs(baseDir);
-    assertGreater(removed.length, 0);
-    assertEquals(removed.length, 3);
-
-    // Verify all directories were removed
-    const remaining = Array.from(Deno.readDirSync(baseDir));
-    assertEquals(remaining.length, 0);
-  } finally {
-    Deno.removeSync(baseDir, { recursive: true });
-  }
-});
-
-Deno.test("forceCleanAllDiscoveryDirs handles non-existent directory", () => {
-  const removed = forceCleanAllDiscoveryDirs(
-    "/tmp/does-not-exist-force-test",
-  );
-  assertEquals(removed.length, 0);
-});
-
-Deno.test("forceCleanAllDiscoveryDirs throws on empty path", () => {
-  let threw = false;
-  try {
-    forceCleanAllDiscoveryDirs("");
-  } catch {
-    threw = true;
-  }
-  assertEquals(threw, true);
-});
-
-// ── Configurable threshold tests ─────────────────────────────────────
-
-Deno.test("cleanOrphanedDiscoveryDirs respects custom age threshold", () => {
-  const baseDir = makeTempBase();
-  try {
-    // Create a directory that is 2 hours old
-    createFakeDiscoveryDir(baseDir, "two-hours-old", 2 * 60 * 60 * 1000);
-
-    // With a 1-hour threshold, it should be removed
-    const removed1h = cleanOrphanedDiscoveryDirs(baseDir, {
-      maxAgeMs: 1 * 60 * 60 * 1000,
-    });
-    assertEquals(removed1h.length, 1);
-  } finally {
-    Deno.removeSync(baseDir, { recursive: true });
-  }
-});
-
-Deno.test("cleanOrphanedDiscoveryDirs with very high threshold removes nothing", () => {
-  const baseDir = makeTempBase();
-  try {
-    createFakeDiscoveryDir(baseDir, "recent", 1 * 60 * 60 * 1000);
-
-    // With a 999-day threshold, nothing should be removed
-    const removed = cleanOrphanedDiscoveryDirs(baseDir, {
-      maxAgeMs: 999 * 24 * 60 * 60 * 1000,
-    });
-    assertEquals(removed.length, 0);
-  } finally {
-    Deno.removeSync(baseDir, { recursive: true });
-  }
+  assertThrows(() => forceCleanAllDiscoveryDirs("  "), Error, "must not be");
 });

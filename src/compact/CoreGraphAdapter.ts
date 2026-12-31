@@ -27,11 +27,14 @@ export interface CoreWire {
   wire: CreatureExport;
   /** The name `wire` gives each neuron, by its runtime id. */
   uuids: ReadonlyMap<number, string>;
-  /** The runtime id each name stands for, as far as `fromWire` has met it. */
-  ids: ReadonlyMap<string, number>;
+  /**
+   * The runtime id each name stands for, as far as `fromWire` has met it. The
+   * caller can add names that are not in `wire`.
+   */
+  ids: Map<string, number>;
   /**
    * Puts ids and original UUIDs back on what core made of `wire`. A neuron that
-   * was not in `wire` is given a new id.
+   * has no id is given a new one.
    */
   fromWire(result: CreatureExport): CreatureExport;
 }

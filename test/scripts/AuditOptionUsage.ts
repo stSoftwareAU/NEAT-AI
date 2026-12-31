@@ -188,10 +188,11 @@ Deno.test("enumerateOptionKeys - pins the real NeatArguments top-level surface",
   // leaving 113, and #4240 dropped `trainingBatchSize` and `sparseRatio`, which
   // the Rust trainer never read, leaving 111. #4592 dropped
   // `discoveryReplayMaxPairwise` and `discoveryReplayMaxTriples`, which nothing
-  // used, leaving 109.
+  // used, leaving 109. #3863 dropped `outputRanges`, whose penalty only the
+  // TypeScript scorer knew, leaving 108.
   assertEquals(
     topLevel.length,
-    109,
+    108,
     "NeatArguments top-level key count changed",
   );
   assert(

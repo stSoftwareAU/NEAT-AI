@@ -1,23 +1,14 @@
-import {
-  assertRustDiscoveryAvailable,
-  closeRustLibrary,
-} from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
+import { openNeatAiLibrary } from "@utils/NeatAiLibrary.ts";
 
-/**
- * Ensures the Rust discovery library can be located and loaded.
- *
- * This keeps the quality gate honest by failing when discovery support has
- * regressed or the Rust artefact is missing.
- */
+/** Fails the quality gate when the Rust library is missing or does not load. */
 function main(): void {
   try {
-    assertRustDiscoveryAvailable();
+    openNeatAiLibrary().close();
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
     console.error(`❌ Discovery library unavailable. ${message}`);
     Deno.exit(1);
   }
-  closeRustLibrary();
 }
 
 main();

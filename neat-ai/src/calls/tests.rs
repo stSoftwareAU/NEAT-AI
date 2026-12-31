@@ -9,7 +9,7 @@ use neat_core::{JsonObject, JsonValue};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use super::{answer, compact, parse, take_creatures};
+use super::{answer, compact, give_creatures, parse, take_creatures};
 use crate::Error;
 
 const FOLDER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../test/fixtures/discovery");
@@ -487,6 +487,18 @@ fn the_creatures_of_all_improvements_are_apart() {
 }
 
 #[test]
+fn a_request_without_a_creature_of_its_own_gets_none_of_the_lines() {
+    let request = r#"{"creature":null,"candidates":[{"place":1},{"place":2}]}"#;
+    let mut request = parse(request).expect("JSON");
+    let creatures = ["1", "2"].map(|creature| parse(creature).expect("JSON"));
+    give_creatures(&mut request, creatures.to_vec()).expect("one each");
+    assert_eq!(
+        compact(&request),
+        r#"{"creature":null,"candidates":[{"place":1,"creature":1},{"place":2,"creature":2}]}"#
+    );
+}
+
+#[test]
 fn a_creature_too_few_or_too_many_is_refused() {
     let request = r#"{"call":"discovery.combineSuccesses","discoveryID":"test","candidates":[{"change":{}}]}"#;
     for (creatures, given) in [("{}", 1), ("{}\n{}\n{}", 3)] {
@@ -495,4 +507,30 @@ fn a_creature_too_few_or_too_many_is_refused() {
             format!("the request has {given} creatures on lines of their own and needs 2");
         assert_eq!(refused.expect_err("refused").to_string(), expected);
     }
+}
+
+#[test]
+fn the_settings_still_have_a_list_of_ranges_and_can_be_options_again() {
+    let request = |options: &Value| {
+        json!({"call": "options.resolve", "options": options, "cores": 2, "env": {},
+            "draws": [0.5, 0.5]})
+        .to_string()
+    };
+    let settings = answer(&request(&json!({}))).expect("the settings");
+    let settings: Value = serde_json::from_str(&settings).expect("JSON");
+    assert_eq!(settings["config"]["outputRanges"], json!([]));
+
+    let ranges = |ranges: Value| {
+        with(
+            json!({"populationSize": 9}),
+            json!({"outputRanges": ranges}),
+        )
+    };
+    // The last two are how earlier packages send an option that isn't given.
+    for none in [json!([]), json!(null), json!({ "$js": "undefined" })] {
+        let again = answer(&request(&ranges(none))).expect("the same settings");
+        assert!(again.contains(r#""populationSize":9"#), "{again}");
+    }
+    let refused = answer(&request(&ranges(json!([{"min": 0, "max": 1}])))).expect_err("gone");
+    assert!(refused.to_string().contains("outputRanges: "), "{refused}");
 }

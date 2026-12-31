@@ -13,19 +13,16 @@
  *    one before invoking the gate.
  *  - `passesProducerCompileGate` includes `step=...` in its warning line
  *    and records the rejection in the histogram.
- *  - `Offspring.breed` and `Mutator.repairAfterMutation` include
- *    `producerStep` in their diagnostic dumps written to `.diagnostics/`.
+ *  - `Offspring.breed` includes `producerStep` in its diagnostic dump written
+ *    to `.diagnostics/`.
  *  - The histogram is flushed as a sorted summary log line.
  */
 
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { Creature } from "@creature";
 import { takeMutationTurn } from "@mutate/MutationTurn.ts";
-import { Mutation } from "@neat/Mutation.ts";
-import { Mutator } from "@neat/Mutator.ts";
 import { Offspring } from "@architecture/Offspring.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
 import {
   createSeededRng,
   setRandomNumberGenerator,
@@ -325,54 +322,6 @@ Deno.test(
         typeof ctx.producerStep === "string" && ctx.producerStep.length > 0,
         `expected producerStep in dump context, got: ${JSON.stringify(ctx)}`,
       );
-    } finally {
-      capture.dispose();
-      restore();
-      __resetProducerStepHistogramForTesting();
-    }
-  },
-);
-
-Deno.test(
-  "Issue #2685: Mutator diagnostic dump includes producerStep in the context block",
-  async () => {
-    await initWasmForTests();
-    __resetProducerStepHistogramForTesting();
-    const restore = __setProducerCompileGateProbeForTesting(REJECT_PROBE);
-    // createNeatConfig() calls setLogger() with the default console logger,
-    // so build the config first and install the capture logger after.
-    const mutator = new Mutator(createNeatConfig({
-      mutationRate: 1,
-      mutationAmount: 1,
-      mutation: [Mutation.ADD_NODE],
-    }));
-    const capture = captureLogs();
-    try {
-      mutator.mutate([buildHealthyCreature()]);
-      const warn = capture.warnings.find((w) =>
-        w.includes("[Mutator]") && w.includes("step=Mutator.ADD_NODE") &&
-        w.includes("mutation=ADD_NODE")
-      );
-      assert(
-        warn !== undefined,
-        `expected Mutator warn line with step=Mutator.ADD_NODE, got: ${
-          capture.warnings.join("\n")
-        }`,
-      );
-      // Scope the read to this operator's dump prefix. Deno runs test files
-      // concurrently, and the sibling ProducerGateDiagnosticDumps.ts test
-      // writes `mutator-wasm-compile-trap-MOD_WEIGHT-*` dumps to the same
-      // `.diagnostics/` directory. A broad `mutator-wasm-compile-trap-`
-      // "latest by mtime" read could pick up that sibling dump and observe
-      // its `Mutator.MOD_WEIGHT` step instead of ours — a cross-file race.
-      const ctx = readLatestDiagnosticContext(
-        "mutator-wasm-compile-trap-ADD_NODE-",
-      );
-      assert(
-        ctx !== undefined,
-        "expected a context-*.json diagnostic dump to exist",
-      );
-      assertEquals(ctx.producerStep, "Mutator.ADD_NODE");
     } finally {
       capture.dispose();
       restore();

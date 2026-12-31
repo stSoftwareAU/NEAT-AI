@@ -17,7 +17,7 @@
  *
  * Wire safety: every field below is a primitive, plain object, or
  * `CreatureExport` (already structured-clone-safe), so the pool works with
- * either real `Worker` instances or `MockWorker`-style direct execution.
+ * either real `Worker` instances or {@link MockEpisodeWorker} direct execution.
  */
 
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";

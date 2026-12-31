@@ -162,6 +162,6 @@ fn failure(failure: &Failure) -> JsonValue {
     ])
 }
 
-fn score(score: f64) -> JsonValue {
+pub(super) fn score(score: f64) -> JsonValue {
     JsonValue::String(number(score))
 }

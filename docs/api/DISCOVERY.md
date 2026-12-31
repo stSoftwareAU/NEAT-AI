@@ -100,11 +100,11 @@ import {
   forceCleanAllDiscoveryDirs,
 } from "@stsoftware/neat-ai";
 
-// Conservative: remove only directories whose pid is no longer alive.
-await cleanOrphanedDiscoveryDirs();
+// Conservative: remove only folders older than a day that no search works in.
+cleanOrphanedDiscoveryDirs(".discovery");
 
-// Aggressive: remove every discovery temp directory regardless of pid.
-await forceCleanAllDiscoveryDirs();
+// Aggressive: remove every discovery folder, also of a search that runs.
+forceCleanAllDiscoveryDirs(".discovery");
 ```
 
 ## 💽 Disk space monitoring

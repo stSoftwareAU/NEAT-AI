@@ -33,9 +33,9 @@ import type {
 } from "@architecture/CreatureInterfaces.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { Fitness } from "@architecture/Fitness.ts";
-import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
+import { makeDataDir } from "@architecture/DataSet.ts";
+import { createNeatConfig } from "@config/NeatConfig.ts";
 import { compactCreature } from "@compact/CompactCreature.ts";
-import { removeNeuron as removeUnusedNeuron } from "@compact/CompactUnused.ts";
 import { removeHiddenNeuron } from "@compact/OrphanedNeuronCleanup.ts";
 import { simplify } from "@optimize/Simplify.ts";
 import { repairInvalidIfNeuronsInCreature } from "@architecture/RepairInvalidIfNeurons.ts";
@@ -44,6 +44,7 @@ import { pruneOrphanMemeticReferences } from "@compact/MemeticCleanup.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
 import { getLogger, setLogger } from "@utils/Logger.ts";
 import { initWasmForTests } from "../_initWasm.ts";
+import { TestWorker } from "../_worker.ts";
 
 function baseExport(): CreatureExport {
   return {
@@ -218,12 +219,6 @@ const structuralEntryPoints: {
       removeHiddenNeuron(creature, creature.input + 1);
     },
   },
-  {
-    name: "CompactUnused.removeNeuron (rewrites biases, then removes)",
-    apply: (creature) => {
-      removeUnusedNeuron(creature.neurons[creature.input].id, creature, 0.5);
-    },
-  },
 ];
 
 for (const entry of structuralEntryPoints) {
@@ -384,108 +379,33 @@ Deno.test("Issue #3843: simplify does not pass on the parent's uuid", () => {
 
 // ── 4. The Fitness consequence ──────────────────────────────────────────────
 
-class MockWorkerHandler {
-  public evaluateCallCount = 0;
-
-  addIdleListener(_callback: () => void): void {}
-
-  isBusy(): boolean {
-    return false;
-  }
-
-  // deno-lint-ignore require-await
-  async evaluate(
-    creature: Creature,
-    _feedbackLoop: boolean,
-  ): Promise<{ evaluate: { error: number } }> {
-    this.evaluateCallCount++;
-    // A deterministic, structure-dependent error so a creature that is really
-    // evaluated cannot accidentally match one that inherited a score.
-    return {
-      evaluate: {
-        error: 0.1 + creature.synapses.length / 100 +
-          creature.neurons.length / 1000,
-      },
-    };
-  }
-}
-
 Deno.test("Issue #3843: Fitness does not hand a stale-uuid derivative its parent's score", async () => {
-  const worker = new MockWorkerHandler();
-  const fitness = new Fitness(
-    [worker as unknown as WorkerHandler],
-    0.0001,
-    false,
-  );
-
+  await initWasmForTests();
   const parent = Creature.fromJSON(baseExport());
   const parentUuid = CreatureUtil.makeUUID(parent);
 
   // The real-world path: a creature file written by a pass that changed the
   // structure but forgot to shed the identity, read back off disk into the same
-  // population as the creature that uuid actually belongs to. Adopting the
-  // file's uuid deduplicates the derivative onto the parent, and `Fitness`
-  // copies across a score the derivative never earned.
+  // population as the creature that uuid actually belongs to.
   const fromDisk = baseExport() as CreatureExport & CreatureInternal;
   fromDisk.synapses.splice(1, 1);
   fromDisk.uuid = parentUuid;
-
   const derivative = Creature.fromJSON(fromDisk);
 
-  assertNotEquals(
-    derivative.synapses.length,
-    parent.synapses.length,
-    "the derivative must really differ from its parent",
-  );
-  assertNotEquals(
-    CreatureUtil.makeUUID(derivative),
-    parentUuid,
-    "the derivative must not report the parent's identity",
-  );
-
-  await fitness.calculate([parent, derivative]);
-
-  assert(Number.isFinite(parent.score), "the parent should have been scored");
-  assert(
-    Number.isFinite(derivative.score),
-    "the derivative should have been scored",
-  );
-  assertNotEquals(
-    derivative.score,
-    parent.score,
-    "the derivative must be scored on its own merits, not handed the " +
-      "parent's score through uuid deduplication",
-  );
-  assertEquals(
-    worker.evaluateCallCount,
-    2,
-    "both structurally distinct creatures must be evaluated",
-  );
-});
-
-Deno.test("Issue #3843: Fitness still deduplicates genuinely identical creatures", async () => {
-  // The inverse guard — shedding identity must not defeat the #1016
-  // deduplication that makes evolution affordable.
-  const worker = new MockWorkerHandler();
-  const fitness = new Fitness(
-    [worker as unknown as WorkerHandler],
-    0.0001,
-    false,
-  );
-
-  const population = [
-    Creature.fromJSON(baseExport()),
-    Creature.fromJSON(baseExport()),
-    Creature.fromJSON(baseExport()),
-  ];
-
-  await fitness.calculate(population);
-
-  assertEquals(
-    worker.evaluateCallCount,
-    1,
-    "identical creatures must still be evaluated once",
-  );
-  assertEquals(population[0].score, population[1].score);
-  assertEquals(population[1].score, population[2].score);
+  const dir = makeDataDir([{
+    input: new Float32Array(parent.input).fill(1),
+    output: new Float32Array(parent.output).fill(2),
+  }], 1);
+  const lane = new TestWorker(dir, "MSE");
+  try {
+    const fitness = new Fitness([lane], createNeatConfig({}));
+    await fitness.calculate([parent, derivative]);
+    assertEquals(fitness.lastScoredCreatureCount, 2);
+  } finally {
+    lane.terminate();
+    await Deno.remove(dir, { recursive: true });
+  }
+  assert(Number.isFinite(parent.score));
+  assert(Number.isFinite(derivative.score));
+  assertNotEquals(derivative.score, parent.score);
 });

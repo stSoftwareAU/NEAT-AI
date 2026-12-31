@@ -245,7 +245,7 @@ graph TD
     subgraph utils["Utilities"]
         DSM["DiskSpaceMonitor.ts\nPre-flight disk space checks"]:::utilities
         DT["DiscoveryTimeout.ts\nTimeout management"]:::utilities
-        DCL["DiscoveryCleanup.ts\nPost-run cleanup"]:::utilities
+        DCL["DiscoveryCleanup.ts\nClears away old folders"]:::utilities
     end
 
     DR --> DSM
@@ -286,13 +286,8 @@ graph TD
     classDef rust fill:#f39c12,stroke:#e67e22,color:#fff
     classDef logging fill:#34495e,stroke:#2c3e50,color:#fff
 
-    subgraph rustFFI["Rust FFI Layer"]
-        RD["RustDiscovery.ts\nBarrel re-export"]:::ffi
-        RDT["RustDiscoveryTypes.ts\nComplete FFI type definitions"]:::ffi
-        RDL["RustDiscoveryLibrary.ts\nLibrary loading & availability"]:::ffi
-        RDO["RustDiscoveryOperations.ts\nFFI call wrappers"]:::ffi
-
-        RD --> RDT & RDL & RDO
+    subgraph rustFFI["Rust library"]
+        RD["src/utils/NeatAiLibrary.ts\nFinds, opens and calls libneat_ai"]:::ffi
     end
 
     DDR["DiscoverDirectory.ts\nOne call for a whole search"]:::structure
@@ -300,7 +295,6 @@ graph TD
     CSC["CoordinatedStructuralCandidate.ts\nCoordinated operation types"]:::structure
     DRS["DiscoverResult.ts\nWhat a search found"]:::structure
     CON["constants.ts\nPipeline constants"]:::logging
-    DTL["DiscoveryTeardownLatch.ts\nNo new call once a worker ends"]:::logging
 
     subgraph crate["neat-ai crate (neat-ai/src/discovery/)"]
         SEA["search/\nTime, memory, log and clean-up of a search"]:::rust
@@ -312,7 +306,7 @@ graph TD
         SEA --> REC & FOC & ANA & SQA
     end
 
-    DDR --> DRS & DTL & RD & SEA
+    DDR --> DRS & RD & SEA
     DRS --> DST & CSC & CON
 ```
 
@@ -697,47 +691,26 @@ lines. The search (`search/live.rs`) runs it, for each group of neurons.
 
 ### 📦 Library Management
 
-- `isRustDiscoveryEnabled()` checks library availability only; it does not check
-  for a GPU. Analysis is GPU-only, so this returning `true` does not mean
-  proposals will be produced.
-- `isRustLibraryAvailable()` checks library loading only.
-- `await isRustGpuAvailable()` checks whether a GPU backend (Metal/Vulkan/DX12)
-  is available for acceleration. When `NEAT_AI_DISCOVERY_GPU` disables the GPU
-  it does not probe at all and returns `false` (Issue #4200).
-- `await getGpuBackendInfo()` returns details about the selected GPU backend.
-  The lifecycle GPU probe runs on a native thread; library enablement alone does
-  not start a probe. `getRustGpuBackend()` also returns a promise.
-- `getDiscoveryVersion()` returns the cached Rust library version string.
-- Library loading is dynamic via Deno FFI (`.dylib` / `.so` / `.dll`).
+- A run and a discovery need `libneat_ai`. Where it is missing, they stop with a
+  `DiscoveryError` that names the folders that were searched.
+- A search opens its own GPU process, through the program `neat_ai` that is
+  installed with the library, and ends it when it is done.
+- `await getGpuBackendInfo()` says whether there is a GPU, and what reaches it
+  or why there is none.
 
 > [!NOTE]
-> `isRustDiscoveryEnabled()` requires the native library to be loadable. Backend
-> selection is automatic via wgpu (Metal on macOS, Vulkan on Linux, DX12 on
-> Windows), but an adapter **is** required: without one, the analysis refuses
-> every pass and discovery yields no proposals.
+> The library alone does not mean that discovery finds anything. The analysis
+> runs on a GPU only (Metal on macOS, Vulkan on Linux, DX12 on Windows). Without
+> one it refuses every pass, and discovery has no proposals.
 
-### Worker execution diagnostics
+### Discoveries and trainings
 
-Discovery FFI calls made within a worker request emit parent-visible
-`[discovery-native]` entry and exit records. They name the worker, request ID,
-discovery UUID, call ID, symbol and whether the call is synchronous. This
-includes GPU lifecycle calls, memory controls and result freeing. Calls keep
-separate IDs across asynchronous overlap; an exited call cannot replace an
-active synchronous call in the watchdog diagnostic.
-
-Training placement reserves a worker as soon as discovery is queued, before its
-first execution report. While any other healthy worker exists, training avoids
-that worker; an idle fast worker can be borrowed when pool borrowing is enabled.
-Otherwise training is deferred and remains eligible after discovery returns. A
-sole healthy worker can still share discovery and training. Cancelling discovery
-does not release the reservation until its response confirms it returned.
-
-Training reports queued, running, native-returned and finalised states. The
-training watchdog describes a missing execution report as unconfirmed. A
-finalised result still awaiting delivery is reported as undelivered. If a
-synchronous discovery call is still executing on that worker, the watchdog names
-its discovery and native symbol. Cancellation, quarantine and bounded teardown
-still apply when the response cannot be recovered.
+A run keeps a worker for a discovery from the moment it is queued. While any
+other healthy worker exists, training avoids that worker. An idle fast worker
+can be borrowed when pool borrowing is enabled. Otherwise training is deferred
+and remains eligible after discovery returns. A sole healthy worker can still
+share discovery and training. A discovery that is given up keeps its worker
+until its search has ended.
 
 ### 🧠 Analysis memory controls
 
@@ -792,7 +765,7 @@ full that is.
 
 ```mermaid
 sequenceDiagram
-    participant Host as recordDirectory() (worker isolate)
+    participant Host as recordDirectory() (the run)
     participant Search as The search (neat-ai crate)
     participant Rust as NEAT-AI-Discovery (analysis thread)
 

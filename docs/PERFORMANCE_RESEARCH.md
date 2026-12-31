@@ -428,7 +428,9 @@ require expensive serialisation for WASM transfer.
 `mapeSumBatchPacked`, `msleSumBatchPacked`, `hingeSumBatchPacked`) in
 `wasm_activation/src/loss.rs` are used for all forward-only creatures via
 `evaluateDir()`. The JS cost functions in `src/costs/` serve only as fallback
-for unsupported cost types or non-forward-only topologies.
+for unsupported cost types or non-forward-only topologies. (Issue #4506 moved
+scoring to `libneat_ai`, and took these functions out of the TypeScript
+package.)
 
 Benchmark confirms JS cost functions are trivially fast (<1 µs even for 100
 outputs), well below the WASM boundary crossing threshold. The WASM batch loss
@@ -829,6 +831,7 @@ The most relevant scripts are:
 | Production-scale evolveDir profile  | `bench/ProductionScaleEvolveDirProfile.ts`                          |
 | WASM activation                     | `bench/ActivateWasm.ts`, `bench/Activate.ts`                        |
 | Pace-lever head-to-head comparison  | `bench/EvolutionPaceLeverComparison.ts`                             |
+| Scoring a population                | `bench/PopulationScoring.ts`                                        |
 
 Run any benchmark with:
 
@@ -863,6 +866,9 @@ cost-agnostic task ordering** — not serialisation and not the fitness→breed
 barrier.
 
 ### Change — cost-aware (LPT) queue ordering
+
+Issue #4506 moved this rule to Rust (`neat-ai/src/evolve/fitness.rs`), without
+the grouping by topology, and removed the file and the two benches named below.
 
 `src/multithreading/EvaluationScheduling.ts` orders the evaluation queue
 **longest-processing-time-first** (LPT): expensive creatures start early so the
@@ -900,8 +906,8 @@ NEAT-AI ships several OFF-by-default "pace levers", each with its own per-lever
 bench that measures it **in isolation**:
 
 - `bench/TrainPerGenConvergence.ts` — per-generation training depth,
-- `bench/MCMCAdvantageConvergence.ts` — MCMC mutation acceptance,
-- `bench/ParallelFitnessEvaluation.ts` — parallel fitness evaluation.
+- `bench/ParallelFitnessEvaluation.ts` — parallel fitness evaluation (removed by
+  Issue #4506; `bench/PopulationScoring.ts` measures scoring now).
 
 What was missing was a **single experiment** running the _same_ fixed problem
 under multiple lever configurations so "which should we turn on?" could be
@@ -913,16 +919,11 @@ answered with data instead of intuition.
 It builds one fixed supervised problem (a small dense network learning a fixed
 logistic mapping, identical seeded initial population and dataset) and evolves
 it under a matrix of configurations, reporting generations-to-`targetError`,
-wall-clock, and best error for each. Where a lever has a real production
-entrypoint, the harness calls it directly so the comparison measures library
-behaviour rather than a stand-in:
-
-- `mcmc` → `metropolisHastingsAccept` (`@neat/MetropolisHastings.ts`).
-
-`plateauDetection` is modelled directly (window-based stall detection plus
-random-immigrant injection). The run is pure measurement — **no
-production/runtime code is changed**. `generationsToTarget` and `bestError` are
-fully reproducible across runs; only wall-clock varies.
+wall-clock, and best error for each. Both levers are modelled in the harness:
+`mcmc` as a cooling Metropolis-Hastings rule, and `plateauDetection` as
+window-based stall detection plus random-immigrant injection. The run is pure
+measurement — **no production/runtime code is changed**. `generationsToTarget`
+and `bestError` are fully reproducible across runs; only wall-clock varies.
 
 ```mermaid
 flowchart LR

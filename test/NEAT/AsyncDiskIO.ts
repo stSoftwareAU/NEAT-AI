@@ -1,13 +1,11 @@
 /**
- * Issue #2275 - Test async disk I/O optimisations for writeScores and
- * writeCreatures.
+ * Issue #2275 - Test async disk I/O optimisations for writeScores.
  *
- * Verifies that the async implementations produce identical output to the
- * original synchronous versions.
+ * Verifies that the async implementation produces identical output to the
+ * original synchronous version.
  */
 
-import { assert, assertEquals } from "@std/assert";
-import { ensureDirSync } from "@std/fs";
+import { assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
@@ -150,87 +148,4 @@ Deno.test("writeScores caches directory creation across creatures", async () => 
   } finally {
     await Deno.remove(tmpDir, { recursive: true });
   }
-});
-
-Deno.test(
-  "compact JSON checkpoint files round-trip correctly",
-  () => {
-    const tmpDir = Deno.makeTempDirSync({ prefix: "neat_async_checkpoint_" });
-    const checkpointDir = `${tmpDir}/checkpoint`;
-    ensureDirSync(checkpointDir);
-
-    try {
-      const creature = new Creature(3, 1, { layers: [{ count: 5 }] });
-      creatureValidate(creature);
-      creature.score = 42.5;
-
-      // Verify compact JSON (no indentation) round-trips correctly
-      const json = creature.exportJSON();
-      const compactJson = JSON.stringify(json);
-
-      ensureDirSync(checkpointDir);
-      Deno.writeTextFileSync(`${checkpointDir}/1.json`, compactJson);
-
-      // Read back and verify it's valid
-      const readBack = Deno.readTextFileSync(`${checkpointDir}/1.json`);
-      const parsed = JSON.parse(readBack);
-
-      // Verify the creature can be loaded from the compact JSON
-      const restored = Creature.fromJSON(parsed);
-      assert(restored, "Creature should load from compact JSON");
-      assertEquals(
-        restored.neurons.length,
-        creature.neurons.length,
-        "Neuron count should match",
-      );
-      assertEquals(
-        restored.synapses.length,
-        creature.synapses.length,
-        "Synapse count should match",
-      );
-    } finally {
-      Deno.removeSync(tmpDir, { recursive: true });
-    }
-  },
-);
-
-Deno.test("compact JSON is valid and round-trips correctly", () => {
-  const creature = new Creature(5, 3, {
-    layers: [{ count: 10 }, { count: 5 }],
-  });
-  creatureValidate(creature);
-  creature.score = -12.345;
-
-  const json = creature.exportJSON();
-
-  // Compact (no indentation)
-  const compact = JSON.stringify(json);
-
-  // Pretty-print (original approach)
-  const pretty = JSON.stringify(json, null, 1);
-
-  // Both should parse to identical objects
-  const parsedCompact = JSON.parse(compact);
-  const parsedPretty = JSON.parse(pretty);
-
-  assertEquals(
-    JSON.stringify(parsedCompact),
-    JSON.stringify(parsedPretty),
-    "Compact and pretty JSON should parse to identical objects",
-  );
-
-  // Both should produce valid creatures
-  const fromCompact = Creature.fromJSON(parsedCompact);
-  const fromPretty = Creature.fromJSON(parsedPretty);
-
-  assertEquals(
-    fromCompact.neurons.length,
-    fromPretty.neurons.length,
-    "Neuron count should match",
-  );
-  assertEquals(
-    fromCompact.synapses.length,
-    fromPretty.synapses.length,
-    "Synapse count should match",
-  );
 });

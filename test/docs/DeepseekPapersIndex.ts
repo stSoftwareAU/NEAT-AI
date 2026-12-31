@@ -15,9 +15,8 @@ import { createBackPropagationConfig } from "../../src/propagate/BackPropagation
 const REPO_ROOT = new URL("../../", import.meta.url);
 
 const REQUIRED_ARTEFACTS = [
-  // GRPO advantage signal — Issue #2527
-  "bench/MCMCAdvantageConvergence.ts",
-  "test/NEAT/GroupRelativeAdvantage.ts",
+  // GRPO advantage signal — Issue #2527, in Rust since #4506
+  "neat-ai/src/mutation/acceptance.rs",
   // Engram subnetwork hash index — Issue #2531
   "test/discovery/SubnetworkHashIndex.ts",
 ] as const;

@@ -1,10 +1,10 @@
 /**
- * Shared fixtures for the native-vs-TypeScript dataset scoring tests
+ * What the tests share that compare the scorer program with the library
  * (Issue #3854).
  *
  * Everything here is deterministic: a hand-written creature with fixed weights
- * and a seeded dataset, so a parity comparison between the two engines is a
- * statement about the engines and never about the fixture.
+ * and a seeded dataset, so a parity comparison between the two is a
+ * statement about them and never about the fixture.
  */
 import { Creature } from "@creature";
 import { makeDataDir } from "@architecture/DataSet.ts";
@@ -218,8 +218,8 @@ export function liveScorerConfig(
   };
 }
 
-/** The same config with the native path switched off — the TypeScript engine. */
-export function typescriptScorerConfig(
+/** The same config with the program switched off, so the library scores. */
+export function libraryScorerConfig(
   binaryPath: string,
 ): RequiredRustScorerConfig {
   return { ...liveScorerConfig(binaryPath), enabled: false };

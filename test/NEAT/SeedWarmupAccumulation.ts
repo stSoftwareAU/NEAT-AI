@@ -121,6 +121,7 @@ async function assertStructuralLockActive(
     setRandomNumberGenerator(createSeededRng(123));
     const config = createNeatConfig({
       populationSize: 10,
+      mutationRate: 1,
       mutation: [
         ...Mutation.FFW,
         ...Mutation.ALL.filter((m) =>
@@ -129,14 +130,21 @@ async function assertStructuralLockActive(
       ],
       feedbackLoop: true,
     });
+    const neat = new Neat(INPUTS, OUTPUTS, { populationSize: POP }, []);
+    neat.warmupGenerations = warmupGenerations;
+    neat.currentGeneration = generation;
     const mutator = new Mutator(config);
-    mutator.setWarmupContext(warmupGenerations, generation);
-    const creature = new Creature(INPUTS, OUTPUTS, { layers: [{ count: 8 }] });
+    mutator.round = { growing: neat.isWarmingUp() };
     for (let i = 0; i < 200; i++) {
-      const method = mutator.selectMutationMethod(creature);
+      mutator.mutate([
+        new Creature(INPUTS, OUTPUTS, { layers: [{ count: 8 }] }),
+      ]);
+    }
+    const { operators } = mutator.finish([]);
+    for (const [name, { proposed }] of Object.entries(operators)) {
       assert(
-        !WARMUP_BLOCKED.has(method.name),
-        `warm-up must not select structural mutation ${method.name}`,
+        !WARMUP_BLOCKED.has(name) || proposed === 0,
+        `warm-up must not select structural mutation ${name}`,
       );
     }
   }

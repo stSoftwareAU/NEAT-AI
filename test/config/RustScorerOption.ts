@@ -1,155 +1,91 @@
 /**
- * `NeatOptions.rustScorer` precedence (Issue #3865).
+ * Where the settings of the scorer program come from (Issues #3865, #3871): an
+ * option beats the environment, which beats what is usual.
  *
- * The Rust scorer used to be reachable only through `NEAT_AI_RUST_SCORER_*`.
- * Now it is an option, and the rule the resolver must hold is:
- * **an explicit option beats the environment, and the environment beats the
- * built-in default.**
- *
- * The dangerous direction is the first one. If the environment could override
- * an explicit `rustScorer: { enabled: false }`, the native path would switch on
- * for an embedder who asked for it off — and every score it produced would
- * still look plausible. Both directions are therefore asserted independently,
- * plus the no-op case: with no `rustScorer` key the resolved config must equal
- * `getEnvRustScorerConfig()` exactly.
- *
- * The resolver reads the real process environment, and `deno test --parallel`
- * shares one environment across every test file, so each case is resolved in a
- * child process whose environment starts cleared (Issue #3234). That also makes
- * the "unset" case genuinely unset whatever the parent lane exported —
- * `quality.sh` exports `NEAT_AI_RUST_SCORER_ENABLED` on the native lane.
+ * All tests share one environment, so a child process looks these up. `quality.sh`
+ * sets some of the variables, and the child starts without them.
  */
-import { assert, assertEquals } from "@std/assert";
+import { assertEquals, assertStringIncludes } from "@std/assert";
+import type { RequiredRustScorerConfig } from "@config/RustScorerConfig.ts";
 
-/** Everything one child process resolves, in a single round trip. */
-interface ResolvedCases {
-  /** No env, no option — the built-in default. */
-  defaultEnabled: boolean;
-  /** No env, explicit `enabled: true` — option over default. */
-  optionOverDefault: boolean;
-  /** `NEAT_AI_RUST_SCORER_ENABLED=1`, no option — env over default. */
-  envOverDefault: boolean;
-  /** `NEAT_AI_RUST_SCORER_ENABLED=1` plus explicit `enabled: false`. */
-  optionOverEnv: boolean;
-  /** With no option, `createNeatConfig` resolves to the env config verbatim. */
-  configAbsentMatchesEnv: boolean;
-  /** A partial option leaves untouched fields on their env values. */
-  partialKeepsEnvBinaryPath: string;
-  /** The process-level env cache must not absorb a per-run option. */
-  envCacheStillEnabled: boolean;
-  /** A string `timeoutMs` (CLI shape) is coerced, not carried through. */
-  coercedTimeoutMs: number;
-}
-
-/**
- * Resolve every case in one child process with a cleared environment.
- *
- * Mutating `Deno.env` is safe there precisely because the process is
- * disposable and single-threaded.
- */
-async function resolveCases(): Promise<ResolvedCases> {
-  const code = `import {
-  __resetRustScorerBridgeForTests,
-  getEnvRustScorerConfig,
-} from "./src/score/RustScorerBridge.ts";
-import { createNeatConfig } from "./mod.ts";
+type Settings = Record<string, string>;
+type Outcome = Partial<RequiredRustScorerConfig> & { refused?: string };
 
 const ENABLED = "NEAT_AI_RUST_SCORER_ENABLED";
 const BINARY = "NEAT_AI_RUST_SCORER_BINARY_PATH";
-const resolved = (rustScorer) => createNeatConfig({ rustScorer }).rustScorer;
+const STRICT = "NEAT_AI_RUST_SCORER_STRICT";
 
-// ── layer 1: nothing set anywhere ─────────────────────────────────────────
-Deno.env.delete(ENABLED);
-Deno.env.delete(BINARY);
-__resetRustScorerBridgeForTests();
-
-const out = {};
-out.defaultEnabled = resolved().enabled;
-out.optionOverDefault = resolved({ enabled: true }).enabled;
-out.coercedTimeoutMs = resolved({ timeoutMs: "1500" }).timeoutMs;
-
-// ── layer 2: environment set ──────────────────────────────────────────────
-Deno.env.set(ENABLED, "1");
-Deno.env.set(BINARY, "/opt/env/rust_scorer");
-__resetRustScorerBridgeForTests();
-
-out.envOverDefault = resolved().enabled;
-out.optionOverEnv = resolved({ enabled: false }).enabled;
-out.partialKeepsEnvBinaryPath =
-  resolved({ enabled: true }).binaryPath;
-out.configAbsentMatchesEnv =
-  JSON.stringify(createNeatConfig({}).rustScorer) ===
-    JSON.stringify(getEnvRustScorerConfig());
-
-// A per-run option must never be written back into the process-level env
-// cache — the next run would inherit it.
-out.envCacheStillEnabled = getEnvRustScorerConfig().enabled;
-
-console.log(JSON.stringify(out));`;
-
-  const passThrough: Record<string, string> = {};
-  for (
-    const key of ["PATH", "HOME", "DENO_DIR", "TMPDIR", "NEAT_AI_LIB_PATH"]
-  ) {
-    const value = Deno.env.get(key);
-    if (value !== undefined) passThrough[key] = value;
+/** What each pair of variables and options comes to. */
+async function resolve(cases: [Settings, unknown][]): Promise<Outcome[]> {
+  const code = `import { createNeatConfig } from "./mod.ts";
+const found = ${JSON.stringify(cases)}.map(([variables, rustScorer]) => {
+  for (const name of ${JSON.stringify([ENABLED, BINARY, STRICT])}) {
+    Deno.env.delete(name);
   }
-  const command = new Deno.Command(Deno.execPath(), {
-    args: ["eval", "--config", "./deno.json", code],
-    env: passThrough,
-    clearEnv: true,
-    stdout: "piped",
-    stderr: "piped",
-  });
-  const { code: status, stdout, stderr } = await command.output();
-  const out = new TextDecoder().decode(stdout).trim();
-  assertEquals(status, 0, `child failed: ${new TextDecoder().decode(stderr)}`);
-  return JSON.parse(out.split("\n").at(-1)!);
+  for (const pair of Object.entries(variables)) Deno.env.set(...pair);
+  try {
+    return createNeatConfig({ rustScorer: rustScorer ?? undefined }).rustScorer;
+  } catch (error) {
+    return { refused: String(error) };
+  }
+});
+console.log(JSON.stringify(found));`;
+  const kept = ["PATH", "HOME", "DENO_DIR", "TMPDIR", "NEAT_AI_LIB_PATH"];
+  const { code: status, stdout, stderr } = await new Deno.Command(
+    Deno.execPath(),
+    {
+      args: ["eval", "--config", "./deno.json", code],
+      env: Object.fromEntries(
+        kept.flatMap((name) => {
+          const value = Deno.env.get(name);
+          return value === undefined ? [] : [[name, value]];
+        }),
+      ),
+      clearEnv: true,
+      stdout: "piped",
+      stderr: "piped",
+    },
+  ).output();
+  const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes).trim();
+  assertEquals(status, 0, text(stderr));
+  return JSON.parse(text(stdout).split("\n").at(-1)!);
 }
 
-const cases = await resolveCases();
-
-Deno.test("rustScorer: an explicit option beats the environment", () => {
+Deno.test("an option beats the environment, which beats what is usual", async () => {
+  const both = { [ENABLED]: "1", [BINARY]: "/opt/scorer" };
+  const found = await resolve([
+    [{}, null],
+    [{}, { enabled: true, timeoutMs: "1500" }],
+    [both, null],
+    [both, { enabled: false }],
+    // The options of one run say nothing about the next.
+    [both, null],
+  ]);
   assertEquals(
-    cases.optionOverEnv,
-    false,
-    "rustScorer.enabled:false must survive NEAT_AI_RUST_SCORER_ENABLED=1",
+    found.map(({ enabled, binaryPath }) => [enabled, binaryPath]),
+    [
+      [false, "rust_scorer"],
+      [true, "rust_scorer"],
+      [true, "/opt/scorer"],
+      [false, "/opt/scorer"],
+      [true, "/opt/scorer"],
+    ],
   );
+  assertEquals(found[1].timeoutMs, 1500, "a number may come as text");
 });
 
-Deno.test("rustScorer: the environment beats the built-in default", () => {
-  assertEquals(cases.defaultEnabled, false, "the built-in default is off");
-  assertEquals(
-    cases.envOverDefault,
-    true,
-    "NEAT_AI_RUST_SCORER_ENABLED=1 still enables the scorer",
+Deno.test("NEAT_AI_RUST_SCORER_STRICT can no longer be off", async () => {
+  const off = ["0", "false", "FALSE", "no", " No "];
+  const other = ["1", "true", "yes", "", "   ", "maybe"];
+  const found = await resolve(
+    [...off, ...other].map((value) => [{ [STRICT]: value }, null]),
   );
-});
-
-Deno.test("rustScorer: an absent option resolves to the env config unchanged", () => {
-  assert(
-    cases.configAbsentMatchesEnv,
-    "config.rustScorer must equal getEnvRustScorerConfig() when unset",
-  );
-});
-
-Deno.test("rustScorer: a partial option leaves the other fields on env", () => {
+  for (const { refused } of found.slice(0, off.length)) {
+    assertStringIncludes(refused ?? "", "ConfigurationError");
+    assertStringIncludes(refused ?? "", "#3871");
+  }
   assertEquals(
-    cases.partialKeepsEnvBinaryPath,
-    "/opt/env/rust_scorer",
-    "binaryPath was not overridden, so it keeps its env value",
-  );
-  assertEquals(
-    cases.coercedTimeoutMs,
-    1500,
-    "a CLI-shaped string timeoutMs is coerced to a number",
-  );
-});
-
-Deno.test("rustScorer: a per-run option never pollutes the env cache", () => {
-  assertEquals(
-    cases.envCacheStillEnabled,
-    true,
-    "resolving an option must not write back into the memoised env layer",
+    found.slice(off.length).map(({ refused }) => refused),
+    other.map(() => undefined),
   );
 });

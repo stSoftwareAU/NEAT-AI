@@ -95,19 +95,12 @@ At **warning level** (70%), the monitor halves the WASM activation cache and
 evicts the oldest quarter of entries. At **critical level** (85%), it reduces
 the cache to a single entry and clears the compilation cache.
 
-Because worker isolates keep their own WASM heaps and some retainers are
-process-global, the same responses also reach beyond the main-thread caches
-(Issue #3431):
+**Critical level** also clears the shared discovery subnetwork index, which
+otherwise survives across generations and repeated `evolveDir` calls (Issue
+#3431). The diagnostic snapshot line reports its size as `subnetworkIndex=<n>`.
 
-- **Both levels** broadcast the reduced caps to every live worker isolate via
-  `WorkerHandler.configureCache`, so worker WASM caches shrink in step with the
-  main thread rather than climbing unchecked.
-- **Critical level** additionally clears the shared discovery subnetwork index,
-  which otherwise survives across generations and repeated `evolveDir` calls.
-
-The diagnostic snapshot line appends `subnetworkIndex=<n>` and `workers=<n>`
-fields, reporting these previously-invisible retainers so backoff decisions can
-see the real memory holder.
+The threads of a run (Issue #4502) hold no WASM and nothing on the V8 heap, so
+there is nothing of theirs to evict.
 
 > **Thresholds are measured against the real V8 heap limit** (`heap_size_limit`,
 > i.e. `--max-old-space-size`), **not** the dynamically-committed `heapTotal`
@@ -426,9 +419,11 @@ creature below. It does **not** identify the code that spins.
     --v8-flags=--max-old-space-size=2163,--trace-gc repro_4069_gc_thrash.ts < /dev/null
   ```
 
-- Run A had no `libneat_ai_backpropagation`, so every training task failed at
-  once. Run B set `NEAT_AI_BACKPROP_LIB_PATH` to a release build of
-  NEAT-AI-Backpropagation 0.1.47, so training ran through the FFI.
+- Training still had a library of its own, `libneat_ai_backpropagation`, at the
+  time (it is in `libneat_ai` since Issue #4620). Run A had none, so every
+  training task failed at once. Run B set `NEAT_AI_BACKPROP_LIB_PATH` to a
+  release build of NEAT-AI-Backpropagation 0.1.47, so training ran through the
+  FFI.
 
 ### Evidence
 
@@ -454,10 +449,10 @@ creature below. It does **not** identify the code that spins.
   is a CPU-bound loop on the main thread that allocates nothing.
 - **Timers did not fire on the single-thread path during these measurements.**
   At the time, `threads: 1` used `MockWorker`s on the main thread and the native
-  trainer was called with `nonblocking: false`. Since Issues #4126 and #4241,
-  `evolveDir` uses a real worker even with `threads: 1`, and awaits native
-  training there. The 5 s heartbeat logged nothing during run A's 130 healthy
-  seconds, and in run B it fired only after `evolveDir` returned:
+  trainer was called with `nonblocking: false`. Since Issue #4502 training runs
+  on a thread of the library even with `threads: 1`, and is awaited. The 5 s
+  heartbeat logged nothing during run A's 130 healthy seconds, and in run B it
+  fired only after `evolveDir` returned:
   `[  363.2s] [heartbeat] heap=1003MB lag=358192ms`. During those measurements,
   `setInterval` polls — including the first-generation bound's — could not run
   while synchronous training held the main thread, whether or not GC was

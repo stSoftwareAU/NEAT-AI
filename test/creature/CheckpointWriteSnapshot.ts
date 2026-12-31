@@ -46,18 +46,23 @@ async function checkReorder(
   try {
     const population = buildPopulation(SIZE);
     const expected = population.map((_, i) => `m${i}`).sort();
-    let calls = 0;
-    const writeTextFile = (path: string, text: string): Promise<void> => {
-      if (calls++ === 0) reorder(population);
-      return Deno.writeTextFile(path, text);
+    // The last of the first batch: the others are exported after the reorder.
+    const member = population[1];
+    const exportJSON = member.exportJSON.bind(member);
+    let reordered = 0;
+    member.exportJSON = () => {
+      reordered++;
+      reorder(population);
+      return exportJSON();
     };
 
     await writeCreatures(
       { population, warmupGenerations: 0, currentGeneration: 0 },
       dir,
-      { batchSize: 2, writeTextFile },
+      { batchSize: 2 },
     );
 
+    assertEquals(reordered, 1);
     assertEquals(
       await writtenMembers(dir),
       expected,

@@ -10,13 +10,14 @@ import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { ParallelBreeding } from "@breed/ParallelBreeding.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import { Creature } from "@creature";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
+import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import { Genus } from "@neat/Genus.ts";
 import {
   createSeededRng,
   getRandomNumberGenerator,
   setRandomNumberGenerator,
 } from "@utils/RandomNumberGenerator.ts";
+import { TestWorker } from "../_worker.ts";
 
 /** Two creatures that share no hidden neuron. */
 function unalikeParents(): Genus {
@@ -63,10 +64,9 @@ for (const where of ["on the main thread", "in a worker"]) {
   Deno.test(`breeding crosses unalike parents as two species, ${where}`, async () => {
     const dir = await Deno.makeTempDir();
     const workers = where === "in a worker"
-      ? [new WorkerHandler(dir, "MSE", false)]
+      ? [new TestWorker(dir, "MSE")]
       : undefined;
     try {
-      await Promise.all(workers?.map((one) => one.waitUntilReady()) ?? []);
       const planted = await plantedIn({}, workers);
       assert(planted > 5, `only ${planted} of 40 children`);
       const off = { interSpeciesCrossoverThreshold: 0 };
