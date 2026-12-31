@@ -123,8 +123,12 @@ fn a_run_that_fails_still_has_its_best_creature() {
     std::fs::write(data.path(), "").unwrap();
     let (_, ended) = read(&evolution);
     let failure = ended.result.unwrap_err();
+    // Which one depends on whether the folder or a file in it was read next.
     assert!(
-        matches!(&failure, Failure::Error(Error::Data { .. })),
+        matches!(
+            &failure,
+            Failure::Error(Error::Data { .. } | Error::File { .. })
+        ),
         "{failure:?}"
     );
     assert!(ended.best.is_some());
