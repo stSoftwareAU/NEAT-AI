@@ -99,7 +99,7 @@ delegation was prohibited.
   to any candidate (for example, no creature given) still returns `Err`. —
   evidence: `neat-ai/src/tuning/tuner.rs`,
   `neat-ai/src/tuning/tuner/tests.rs::a_candidate_that_cannot_be_made_whole_leaves_the_others`,
-  `a_smaller_creature_that_cannot_be_made_whole_is_left_out`, and
+  `neat-ai/src/tuning/tuner/tests.rs::a_smaller_creature_that_cannot_be_made_whole_is_left_out`, and
   `neat-ai/src/calls/tuning/tests.rs::a_bad_round_is_fatal_even_after_candidate_refusals`.
 - **met** — Regression test (Rust, `tuning/tuner.rs` tests): build a
   fittest/previous pair where one candidate's `repair()` is refused, for example
