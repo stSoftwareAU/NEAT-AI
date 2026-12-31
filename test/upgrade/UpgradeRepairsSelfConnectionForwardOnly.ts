@@ -2,7 +2,7 @@ import { assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { Synapse } from "@architecture/Synapse.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
-import { prepareCreatureForBreeding, upgrade } from "@upgrade/Upgrade.ts";
+import { upgrade } from "@upgrade/Upgrade.ts";
 
 /**
  * Issue #2139: Old v1.x/v2.x creatures can contain self-connection synapses
@@ -12,7 +12,7 @@ import { prepareCreatureForBreeding, upgrade } from "@upgrade/Upgrade.ts";
  *
  * The GRQ-18 log shows this exact scenario: v1.0.0 and v2.0.0 creatures with
  * self-connections cause an uncaught ValidationError in
- * `prepareCreatureForBreeding()` → `validateFourX()`, killing the worker.
+ * `upgrade()` → `validateFourX()`, killing the worker.
  */
 
 Deno.test("validateFourX repairs self-connection synapses in forward-only creatures", () => {
@@ -30,8 +30,8 @@ Deno.test("validateFourX repairs self-connection synapses in forward-only creatu
     b,
   ) => (a.from === b.from ? a.to - b.to : a.from - b.from));
 
-  // prepareCreatureForBreeding must repair, not crash.
-  const prepared = prepareCreatureForBreeding(creature);
+  // upgrade must repair, not crash.
+  const prepared = upgrade(creature);
 
   // Self-connection must be gone.
   const selfConns = prepared.synapses.filter((s) => s.from === s.to);
@@ -70,7 +70,7 @@ Deno.test("upgrade() repairs self-connection in pre-4.x creature loaded as forwa
   assertEquals(upgraded.forwardOnly, true);
 });
 
-Deno.test("prepareCreatureForBreeding repairs multiple self-connections", () => {
+Deno.test("upgrade repairs multiple self-connections", () => {
   // Build a creature with multiple hidden neurons.
   const creature = new Creature(3, 1, { layers: [{ count: 3 }] });
   creature.semanticVersion = "4.0.0";
@@ -89,7 +89,7 @@ Deno.test("prepareCreatureForBreeding repairs multiple self-connections", () => 
   ) => (a.from === b.from ? a.to - b.to : a.from - b.from));
 
   // Must not crash.
-  const prepared = prepareCreatureForBreeding(creature);
+  const prepared = upgrade(creature);
 
   // All self-connections must be removed.
   const selfConns = prepared.synapses.filter((s) => s.from === s.to);

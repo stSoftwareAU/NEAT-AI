@@ -217,16 +217,6 @@ function tryUpgradeToFour(creature: Creature): Creature {
 }
 
 /**
- * Prepare a shallow-cloned parent for breeding.
- *
- * All creatures are 4.x — the upgrade is a one-time load-from-disk operation.
- */
-export function prepareCreatureForBreeding(creature: Creature): Creature {
-  validateFourX(creature);
-  return creature;
-}
-
-/**
  * Legacy upgrade pipeline — load-from-disk only.
  *
  * Upgrades a creature from pre-4.x formats to the current version. This should

@@ -210,16 +210,6 @@ let compactCreatureFn: ((request: string) => string) | null = null;
 // out), with its random numbers from the callback.
 type MutateCreatureFn = (request: string, random: () => number) => string;
 let mutateCreatureFn: MutateCreatureFn | null = null;
-/** Two parents in, their child out: each as JSON, with synapses beside it. */
-export type BreedFn = (
-  request: string,
-  motherSynapses: Float64Array,
-  fatherSynapses: Float64Array,
-  random: () => number,
-  uuid: () => string,
-  // `synapses` frees the answer, so read `json` first.
-) => { readonly json: string; synapses(): Float64Array };
-let breedFn: BreedFn | null = null;
 /** Issue #4488 - what core sets a training run up with. */
 export type TrainingSupport = Pick<
   WasmModule,
@@ -346,7 +336,6 @@ function assignFunctionPointers(module: WasmModule): void {
   // Issue #4453 - one mutation of a whole creature
   mutateCreatureFn = module.mutate_creature_turn;
   // Issue #4479 - the child of two parents
-  breedFn = module.breed;
   // Issue #4490 - what a creature remembers of its past changes
   // Issue #4488 - what core sets a training run up with
   trainingSupport = module;
@@ -734,11 +723,6 @@ export function getPruneNeuronFn(): typeof pruneNeuronFn {
 /** Issue #4453 - core's `mutate_creature_turn`. `null` until the bundle loads. */
 export function getMutateCreatureFn(): MutateCreatureFn | null {
   return mutateCreatureFn;
-}
-
-/** Issue #4479 - core's `breed`. `null` until the bundle loads. */
-export function getBreedFn(): BreedFn | null {
-  return breedFn;
 }
 
 /** Issue #4488 - what core sets a training run up with. `null` until the bundle loads. */

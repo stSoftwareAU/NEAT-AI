@@ -128,7 +128,7 @@ export {
   type TopologyExportSynapse,
 } from "@wasm/WasmTopologyExport.ts";
 
-// Issue #2636 - Producer-side compile gate (mutate/breed reject bad topologies)
+// Issue #2636 - Producer-side compile gate (CRISPR, checkpoints and seeds)
 // Issue #2685 - Producer-step attribution helpers
 export {
   ensureProducerOutputCompiles,

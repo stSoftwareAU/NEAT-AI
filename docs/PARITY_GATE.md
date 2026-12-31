@@ -25,7 +25,7 @@ flowchart LR
     Pin["deno.json<br/>neatCore.rev (SHA)"] --> S1["Step 1<br/>Core dependency policy<br/>CoreDependencyPolicy.ts"]
     S1 --> S2["Step 2<br/>./build.sh<br/>sync wasm_activation/pkg"]
     S2 --> S3["Step 3<br/>Rust library<br/>cargo build + cargo test"]
-    S3 --> S4["Step 4<br/>TS ↔ Rust parity tests<br/>WasmJsScoreParity + MSE<br/>+ CreatureRustRoundTrip<br/>+ RustMutationParity<br/>+ RustAlignmentParity<br/>+ RustCrossoverParity<br/>+ ParentPairs<br/>+ FineTuneCooperative<br/>+ Genus, Species<br/>+ SpeciesStatistics<br/>+ SpeciesPlateauDetector<br/>+ ImproveSquashScan<br/>+ ImproveSquashCombine<br/>+ TacitKnowledge<br/>+ RecordDirectoryAnalysisOutcome<br/>+ DiscoveryRunner<br/>+ DiscoveryReplayRunner<br/>+ TrainingLifecycleParity"]
+    S3 --> S4["Step 4<br/>TS ↔ Rust parity tests<br/>WasmJsScoreParity + MSE<br/>+ CreatureRustRoundTrip<br/>+ RustMutationParity<br/>+ EvolveRun<br/>+ Genus, FitnessSharing<br/>+ PerTaskTrainingTimeout<br/>+ ImproveSquashScan<br/>+ ImproveSquashCombine<br/>+ TacitKnowledge<br/>+ RecordDirectoryAnalysisOutcome<br/>+ DiscoveryRunner<br/>+ DiscoveryReplayRunner<br/>+ TrainingLifecycleParity"]
     S4 --> Pass{"all pass?"}
     Pass -- "yes" --> Sign["Sign-off / release"]
     Pass -- "no" --> Block["Block repin<br/>(see Failure response)"]
@@ -115,7 +115,6 @@ NEAT_AI_LIB_PATH="$PWD/target/release" deno test \
   test/costs/MSE.ts \
   test/creature/CreatureRustRoundTrip.ts \
   test/mutate/RustMutationParity.ts \
-  test/breed/RustCrossoverParity.ts \
   test/creature/EvolveRun.ts \
   test/NEAT/Genus.ts \
   test/breed/FitnessSharing.ts \
@@ -151,10 +150,6 @@ Runs the TypeScript-side tests that cross the native boundary:
   The `SUB_BACK_CONN` creatures and draws are as recorded, but their answers
   were changed on purpose, because the TypeScript operator removed forward
   connections (Issue #4464).
-- `test/breed/RustCrossoverParity.ts` — the children the TypeScript made of 90
-  pairs of small parents, recorded with their random draws and new UUIDs before
-  the code moved to `neat-core`. Asserts that the Rust makes the same child from
-  the same draws and UUIDs, and uses no more and no fewer of them (Issue #4479).
 - `test/creature/EvolveRun.ts` — what this side adds to a run of evolution,
   which is in the `neat-ai` crate (Issue #4506): how a failure reaches the
   caller, that the best creature so far is kept, that the threads for episodes
@@ -263,9 +258,8 @@ evaluation or damage an entry.
 > (Issues #2415, #2416), the parity gate compares the WASM scoring path
 > (`WasmJsScoreParity.ts`), the MSE cost surface (`MSE.ts`), the loading and
 > saving of a creature (`CreatureRustRoundTrip.ts`), the mutation operators
-> (`RustMutationParity.ts`), the making of a child (`RustCrossoverParity.ts`), a
-> run of evolution (`EvolveRun.ts`), the species (`Genus.ts`,
-> `FitnessSharing.ts`), the deadline of a training
+> (`RustMutationParity.ts`), a run of evolution (`EvolveRun.ts`), the species
+> (`Genus.ts`, `FitnessSharing.ts`), the deadline of a training
 > (`PerTaskTrainingTimeout.ts`), Intelligent Design (`ImproveSquashScan.ts`,
 > `ImproveSquashCombine.ts`, `TacitKnowledge.ts`), the discovery search
 > (`RecordDirectoryAnalysisOutcome.ts`), whole discovery cycles and replays

@@ -12,6 +12,8 @@ mod outcomes;
 mod pairing;
 mod retry;
 mod step;
+#[cfg(test)]
+mod tests;
 mod tuner;
 
 pub use generation::{Generation, Member, Partner, Peers, Remembering};

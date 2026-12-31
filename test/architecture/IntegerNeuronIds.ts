@@ -147,25 +147,3 @@ Deno.test("Serialisation: public export is uuid-only; round-trip preserves wire 
     }
   }
 });
-
-Deno.test("Breeding offspring uses integer neuron IDs", async () => {
-  const { Offspring } = await import("../../src/architecture/Offspring.ts");
-
-  const mum = new Creature(2, 1, {
-    layers: [{ count: 2, squash: "TANH" }],
-  });
-  const dad = new Creature(2, 1, {
-    layers: [{ count: 2, squash: "TANH" }],
-  });
-
-  const child = Offspring.breed(mum, dad);
-  if (child) {
-    for (const neuron of child.neurons) {
-      assertEquals(
-        typeof neuron.id,
-        "number",
-        `Offspring neuron should have numeric id, got ${typeof neuron.id}`,
-      );
-    }
-  }
-});

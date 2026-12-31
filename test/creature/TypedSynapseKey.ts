@@ -12,7 +12,6 @@ import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
 import { compareSynapses } from "@architecture/SynapseKey.ts";
-import { Offspring } from "@architecture/Offspring.ts";
 import { mergeDuplicateSynapses } from "@compact/SynapsePruning.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
@@ -370,34 +369,6 @@ Deno.test("typed key: MOD_SQUASH off a shared-source IF does not duplicate the p
   creatureValidate(creature);
   creature.DEBUG = true;
   creature.exportJSON();
-});
-
-Deno.test("typed key: breeding carries both roles into the offspring", async () => {
-  await initWasmForTests();
-  const mum = Creature.fromJSON(sharedBranchIf());
-  const dad = Creature.fromJSON(sharedBranchIf());
-  // Give the parents distinct weights so crossover has something to choose.
-  for (const synapse of dad.synapses) synapse.weight += 0.1;
-  mum.score = 1;
-  dad.score = 0.9;
-
-  // Offspring.breed drops clones (`childUUID === parent.uuid`). These parents
-  // share topology, so a roll that copies every neuron from one side is a
-  // clone — retry until crossover actually mixes.
-  let child = Offspring.breed(mum, dad);
-  for (let attempt = 0; attempt < 32 && child === undefined; attempt++) {
-    child = Offspring.breed(mum, dad);
-  }
-  assert(child !== undefined, "breed produced no offspring");
-  creatureValidate(child);
-
-  const shared = indexOf(child, "shared");
-  const gate = indexOf(child, "gate");
-  assertEquals(
-    child.getSynapses(shared, gate).map((s) => s.type),
-    ["negative", "positive"],
-    "crossover must key by (from, to, type), not the pair",
-  );
 });
 
 Deno.test("typed key: mergeDuplicateSynapses coalesces by target, not blindly", async () => {

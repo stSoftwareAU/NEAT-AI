@@ -5,7 +5,7 @@
  * `validate_structural_integrity`, ...) occasionally trap with
  * `RuntimeError: memory access out of bounds` on a malformed evolved
  * creature. The previous flow let that trap escape uncaught all the way
- * out of `Offspring.breed`, terminating long `Creature.evolveRL()` runs.
+ * of the breeding, terminating long `Creature.evolveRL()` runs.
  *
  * `withWasmTrapGuard` in `WasmTopologyOps.ts` catches the trap at the
  * WASM boundary and re-throws it as a typed `TopologyError` so the
