@@ -52,7 +52,8 @@ flowchart TD
   tunes, breeds and mutates. One that is given up leaves no trace: the
   population of the last complete generation is kept, and saved.
 - **Fine tuning** makes no more candidates once the end time has come. It keeps
-  those that it has.
+  those that it has. One that can't be made whole is dropped with a warning, and
+  one line says how many were (`unrepairableDropped=<n>`).
 - **A training** has one deadline, fixed when it is asked for: the earliest of
   now + [`trainingTaskTimeoutMinutes`](config/TRAINING.md), the end time and the
   hard cap. Waiting for its turn does not extend it. With less than a second to

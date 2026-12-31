@@ -6,6 +6,7 @@ use super::approach;
 use super::member::Member;
 use super::state::State;
 use super::stock::Stock;
+use crate::discovery::log::Log;
 use crate::discovery::search::now;
 use crate::error::Error;
 use crate::random::Numbers;
@@ -110,8 +111,10 @@ impl State {
                     Some(with_score(found(&members, uuid)?))
                 }
             };
-            let creatures = tuning.tune(beside, random, &is_over)?;
-            tuned.extend(creatures.into_iter().map(Member::new));
+            let mut log = Log::default();
+            let creatures = tuning.tune(beside, random, &is_over, &mut log);
+            self.notes.add(log);
+            tuned.extend(creatures?.into_iter().map(Member::new));
         }
         for member in &tuned {
             stock.add(member);
