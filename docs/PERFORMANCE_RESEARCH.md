@@ -820,18 +820,14 @@ evolution pipeline at this time.
 Every benchmark cited above is backed by a script under [`bench/`](../bench/).
 The most relevant scripts are:
 
-| Topic                               | Bench script(s)                                                     |
-| ----------------------------------- | ------------------------------------------------------------------- |
-| Breeding / crossover                | `bench/BreedPerformance.ts`, `bench/ParallelBreeding.ts`            |
-| Breeding sub-phase profile          | `bench/BreedingSubPhaseProfile.ts`                                  |
-| Backprop WASM overhead              | `bench/BackpropWasmOverhead.ts`                                     |
-| Discovery timeout                   | `bench/AdaptiveDiscoveryTimeout.ts`                                 |
-| `evolveDir` per-phase profile       | `bench/EvolveDirPhaseProfile.ts`, `bench/ProfileEvolveDirPhases.ts` |
-| `evolveDir` WASM migration analysis | `bench/EvolveDirWasmMigrationAnalysis.ts`                           |
-| Production-scale evolveDir profile  | `bench/ProductionScaleEvolveDirProfile.ts`                          |
-| WASM activation                     | `bench/ActivateWasm.ts`, `bench/Activate.ts`                        |
-| Pace-lever head-to-head comparison  | `bench/EvolutionPaceLeverComparison.ts`                             |
-| Scoring a population                | `bench/PopulationScoring.ts`                                        |
+| Topic                              | Bench script(s)                              |
+| ---------------------------------- | -------------------------------------------- |
+| Breeding / crossover               | `bench/BreedPerformance.ts`                  |
+| Backprop WASM overhead             | `bench/BackpropWasmOverhead.ts`              |
+| `evolveDir` per-phase profile      | `bench/EvolveDirPhaseProfile.ts`             |
+| Production-scale evolveDir profile | `bench/ProductionScaleEvolveDirProfile.ts`   |
+| WASM activation                    | `bench/ActivateWasm.ts`, `bench/Activate.ts` |
+| Pace-lever head-to-head comparison | `bench/EvolutionPaceLeverComparison.ts`      |
 
 Run any benchmark with:
 
@@ -907,7 +903,7 @@ bench that measures it **in isolation**:
 
 - `bench/TrainPerGenConvergence.ts` — per-generation training depth,
 - `bench/ParallelFitnessEvaluation.ts` — parallel fitness evaluation (removed by
-  Issue #4506; `bench/PopulationScoring.ts` measures scoring now).
+  Issue #4506, with the TypeScript scoring that it measured).
 
 What was missing was a **single experiment** running the _same_ fixed problem
 under multiple lever configurations so "which should we turn on?" could be

@@ -10,7 +10,7 @@ use neat_core::mutate::{MutationError, MutationOperator, MutationOptions};
 use crate::Error;
 use crate::discovery::log::Log;
 use crate::js_text::{parse_float, to_fixed};
-use crate::options::{Mcmc, SquashEffectiveness};
+use crate::options::{BiasRegularisation, Mcmc, SquashEffectiveness, WeightRegularisation};
 use crate::species::Genus;
 
 mod acceptance;
@@ -90,6 +90,29 @@ pub struct Mutations {
     acceptance: Option<Acceptance>,
     squashes: Option<Squashes>,
     tally: Tally,
+}
+
+/// Limits `changes` of weights and biases as the options say.
+pub(crate) fn regularise(
+    changes: &mut MutationOptions,
+    given_weights: &WeightRegularisation,
+    given_biases: &BiasRegularisation,
+) {
+    let weights = &mut changes.weight_regularisation;
+    weights.enabled = given_weights.enabled;
+    weights.max_absolute = Some(given_weights.max_absolute_weight);
+    weights.max_change = Some(given_weights.max_weight_change);
+    weights.l2_strength = given_weights.l2_strength;
+    weights.prefer_small_changes = given_weights.prefer_small_changes;
+    weights.small_change_scale = given_weights.small_change_scale;
+
+    let biases = &mut changes.bias_regularisation;
+    biases.enabled = given_biases.enabled;
+    biases.max_absolute = Some(given_biases.max_absolute_bias);
+    biases.max_change = Some(given_biases.max_bias_change);
+    biases.l2_strength = given_biases.l2_strength;
+    biases.prefer_small_changes = given_biases.prefer_small_changes;
+    biases.small_change_scale = given_biases.small_change_scale;
 }
 
 impl Mutations {

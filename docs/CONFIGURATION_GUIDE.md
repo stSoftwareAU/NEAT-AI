@@ -61,8 +61,7 @@ when you change it".
 - **[Population sizing](./config/POPULATION.md)** — the population cap and
   fine-tune population fractions.
 - **[Workers and parallel evaluation](./config/WORKERS.md)** — thread count,
-  worker thread cap, fast/heavy worker partitioning, topology grouping, and
-  parallel evaluation concurrency.
+  worker thread cap, how many trainings run at once, and the external scorer.
 - **[Logging and reproducibility](./config/LOGGING.md)** — log cadence, log
   level, custom loggers, deterministic seeds, and the cross-cutting validation
   rules.

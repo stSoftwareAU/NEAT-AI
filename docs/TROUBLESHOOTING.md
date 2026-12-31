@@ -115,8 +115,8 @@ decision tree.
   (out-of-memory) kill; lower `--max-old-space-size`, disable `--parallel`, or
   shrink the population. →
   [Exit code 143](troubleshooting/MEMORY.md#-exit-code-143-sigterm--oom-kill).
-- **Performance degrades over long runs** — caches are not evicting; tune the
-  `MemoryMonitor` thresholds and the WASM cache size. →
+- **Performance degrades over long runs** — memory runs short; let fewer
+  trainings run at once and check the WASM cache size. →
   [Memory issues during training](troubleshooting/MEMORY.md#-memory-issues-during-training).
 - **Tuning V8 heap, leak-detection tests, or discovery memory knobs** — see the
   corresponding sections in

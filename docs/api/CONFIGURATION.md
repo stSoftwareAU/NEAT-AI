@@ -320,7 +320,8 @@ import type {
 
 Issue #1615: register an `onTrainingEvent: TrainingEventCallback` callback in
 `NeatOptions` to receive typed events for generation completion, plateau
-detection, discovery outcomes, memory pressure, and species adjustments.
+detection, discovery outcomes, and species adjustments. `MemoryPressureEvent` is
+still a type, but no run says it since Issue #4506.
 
 Issue #3779: `training_skipped` fires whenever a training dispatch is declined
 by a no-progress guard — the per-skip log line is `verbose`-only, so this event

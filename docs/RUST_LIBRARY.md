@@ -119,8 +119,11 @@ So did the budgets
 each species and of each kind of creature, and how long a run and its training
 tasks may take. Then came the breeding of a generation
 ([#4500](https://github.com/stSoftwareAU/NEAT-AI/issues/4500)): who lives on as
-they are, who breeds with whom, and in which order. The latest is the saving of
-the population ([#4504](https://github.com/stSoftwareAU/NEAT-AI/issues/4504)).
+they are, who breeds with whom, and in which order. Then the saving of the
+population ([#4504](https://github.com/stSoftwareAU/NEAT-AI/issues/4504)). Last
+came the loop itself
+([#4506](https://github.com/stSoftwareAU/NEAT-AI/issues/4506)), so a whole run
+is in the crate now.
 
 Native Rust callers use the public `training` modules: `training::run` trains a
 creature from a folder of data, and the others hold the dataset policy,
@@ -257,13 +260,16 @@ Both routes are in use today.
 - **A program comes with it.** The same command puts `neat_ai` in
   `~/.cargo/bin/`. NEAT-AI-Discovery does its GPU work in a process of its own,
   so that a failing driver cannot take the evolution down with it, and this is
-  the program that it starts. It is not meant to be run by hand.
+  the program that it starts. Run by hand, it evolves a creature without any
+  JavaScript:
+  `neat_ai evolve --creature FILE --data FOLDER --result FILE [--options FILE]`.
 - **Whole steps cross the boundary, not single operations.** A call passes
   creatures as JSON and data as directory paths, and gets JSON back. When there
   can be many creatures, each is on a line of its own, because all of them
   together can be longer than the longest text that V8 allows. The crate does
-  not call back into TypeScript in the middle of a step. Once the loop has
-  moved, its events are the only thing that crosses the other way, also as JSON.
+  not call back into TypeScript in the middle of a step. What crosses the other
+  way are the events of a run, also as JSON. `evolveRL` also gets the creatures
+  of each generation, because your environment scores them.
 - **Each step has one owner.** The PR that connects the Rust deletes the
   TypeScript for that step
   ([principle 6](ENGINEERING_PRINCIPLES.md#6-migrate-typescript--rust-incrementally-and-finish-each-step)).
@@ -275,10 +281,9 @@ Both routes are in use today.
 - **One version.** The crate and the package carry the same version number and
   the same `v<version>` tag, so one pin names both.
 
-The order follows from this. The loop moves to Rust last, in #4457, once the
-steps that it calls are Rust. Before that, the TypeScript loop calls each step
-through the routes above as it moves. From #4457 on, `evolveDir` in TypeScript
-is one call into the crate, and #4458 deletes it.
+The order follows from this. The loop moved to Rust last, in #4506, once the
+steps that it calls were Rust. `evolveDir` in TypeScript now starts a run in the
+crate and passes on what it says. #4458 deletes it.
 
 ## 📚 See also
 

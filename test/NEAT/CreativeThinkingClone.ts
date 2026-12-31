@@ -355,11 +355,6 @@ Deno.test("CreativeThinkingClone: clone UUID changes after modification", () => 
   );
 });
 
-// NOTE: Performance testing for shallowClone vs JSON clone has been moved to
-// bench/CreativeThinkingClone.ts to avoid flaky tests in CI. Unit tests run
-// in parallel, making timing measurements unreliable. Use `deno bench` for
-// performance validation.
-
 Deno.test("CreativeThinkingClone: forwardOnly flag preserved through creative thinking", () => {
   const original = new Creature(3, 2, {
     layers: [{ count: 4 }],

@@ -221,11 +221,9 @@ Drop-in API and configuration material.
   including the canonical `memetic` wire shape — array-form `weights`, empty
   array included (Issue #3814). Editing them is a coordinated cross-repo
   breaking change.
-- **[TIMEOUTS.md](TIMEOUTS.md)** — `timeoutMinutes` semantics and the absolute
-  **T+15** hard cap: the two deadlines, what each phase does at the cap (abandon
-  in-flight work, keep partial results, return the best creature), how the
-  deadline propagates from `evolveDir` to the worker clamps, and the unchanged
-  external-watchdog backstop.
+- **[TIMEOUTS.md](TIMEOUTS.md)** — what `timeoutMinutes` promises: the **T+15**
+  hard cap, the longer bound of the first generation, what a run gives up and
+  keeps at each, and the watchdog that ends a run that is stuck.
 - **[TROUBLESHOOTING.md](TROUBLESHOOTING.md)** — FAQ-style index of common
   problems. The detail docs under [`troubleshooting/`](troubleshooting/) cover
   WASM, discovery / FFI, memory, performance, training divergence, CI /
@@ -320,7 +318,8 @@ Project-level policies, audits, and release plumbing.
   milestone roadmap.
 - **[RUST_LIBRARY.md](RUST_LIBRARY.md)** — where the Rust library lives, what it
   offers first, and how TypeScript calls it while both exist (Issue #4451), with
-  the [use of every `mod.ts` export](evidence/mod-exports-4451.md).
+  the [use of every `mod.ts` export](evidence/mod-exports-4451.md) and
+  [where the tests of the old evolution loop went](evidence/evolution-tests-4506.md).
 - **[RUST_EXTENSION_WRITE_PATH_AUDIT.md](RUST_EXTENSION_WRITE_PATH_AUDIT.md)** —
   per-extension verdict on which Rust extensions write creature JSON, pinned to
   commit SHAs so the greps can be re-run (Issue #3751).

@@ -32,9 +32,6 @@ import type {
   CreatureInternal,
 } from "@architecture/CreatureInterfaces.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
-import { Fitness } from "@architecture/Fitness.ts";
-import { makeDataDir } from "@architecture/DataSet.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
 import { compactCreature } from "@compact/CompactCreature.ts";
 import { removeHiddenNeuron } from "@compact/OrphanedNeuronCleanup.ts";
 import { simplify } from "@optimize/Simplify.ts";
@@ -44,7 +41,6 @@ import { pruneOrphanMemeticReferences } from "@compact/MemeticCleanup.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
 import { getLogger, setLogger } from "@utils/Logger.ts";
 import { initWasmForTests } from "../_initWasm.ts";
-import { TestWorker } from "../_worker.ts";
 
 function baseExport(): CreatureExport {
   return {
@@ -375,37 +371,4 @@ Deno.test("Issue #3843: simplify does not pass on the parent's uuid", () => {
     parentUuid,
     "simplify must not disturb the creature it was given",
   );
-});
-
-// ── 4. The Fitness consequence ──────────────────────────────────────────────
-
-Deno.test("Issue #3843: Fitness does not hand a stale-uuid derivative its parent's score", async () => {
-  await initWasmForTests();
-  const parent = Creature.fromJSON(baseExport());
-  const parentUuid = CreatureUtil.makeUUID(parent);
-
-  // The real-world path: a creature file written by a pass that changed the
-  // structure but forgot to shed the identity, read back off disk into the same
-  // population as the creature that uuid actually belongs to.
-  const fromDisk = baseExport() as CreatureExport & CreatureInternal;
-  fromDisk.synapses.splice(1, 1);
-  fromDisk.uuid = parentUuid;
-  const derivative = Creature.fromJSON(fromDisk);
-
-  const dir = makeDataDir([{
-    input: new Float32Array(parent.input).fill(1),
-    output: new Float32Array(parent.output).fill(2),
-  }], 1);
-  const lane = new TestWorker(dir, "MSE");
-  try {
-    const fitness = new Fitness([lane], createNeatConfig({}));
-    await fitness.calculate([parent, derivative]);
-    assertEquals(fitness.lastScoredCreatureCount, 2);
-  } finally {
-    lane.terminate();
-    await Deno.remove(dir, { recursive: true });
-  }
-  assert(Number.isFinite(parent.score));
-  assert(Number.isFinite(derivative.score));
-  assertNotEquals(derivative.score, parent.score);
 });

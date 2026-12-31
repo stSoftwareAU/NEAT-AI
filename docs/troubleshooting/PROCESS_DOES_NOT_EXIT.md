@@ -6,11 +6,11 @@ the call has returned, yet the terminal never comes back. See the index in
 
 ## Which runs can do this
 
-| Entry point | What does its work                         | Can it keep the process alive?         |
-| ----------- | ------------------------------------------ | -------------------------------------- |
-| `evolveDir` | Threads inside `libneat_ai` (Issue #4502)  | No                                     |
-| `evolveRL`  | Deno workers, one for each episode at once | Yes, while one of them never yields    |
-| Your script | Whatever it left open                      | Yes: a timer, a server or a subprocess |
+| Entry point | What does its work                                  | Can it keep the process alive?         |
+| ----------- | --------------------------------------------------- | -------------------------------------- |
+| `evolveDir` | Threads inside `libneat_ai` (Issue #4502)           | No                                     |
+| `evolveRL`  | The same threads, and Deno workers for the episodes | Yes, while an episode never yields     |
+| Your script | Whatever it left open                               | Yes: a timer, a server or a subprocess |
 
 ## `evolveDir`
 
@@ -20,15 +20,15 @@ when the run ends is left behind. It stops at its own deadline, or with the
 process.
 
 The end of a run waits a little for work that is still running, up to five
-seconds, after the champion and the population are saved. When something is
-still running after that, the log says so:
+seconds, after the population is saved. When something is still running after
+that, the log says so:
 
 ```text
-[evolveDir] teardown: worker 1 still had work running after 5000 ms — terminating it anyway
+[evolveDir] 1 native call(s) that nobody waits for still run; each ends by itself, or with this process at the latest
 ```
 
 The run then returns all the same. See
-[Timeouts](../TIMEOUTS.md#-the-post-loop-teardown-is-bounded-too-grq-4472).
+[Timeouts](../TIMEOUTS.md#-the-end-of-a-run).
 
 > [!NOTE]
 > Before Issue #4502 this work ran in Deno workers, and one that was inside a
@@ -76,7 +76,7 @@ Await everything you need before you call it.
 
 - [Workers and parallel evaluation](../config/WORKERS.md): how many workers a
   run has, and what each does.
-- [Timeouts](../TIMEOUTS.md): how the per-task deadline and quarantine work.
+- [Timeouts](../TIMEOUTS.md): when a run gives up work that does not end.
 
 ---
 

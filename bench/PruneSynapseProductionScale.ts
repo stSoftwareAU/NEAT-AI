@@ -11,8 +11,7 @@
  * - 4,107 neurons / ~27k synapses
  * - 6,157 neurons / ~39k synapses
  *
- * The cost lives in NEAT-AI-core, not here; see "Field observation
- * (2026-11-21) and root cause" in `docs/TIMEOUTS.md`. Each case runs once
+ * The cost lives in NEAT-AI-core, not here. Each case runs once
  * (`n: 1`) because each takes seconds. The first `SUB_CONN` on a freshly built
  * creature also splices its spliceable `IDENTITY` neurons and costs several
  * times more, so registration runs that call once, outside the bench, and the

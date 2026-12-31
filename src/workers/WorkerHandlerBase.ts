@@ -140,10 +140,6 @@ export abstract class WorkerHandlerBase<
   protected workerID = ++globalWorkerID;
   /** The tasks without an answer, by number. */
   private readonly pending = new Map<number, PendingTask<TResponse>>();
-  /** `Date.now()` when it last became busy. */
-  private busySinceMs = 0;
-  /** For how long it was busy before that, in milliseconds. */
-  private busyMs = 0;
   /** Promise that resolves once the worker is initialised */
   protected ready: Promise<TResponse>;
   /** Captured worker error during initialisation (if any). */
@@ -197,7 +193,7 @@ export abstract class WorkerHandlerBase<
    */
   private onWorkerError(error: Error): void {
     for (const [taskID, task] of [...this.pending]) {
-      this.end(taskID);
+      this.pending.delete(taskID);
       const failure = new WorkerTaskCancelledError({
         taskID,
         workerID: this.workerID,
@@ -404,28 +400,17 @@ export abstract class WorkerHandlerBase<
     return this.pending.size > 0;
   }
 
-  /** For how long it had tasks so far, in milliseconds. */
-  getCumulativeBusyMs(): number {
-    return this.busyMs;
-  }
-
   /** Gives an answer to whoever waits for it. After {@link terminate} nobody does. */
   private handleCallback(data: TResponse): void {
     const task = this.pending.get(data.taskID);
     if (!task) return;
-    this.end(data.taskID);
+    this.pending.delete(data.taskID);
     task.resolve(data);
-  }
-
-  private end(taskID: number): void {
-    this.pending.delete(taskID);
-    if (!this.isBusy()) this.busyMs += Date.now() - this.busySinceMs;
   }
 
   private begin(data: TRequest): Promise<TResponse> {
     const { promise, resolve, reject } = Promise.withResolvers<TResponse>();
     const startedAtMs = Date.now();
-    if (!this.isBusy()) this.busySinceMs = startedAtMs;
     this.pending.set(data.taskID, { startedAtMs, resolve, reject });
     return promise;
   }
@@ -446,7 +431,7 @@ export abstract class WorkerHandlerBase<
     this.ready.then(() => this.worker.postMessage(data)).catch((error) => {
       const task = this.pending.get(data.taskID);
       if (!task) return;
-      this.end(data.taskID);
+      this.pending.delete(data.taskID);
       task.reject(error instanceof Error ? error : new Error(String(error)));
     });
     return answer;
@@ -465,7 +450,7 @@ export abstract class WorkerHandlerBase<
           }) — their results are lost (GRQ #4489)`,
       );
     }
-    for (const taskID of [...this.pending.keys()]) this.end(taskID);
+    for (const taskID of [...this.pending.keys()]) this.pending.delete(taskID);
     this.worker.terminate();
   }
 }

@@ -13,7 +13,6 @@ import { addTag, getTag } from "@stsoftware/tags/mod";
 import { Creature } from "@creature";
 import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
 import { CRISPR, type CrisprInterface } from "@reconstruct/CRISPR.ts";
-import { Neat } from "@neat/Neat.ts";
 
 /**
  * Creates a minimal creature with 2 inputs, 1 hidden neuron, and 1 output.
@@ -319,59 +318,3 @@ Deno.test(
 // ---------------------------------------------------------------------------
 // 8. CRISPRs survive deepCloneAndShuffle round-trip (NeatOptions integration)
 // ---------------------------------------------------------------------------
-
-Deno.test(
-  "CRISPRs survive deepCloneAndShuffle round-trip",
-  () => {
-    const crisprs: CrisprInterface[] = [
-      {
-        id: "dna-alpha",
-        mode: "insert",
-        neurons: [
-          {
-            id: 8001,
-            type: "hidden",
-            squash: "LOGISTIC",
-            bias: 0.3,
-          },
-        ],
-        synapses: [
-          { fromId: 0, toId: 8001, weight: 0.5 },
-        ],
-      },
-      {
-        id: "dna-beta",
-        mode: "append",
-        neurons: [
-          { type: "output", squash: "IDENTITY", bias: 0, index: 3 },
-        ],
-        synapses: [
-          { from: 0, to: 3, weight: 0.7 },
-        ],
-      },
-    ];
-
-    const cloned = Neat.deepCloneAndShuffle(crisprs);
-
-    // All DNA elements should be preserved.
-    assertEquals(cloned.length, 2);
-
-    const ids = cloned.map((d) => d.id).sort();
-    assertEquals(ids, ["dna-alpha", "dna-beta"]);
-
-    // Verify deep clone — mutations on the clone must not affect originals.
-    const alpha = cloned.find((d) => d.id === "dna-alpha")!;
-    assertEquals(alpha.mode, "insert");
-    assertEquals(alpha.neurons!.length, 1);
-    assertEquals(alpha.neurons![0].id, 8001);
-    assertEquals(alpha.synapses.length, 1);
-
-    const beta = cloned.find((d) => d.id === "dna-beta")!;
-    assertEquals(beta.mode, "append");
-    assertEquals(beta.synapses[0].weight, 0.7);
-
-    // Ensure it's a deep clone, not a reference.
-    alpha.neurons![0].bias = 999;
-    assertEquals(crisprs[0].neurons![0].bias, 0.3);
-  },
-);

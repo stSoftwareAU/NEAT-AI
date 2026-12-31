@@ -1,20 +1,19 @@
 /**
- * Issue #4067, part of #4060: a first generation that blocks the main thread
- * must still end the process.
+ * Issue #4067, part of #4060: a run whose caller never comes back must still end the
+ * process.
  *
- * `EvolveDirFirstGenerationWedged.ts` cannot catch this. Its stubbed `evolve`
- * returns a never-settling promise, which yields the event loop, so the
- * in-process `setInterval` bound still fires and returns a
- * `terminationReason`. A synchronous `for (;;) {}` never yields, so only the
- * off-main-thread watchdog can end it. The run therefore ends by SIGKILL
- * (exit 137) with the breach line on stderr, not by a returned result.
+ * `evolveRL` waits for this thread to score its creatures. A `while (true);` never
+ * lets go of the thread, so no timer here can end the run. The run's watchdog, which
+ * is in the library, ends the process with SIGKILL (exit 137) and says why.
  *
- * Each case runs `fixtures/BusyLoopFirstGenerationFixture.ts` in a child
- * `deno run`, so the SIGKILL and exit status are real. The 60 s SIGKILL
- * hang-guard fires only when a regression would otherwise hang the suite.
+ * A run of `evolveDir` needs nothing from this thread, so it ends by itself. The
+ * library's own tests have its watchdog (`neat-ai/src/evolve/watchdog.rs`).
+ *
+ * Each case is a process of its own, so that the signal and the exit code are real.
+ * The 60 s limit only stops one that would hang.
  */
 
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl } from "@std/path";
 
 const FIXTURE = new URL(
@@ -72,36 +71,22 @@ async function runFixture(mode: string): Promise<FixtureResult> {
   }
 }
 
-for (const mode of ["dir", "rl"] as const) {
-  Deno.test(
-    `EvolveFirstGenerationBusyLoop (${mode}): a synchronous first generation is SIGKILLed at its bound`,
-    async () => {
-      const result = await runFixture(mode);
-      assert(
-        !result.guardFired,
-        "the hang guard ended the process, not the watchdog",
-      );
-      assertEquals(result.code, 137, `stderr: ${result.stderr}`);
-      assertEquals(result.signal, "SIGKILL");
-      assert(
-        result.stderr.includes("First generation wedged after"),
-        `breach line missing from stderr: ${result.stderr}`,
-      );
-      assert(
-        result.stderr.includes("first-generation-wedged"),
-        `breach reason missing from stderr: ${result.stderr}`,
-      );
-    },
-  );
-}
+Deno.test("a caller that never comes back is SIGKILLed at the end of its first generation", async () => {
+  const result = await runFixture("rl");
+  assert(!result.guardFired, `not the watchdog: ${result.stderr}`);
+  assertEquals(result.code, 137, result.stderr);
+  assertEquals(result.signal, "SIGKILL");
+  for (
+    const words of ["First generation wedged after", "first-generation-wedged"]
+  ) {
+    assertStringIncludes(result.stderr, words);
+  }
+});
 
 for (const entry of ["dir", "rl"] as const) {
   Deno.test(
     `EvolveFirstGenerationBusyLoop (${entry}-return): a normal run returns and its watchdog does not keep the process alive`,
     async () => {
-      // An armed Worker keeps the process alive until its deadline, so a run
-      // that returns but never disarms would hang until the guard SIGKILLs it.
-      // The guard firing is therefore the failure this case catches.
       const result = await runFixture(`${entry}-return`);
       assert(
         !result.guardFired,

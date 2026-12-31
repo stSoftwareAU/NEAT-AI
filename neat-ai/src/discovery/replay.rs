@@ -336,11 +336,11 @@ impl Outcome {
 }
 
 impl Tried {
-    fn is_combination(&self) -> bool {
+    pub(crate) fn is_combination(&self) -> bool {
         self.entries.len() > 1
     }
 
-    fn change_type(&self) -> &str {
+    pub(crate) fn change_type(&self) -> &str {
         match self.is_combination() {
             true => "combo-successful",
             false => text_of(&self.entries[0], "changeType"),
@@ -348,11 +348,11 @@ impl Tried {
     }
 
     /// The name in the cache, which a combination has not.
-    fn key(&self) -> Option<&str> {
+    pub(crate) fn key(&self) -> Option<&str> {
         (!self.is_combination()).then(|| text_of(&self.entries[0], "key"))
     }
 
-    fn description(&self) -> Option<String> {
+    pub(crate) fn description(&self) -> Option<String> {
         if !self.is_combination() {
             return text(&self.entries[0], "description").map(str::to_string);
         }

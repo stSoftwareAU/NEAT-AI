@@ -48,10 +48,8 @@ function fromMatchingLibrary<Answer>(ask: () => Answer): Answer {
       !error.message.includes("there is no call named")
     ) throw error;
     throw new RustTrainDirError(
-      `Training runs inside libneat_ai, but the one that was found cannot ` +
-        `train, so it is older than this package. Install the matching one ` +
-        `with \`./scripts/runlib.sh\` in the NEAT-AI repository, or point ` +
-        `NEAT_AI_LIB_PATH at it. The call failed with: "${error.message}".`,
+      `Training runs inside libneat_ai, but this one cannot train: ` +
+        `${error.message}.`,
       "LIBRARY_MISSING",
     );
   }

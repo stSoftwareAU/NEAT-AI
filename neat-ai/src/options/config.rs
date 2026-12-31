@@ -153,7 +153,7 @@ options! {
         /// Workers that run at once. Unless given, one for each core and two
         /// for heavy tasks.
         threads: u64 = "threads", settled(&first.threads);
-        /// Workers kept for discovery, training and recording.
+        /// Trainings that run at once when `allowPoolBorrowing` is `false`.
         heavy_task_worker_count: u64 = "heavyTaskWorkerCount",
             count("Heavy Task Worker Count", 2, 1);
         /// The most that one training step may move a bias.
@@ -337,7 +337,7 @@ options! {
         /// Discoveries that run at once.
         max_concurrent_discoveries: u64 = "maxConcurrentDiscoveries",
             count("Max Concurrent Discoveries", 1, 1);
-        /// Lets idle workers of one kind do the other kind's work.
+        /// Lets a run have as many trainings at once as it has `threads`.
         allow_pool_borrowing: bool = "allowPoolBorrowing", unless_false;
         /// Accepts some mutations that score worse.
         mcmc: Mcmc = "mcmc", Mcmc::read;
@@ -517,24 +517,24 @@ options! {
 options! {
     /// What happens as memory runs out.
     pub struct Memory(analysis_budget: u64) {
-        /// Whether memory is watched.
+        /// Whether a search looks at the memory that is left.
         enabled: bool = "enabled", truthy_or_null(true);
-        /// The fraction of the heap at which caches shrink.
+        /// The fraction of the heap from which a search says that memory is short.
         warning_threshold: f64 = "warningThreshold", fraction("Memory warningThreshold", 0.7);
-        /// The fraction of the heap at which caches are cleared.
+        /// The fraction of the heap from which a search ends early.
         critical_threshold: f64 = "criticalThreshold", fraction("Memory criticalThreshold", 0.85);
-        /// The fraction of the heap at which what holds it is logged.
+        /// Nothing, since Issue #4506.
         snapshot_threshold: f64 = "snapshotThreshold", fraction("Memory snapshotThreshold", 0.9);
-        /// The least time between two such logs.
+        /// Nothing, since Issue #4506.
         snapshot_interval_ms: u64 = "snapshotIntervalMs",
             count("Memory snapshotIntervalMs", 10_000, 0);
-        /// Times that caches may be cleared in one window.
+        /// Nothing, since Issue #4506.
         critical_backoff_burst: u64 = "criticalBackoffBurst",
             count("Memory criticalBackoffBurst", 5, 1);
-        /// The length of that window.
+        /// Nothing, since Issue #4506.
         critical_backoff_window_ms: u64 = "criticalBackoffWindowMs",
             count("Memory criticalBackoffWindowMs", 10_000, 0);
-        /// How long clearing then rests.
+        /// Nothing, since Issue #4506.
         critical_backoff_cooldown_ms: u64 = "criticalBackoffCooldownMs",
             count("Memory criticalBackoffCooldownMs", 60_000, 0);
         /// Bytes that the process may use outside the heap. 0 is no limit.

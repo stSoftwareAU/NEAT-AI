@@ -1,19 +1,10 @@
 /**
- * What discovery changes in a creature, and the one change that evolution makes
- * itself.
+ * The kinds of change that discovery makes to a creature.
  *
  * Rust makes the changes, in `neat-ai/src/discovery/construction/`.
  *
  * @module DiscoveryCandidates
  */
-
-import { CreatureUtil } from "@architecture/CreatureUtils.ts";
-import type { CandidateSynapse } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
-import { Creature } from "@creature";
-import { exportJSON } from "@creature/CreatureSerialization.ts";
-import { getLogger } from "@utils/Logger.ts";
-import { callNeatAiAbout } from "@utils/NeatAiLibrary.ts";
-import { seedForElsewhere } from "@utils/RandomNumberGenerator.ts";
 
 export type DiscoveryChangeType =
   | "add-synapses"
@@ -46,35 +37,4 @@ export interface DiscoveredNeuronDetails {
   bias: number;
   /** Activation function (squash) of the new neuron. */
   squash: string;
-}
-
-interface Answer {
-  lines: { level: "debug" | "info" | "warn" | "error"; text: string }[];
-}
-
-/**
- * `baseCreature` with all of `synapses` that it can take, or undefined when it
- * can take none.
- */
-export function addDiscoveredSynapses(
-  baseCreature: Creature,
-  discoveryID: string,
-  synapses: CandidateSynapse[],
-  failureCacheDir?: string,
-): Creature | undefined {
-  const { answer: { lines }, creatures: [file] } = callNeatAiAbout<Answer>(
-    "discovery.addSynapses",
-    exportJSON(baseCreature),
-    {
-      seed: seedForElsewhere(),
-      discoveryID,
-      synapses,
-      failureCacheDir: failureCacheDir || undefined,
-    },
-  );
-  for (const { level, text } of lines) getLogger()[level](text);
-  if (file === undefined) return undefined;
-  const creature = Creature.fromJSON(file);
-  CreatureUtil.makeUUID(creature);
-  return creature;
 }
