@@ -1,7 +1,7 @@
 {
   "name": "@stsoftware/neat-ai",
   "exports": "./mod.ts",
-  "version": "9.1.206",
+  "version": "9.1.207",
   "license": "Apache-2.0",
   "neatCore": {
     "repo": "stSoftwareAU/NEAT-AI-core",
@@ -79,9 +79,7 @@
     "bench:evolution-sweep": "deno run --allow-read --allow-write --allow-env --allow-ffi bench/evolution_config_sweep.ts",
     "bench:fitness-corpus": "deno run --allow-read --allow-write --allow-env --allow-ffi bench/fitness_corpus_fidelity.ts",
     "bench:structural-scale": "deno run --allow-read --allow-write --allow-env --allow-ffi bench/structural_weight_scale_sweep.ts",
-    "bench:skip-null": "deno run --allow-read --allow-write --allow-env --allow-ffi bench/skip_connection_null_comparison.ts",
-    "bench:squash-bias": "deno run --allow-read --allow-write --allow-env --allow-ffi bench/deep_chain_squash_bias.ts",
-    "lineage-targeting-study": "deno run --allow-read --allow-write --allow-env --allow-ffi scripts/lineage_targeting_study.ts"
+    "bench:skip-null": "deno run --allow-read --allow-write --allow-env --allow-ffi bench/skip_connection_null_comparison.ts"
   },
   "test": {
     "include": [
@@ -100,8 +98,6 @@
       "bench/structural_weight_scale_sweep_test.ts",
       "bench/skip_connection_null_comparison.ts",
       "bench/skip_connection_null_comparison_test.ts",
-      "bench/deep_chain_squash_bias.ts",
-      "bench/deep_chain_squash_bias_test.ts",
       "bench/ActivateAndTraceApp.ts",
       "bench/ActivateApp.ts",
       "bench/CreatureStateNodeMap.ts",

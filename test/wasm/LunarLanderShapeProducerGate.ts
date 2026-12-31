@@ -19,10 +19,9 @@
  *   addressed. This file is the in-tree reproducer that the diagnose-and-fix
  *   work in #2666 must drive to zero rejects.
  *
- *   The test drives `Mutator.mutate` and `Offspring.breed` against a small
+ *   The test drives mutations and `Offspring.breed` against a small
  *   population of lunar_lander-shaped creatures with a fixed PRNG seed,
- *   captures every producer-gate reject (both the in-Mutator revert and the
- *   in-Offspring drop), writes diagnostics for the first offending creature,
+ *   captures every producer-gate reject (the in-Offspring drop), writes diagnostics for the first offending creature,
  *   and asserts the count is bounded by `BASELINE_REJECT_ALLOWANCE`.
  *
  *   The allowance is a small non-zero number today so the test passes against
@@ -46,9 +45,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { takeMutationTurn } from "@mutate/MutationTurn.ts";
-import { Mutator } from "@neat/Mutator.ts";
 import { Offspring } from "@architecture/Offspring.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
 import { ensureProducerOutputCompiles } from "@wasm/ProducerCompileGuard.ts";
 import {
   createSeededRng,
@@ -58,6 +55,7 @@ import {
 import { getLogger, setLogger } from "@utils/Logger.ts";
 import { writeDiagnostics } from "@utils/Diagnostics.ts";
 import { initWasmForTests } from "../_initWasm.ts";
+import { mutateAtRandom } from "../mutate/_turns.ts";
 
 // ---------------------------------------------------------------------------
 // Shape constants — match the lunar_lander example.
@@ -163,26 +161,6 @@ function runReproducer(seed: number): string[] {
     population.push(buildLunarShape());
   }
 
-  // `createNeatConfig` calls `setLogger()` to install the default console
-  // logger (see NeatConfig.ts), so the capture logger MUST be installed
-  // AFTER the config is built — otherwise the gate-reject warns fall back
-  // to the console and the assertion below sees zero events.
-  //
-  // We also explicitly pass `rng: getRandomNumberGenerator()` so the
-  // config does NOT replace our seeded RNG with a fresh unseeded one
-  // (NeatConfig.ts line 190 calls `setRandomNumberGenerator(rng)` and
-  // would otherwise wipe the seed we just installed, making the
-  // mutation/breed loop non-deterministic across consecutive runs).
-  const config = createNeatConfig({
-    populationSize: POPULATION_SIZE,
-    // High rate so every iteration exercises the gate; the test is
-    // about gate fire-rate, not the production mutation rate.
-    mutationRate: 1.0,
-    mutationAmount: 3,
-    rng: getRandomNumberGenerator(),
-  });
-  const mutator = new Mutator(config);
-
   const capture = captureGateRejects();
   try {
     const rng = getRandomNumberGenerator();
@@ -191,7 +169,7 @@ function runReproducer(seed: number): string[] {
       // Half mutate, half breed.
       if (rng.random() < 0.5) {
         const idx = rng.randomInt(0, population.length - 1);
-        mutator.mutate([population[idx]]);
+        mutateAtRandom(population[idx], 3);
         // Core checks what it made, so a mutated creature must compile.
         const probe = ensureProducerOutputCompiles(population[idx]);
         assert(

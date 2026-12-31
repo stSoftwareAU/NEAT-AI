@@ -31,9 +31,6 @@ import { assert, assertEquals, assertThrows } from "@std/assert";
 import { Creature } from "@creature";
 import { Synapse } from "@architecture/Synapse.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
-import { Mutation } from "@neat/Mutation.ts";
-import { Mutator } from "@neat/Mutator.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
 import { getLogger } from "@utils/Logger.ts";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
@@ -205,44 +202,4 @@ Deno.test("Issue #2511: loadFrom strip warning includes depth=<to-from>", async 
     /depth=-\d+/.test(crossLoop!),
     `cross-loop output->hidden must be depth<0; got: ${crossLoop}`,
   );
-});
-
-Deno.test("Issue #2511: audited mutation operators never produce output-0 self-loop on forward-only creature", async () => {
-  await initWasmForTests();
-
-  const ops = [
-    Mutation.ADD_SELF_CONN,
-    Mutation.ADD_BACK_CONN,
-    Mutation.ADD_CONN,
-    Mutation.ADD_NODE,
-  ];
-  const mutator = new Mutator(
-    createNeatConfig({
-      feedbackLoop: false,
-      mutationRate: 1,
-      mutationAmount: 1,
-      mutation: Array.from(ops),
-      log: 0,
-    }),
-  );
-
-  // Many reps so RNG paths are exercised. Each iteration starts from a
-  // fresh forward-only creature with `output-0` as its only output.
-  for (let i = 0; i < 50; i++) {
-    const c = newForwardOnlyWithSingleOutput();
-    const op = ops[i % ops.length];
-    mutator.mutateCreature(c, op);
-    mutator.repairAfterMutation(c);
-
-    for (const s of c.synapses) {
-      assert(
-        s.from < s.to,
-        `Issue #2511: ${op.name} must not produce a recurrent synapse on forward-only creature: ${s.from}->${s.to} (iter=${i})`,
-      );
-    }
-    // exportJSON now also enforces this — confirm the creature is
-    // serialisable end-to-end.
-    const json = c.exportJSON();
-    assertEquals(json.forwardOnly, true);
-  }
 });

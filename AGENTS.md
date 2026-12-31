@@ -786,9 +786,9 @@ actionable error pointing at `./build.sh`.
 - **Mutation** (`src/mutate/MutationTurn.ts`, Issue #4453): core's
   `mutate_creature_turn` chooses the place, makes the change, tidies up after it
   and repairs the result, for a creature's whole turn in one call. The random
-  numbers come from here. `Mutator` keeps which operators to use, the telemetry,
-  the acceptance and the compile gate. A run of evolution does not use them: it
-  mutates in the `neat-ai` crate (Issue #4506).
+  numbers come from here. A run of evolution does not use it: it mutates in the
+  `neat-ai` crate, which chooses the operators and accepts or takes back what
+  they did (Issues #4506 and #4507).
 - **Training setup** (`src/wasm/WasmTrainingSupport.ts`, Issue #4488): core
   checks and fills in the training options, works out neuron depths, layer
   buckets and serial chains, picks the synthetic synapses to add and the ones

@@ -3,8 +3,7 @@
  *
  * This test verifies that prebuildInwardIndex() is called proactively in key locations:
  * 1. After breeding a new creature (Offspring.breed())
- * 2. After mutation batch completes (Mutator.mutate())
- * 3. After loading from JSON (Creature.fromJSON() / loadFrom())
+ * 2. After loading from JSON (Creature.fromJSON() / loadFrom())
  *
  * The optimisation only applies to creatures with many synapses (>= 1000 by default)
  * to balance upfront cost vs amortised benefit.
@@ -13,8 +12,6 @@ import { assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
 import { Offspring } from "@architecture/Offspring.ts";
-import { Mutator } from "@neat/Mutator.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -123,44 +120,6 @@ Deno.test("Offspring.breed() does not prebuild inward index for small creatures"
     offspring.isInwardIndexBuilt(),
     false,
     "Small offspring should not have prebuilt inward index",
-  );
-});
-
-// ============================================================================
-// Tests for Mutator.mutate()
-// ============================================================================
-
-Deno.test("Mutator.mutate() prebuilds inward index for large creatures", () => {
-  // Create a large creature
-  const creature = createLargeCreature(30, 10, [100, 80, 50]);
-
-  assertEquals(
-    creature.synapses.length >= 1000,
-    true,
-    `Creature should have >= 1000 synapses, has ${creature.synapses.length}`,
-  );
-
-  // Clear the inward index to start fresh
-  creature.clearCache();
-  assertEquals(
-    creature.isInwardIndexBuilt(),
-    false,
-    "Index should be cleared before mutation",
-  );
-
-  // Create a mutator and mutate the creature
-  const config = createNeatConfig({
-    mutationRate: 1.0, // Always mutate
-    mutationAmount: 3, // Multiple mutations per batch
-  });
-  const mutator = new Mutator(config);
-  mutator.mutate([creature]);
-
-  // After mutation batch, the index should be prebuilt
-  assertEquals(
-    creature.isInwardIndexBuilt(),
-    true,
-    "Large creature should have prebuilt inward index after mutation batch",
   );
 });
 
