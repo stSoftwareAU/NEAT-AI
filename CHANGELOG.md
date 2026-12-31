@@ -107,7 +107,10 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   accepted, and no longer do anything; the others apply to discoveries. The
   generation events also name the best creature, as `bestUuid`. A training that
   fails no longer takes a place in the next population. When no thread starts,
-  `evolveDir` throws a `DiscoveryError`, not a `WorkerInitFailedError`.
+  `evolveDir` throws a `DiscoveryError`, not a `WorkerInitFailedError`. No
+  training can keep the threads that score and breed, so a run never ends with
+  the `terminationReason` `"no-lanes"` of 9.1.199, and the type no longer has
+  it.
 - **Issue #4506:** a search opens its own GPU process, in Rust, and ends it. It
   also clears away the folders that crashed searches left behind.
   - `getGpuBackendInfo()` no longer has `adapterName`, which was never filled.
@@ -688,6 +691,19 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `await-breeding-reply` per worker queue) instead of `untracked`.
 
 ### Fixed
+
+- **A lane that is shut out takes no more of a generation's children.** A
+  training that never answers has its lane quarantined, and the lane refuses
+  what comes later. Breeding went on asking it, and as each refusal came at
+  once, the lane used up most of the pairs. The other lanes now breed them, or
+  the main thread when no lane is left.
+- **`evolveDir` keeps what it evolved when it loses its last lane.** It used to
+  throw, and neither the population nor the best creature was saved. It now ends
+  the run with `terminationReason` `"no-lanes"`. When the lanes that only score
+  and breed are gone, those that train do that work as well.
+- **A creature made to loop keeps its loops when it mutates**, also in a run
+  that does not set `feedbackLoop`. The library was not told that the creature
+  is no forward-only one, and removed them.
 
 - **Issue #4506:** scoring a creature with loops and a cost of your own, or with
   output ranges, gives the same error each time. The files were read in another

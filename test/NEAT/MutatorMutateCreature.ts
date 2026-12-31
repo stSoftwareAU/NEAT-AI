@@ -253,3 +253,34 @@ Deno.test("MutatorMutateCreature: mutator does not clear forwardOnly when feedba
     true,
   );
 });
+
+/** A creature with two ways back: a loop on itself, and one between neurons. */
+function withLoops(): Creature {
+  const creature = new Creature(2, 1, {
+    layers: [{ count: 3 }],
+    feedbackEnabled: true,
+  });
+  creature.connect(3, 3, 0.5);
+  creature.connect(4, 3, 0.25);
+  return creature;
+}
+
+const waysBack = ({ synapses }: Creature) =>
+  synapses.filter(({ from, to }) => from >= to)
+    .map(({ from, to }) => [from, to]);
+
+for (const feedbackLoop of [undefined, false, true]) {
+  Deno.test(`a creature made to loop keeps its loops when feedbackLoop is ${feedbackLoop}`, () => {
+    const mutator = new Mutator(createConfig({ feedbackLoop }));
+    const creature = withLoops();
+    const loops = waysBack(creature);
+    assertEquals(loops.length, 2);
+
+    const changed = mutator.mutateCreature(creature, Mutation.MOD_WEIGHT);
+    mutator.repairAfterMutation(creature);
+
+    assertEquals(changed, true);
+    assertEquals(waysBack(creature), loops);
+    assertEquals(creature.forwardOnly, false);
+  });
+}
