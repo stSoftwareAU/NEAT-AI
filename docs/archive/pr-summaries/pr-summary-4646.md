@@ -44,10 +44,11 @@ Part of #4646
   `2dfa21568b186be28156060a83076c2f7bcbf466`; the contents API confirmed no root
   `INTENT.md` (404). The sampler log is external, and the dylib is a build
   output.
-- The full gate's cold native build took 6m 26s. Its 900-second bound expired
-  during release test compilation, before the Rust test results, WASM
-  verification and full Deno test lane. Focused checks and separate WASM
-  verification passed.
+- Initial bounded checks exhausted 900 seconds compiling cold release tests.
+  After cache preparation, the full gate completed: 698 Rust tests passed; Deno
+  reported 6,962 passed, one failed and one ignored. The single failure
+  reproduced on unchanged Develop with a native library built from that same
+  base. It is tracked separately in #4647.
 
 ## Evidence
 
@@ -58,6 +59,9 @@ Part of #4646
   and dropped count through `discovery.look` for generation and training-result
   tuning. `src/discovery/LongCall.ts` already forwards those lines to the
   configured logger; its production callers use it for both tuning calls.
+- #4647: EvolveDirThreadStart fails on unchanged Develop: the constructor
+  refusal fixture does not refuse. The startup test and its production paths are
+  unchanged by this diff.
 - #4646: Fine-tune aborts the whole evolveDir when one candidate can't be
   repaired (tuner.rs:113/167): a single bad candidate killed a GRQ sampler task
   42 min into a 3 h cap.
@@ -132,9 +136,10 @@ delegation was prohibited.
   instruction takes precedence over the generic reviewer dispatch workflow. No
   review markers or reviewer verdicts are fabricated.
 - Self-check: the changed code catches only finalisation failures, reuses `Log`
-  and the existing journal, changes no persisted creature fields, and adds no
-  dependency or privileged operation. Tests use real creatures and calls, fixed
-  draws/seeds and literal expected outcomes. No baseline assertion was removed.
+  and the existing journal, changes no persisted creature fields, and introduces
+  no dependency imports or privileged operations for candidate isolation. Tests
+  use real creatures and calls, fixed draws/seeds and literal expected outcomes.
+  No baseline assertion was removed.
 
 ## Test Plan
 
@@ -146,8 +151,13 @@ delegation was prohibited.
   refusal, all seven attempts refused, no-warning success, and two compaction
   candidates refused while a tuned candidate survives. Tests in
   `neat-ai/src/calls/tuning/tests.rs` cover warning delivery through both tuning
-  entry points, quiet successful calls, and a later invalid round remaining
-  fatal while preserving earlier warnings, with a legal-count control.
+  entry points (`a_generation_keeps_candidates_and_delivers_refusal_warnings`
+  and `a_candidate_that_cannot_be_made_whole_is_dropped_and_the_others_stay`),
+  quiet successful calls
+  (`a_generation_asks_for_a_creature_and_hands_over_what_it_makes` and
+  `the_same_seed_makes_the_same_candidates`), and a later invalid round
+  remaining fatal with a legal-count control
+  (`a_bad_round_is_fatal_even_after_candidate_refusals`).
 - Quiet-success controls pin existing behaviour and are expected green on the
   unfixed base; the IF refusal regression above was observed red on base.
 - `cargo test --locked --test tuning`: **5 passed**. Updated
@@ -163,12 +173,26 @@ delegation was prohibited.
   `test/blackbox/FineTunePopulationZeroScore.ts`,
   `test/blackbox/FineTuneUUID.ts`, `test/creature/NeuronUuidStability.ts` and
   `test/creature/SemanticVersionStability.ts`.
-- `timeout 900 ... ./quality.sh < /dev/null`: **timed out, exit 124**, during
-  `cargo test --release --locked` compilation. Dependency selection, formatting,
-  Deno lint, shell syntax, type checks, release Clippy and the release native
-  build passed. The full release Rust tests and full Deno suite were not
-  verified. Cargo kept the inherited two-job limit; no second suite ran
-  alongside it.
+- Full `./quality.sh < /dev/null`, bounded to 900 seconds: **failed, exit 1**.
+  All formatting, lint, shell, type, native build and WASM checks passed, as did
+  **698 release Rust tests**. Deno completed with **6,962 passed (2 steps), 1
+  failed, 1 ignored**. The sole failure is
+  `test/creature/EvolveDirThreadStart.ts::evolveDir fails when none of its threads start`:
+  its child fixture's `assertThrows` fails with `Expected function to throw.` at
+  `test/creature/fixtures/EvolveDirThreadStart.ts:18`.
+- Confirmed the same failure in an unchanged Develop worktree, including a
+  separately built base native library: `cargo build --locked --lib`, followed
+  by
+  `deno test --allow-all --filter 'evolveDir fails when none of its threads start' test/creature/EvolveDirThreadStart.ts`.
+  Result: **0 passed, 1 failed, 1 filtered out**, with the same cause. Filed
+  #4647 after checking open issues for the test name, thread startup and
+  `RUST_MIN_STACK`. The separate startup defect was left out of this fine-tune
+  change.
+- The initial gate and a separate `cargo test --release --locked --no-run` each
+  timed out at 900 seconds during compilation. The later full gate above
+  completed its test lanes. Cargo kept the inherited two-job limit throughout;
+  no test suite ran alongside another build or suite. The final gate used two
+  Deno workers and disabled leak tracing.
 - Documentation sweep checked the old warning wording and the fine-tune manual
   section. `docs/TIMEOUTS.md` and `CHANGELOG.md` now describe the emitted
   warning and summary text. No second owner of the finalisation error policy was
@@ -176,6 +200,18 @@ delegation was prohibited.
 
 ## Merge verification
 
-- Pending: completion of the full quality gate, CI and independent code review.
+- The full gate is red on the confirmed unchanged Develop startup fixture
+  failure tracked in #4647. CI and independent code review remain pending.
 - Outstanding external evidence: the later fixed-version GRQ sampler log above.
   No production sampler run was performed in this executor run.
+
+No build or test job remains running. The native release build and test
+executables are cached on this host. The next full validation command in the
+configured build environment is below; the known unchanged-base failure is
+tracked in #4647.
+
+```bash
+timeout 900 env DENO_JOBS=2 QUALITY_TRACE_LEAKS=0 \
+  NEAT_AI_RUST_SCORER_BINARY_PATH="$CARGO_TARGET_DIR/debug/rust_scorer" \
+  ./quality.sh < /dev/null
+```
