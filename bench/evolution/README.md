@@ -1,8 +1,8 @@
 # 🏁 The evolution comparison
 
 The runs a Rust evolution loop has to match before it replaces the TypeScript
-one, with the rules set before any Rust result was seen (Issue #4493). The issue
-that switches the loop over (#4506) measures the Rust side.
+one, with the rules set before any Rust result was seen (Issue #4493). The Rust
+loop that #4506 switched to meets both of them.
 
 > [!CAUTION]
 > `protocol.json` and `start.json` are frozen. Results carry the checksum of the
@@ -83,3 +83,25 @@ Each cohort is ten seeds, and none of the runs failed. The files in
 They were run two at a time on a 4-core Intel Xeon at 2.30GHz, on the TypeScript
 of commit `2aacbb85`. Each run's curve has the points where the best score had
 risen by 0.001 since the point before, and the last rise.
+
+## 🦀 The Rust runs
+
+The median of the Rust runs is higher in both cohorts, and none of them failed.
+
+| Median (quartiles) | `fixedGenerations`        | `equalTime`, TypeScript      | `equalTime`, Rust            |
+| ------------------ | ------------------------- | ---------------------------- | ---------------------------- |
+| Final score        | 0.6518 (0.6404 to 0.6572) | 0.8452 (0.8352 to 0.8727)    | 0.9039 (0.8977 to 0.9078)    |
+| Score per hour     | 37.81 (36.50 to 38.82)    | 0.71 (0.69 to 0.74)          | 0.78 (0.77 to 0.78)          |
+| Generations        | 100 (100 to 100)          | 2,541 (2,461 to 2,618)       | 6,856 (6,568 to 7,147)       |
+| Time               | 31 s (31 s to 32 s)       | 2,700 s (2,700 s to 2,701 s) | 2,700 s (2,700 s to 2,700 s) |
+| Peak memory (MiB)  | 161 (161 to 163)          | 683 (661 to 689)             | 173 (168 to 176)             |
+
+They were run two at a time on a 4-core Intel Xeon at 2.10GHz. How far a run
+gets in 45 minutes depends on the machine, so the TypeScript of commit
+`2aacbb85` was run again beside the Rust, each side on two cores. The final
+scores of `fixedGenerations` do not depend on it, and compare with the baseline
+above.
+
+- **`fixedGenerations`:** 5 of the ten seeds got further than in TypeScript, and
+  5 less far.
+- **`equalTime`:** all ten got further.
