@@ -181,21 +181,17 @@ export interface NeatArguments {
   /**
    * Number of worker threads to use for parallel processing (min: 1).
    *
-   * Issue #2244: Default is `navigator.hardwareConcurrency +` default
-   * `heavyTaskWorkerCount` so the fast pool has at least one worker per logical
-   * CPU when partitioning applies.
+   * That many score and breed, and that many trainings may run beside them.
+   * Default is `navigator.hardwareConcurrency +` default `heavyTaskWorkerCount`.
    */
   threads: number;
 
   /**
-   * Number of workers dedicated to heavy tasks (discovery, training, recording).
-   *
-   * Issue #2243: Controls the partition between fast (fitness evaluation) and
-   * heavy (discovery/training) worker pools. The remaining workers
-   * (`threads - heavyTaskWorkerCount`) are dedicated to fast tasks.
+   * How many trainings may run at once when `allowPoolBorrowing` is `false`
+   * (Issue #2243).
    *
    * Must be >= 1 and < threads when threads > 2.
-   * When threads <= 2, partitioning is disabled and all workers are shared.
+   * When threads <= 2, it changes nothing.
    * Defaults to `2`, which is also what the default `threads` adds to the
    * number of cores.
    */
@@ -228,7 +224,7 @@ export interface NeatArguments {
    * regression, or a result inside the noise floor. Creatures are trained at
    * most once per run (#3553), so the per-creature guard above almost never
    * fires; this run-level gate is what stops a doomed population from burning
-   * heavy worker slots. Any material improvement anywhere in the population
+   * training threads. Any material improvement anywhere in the population
    * clears the streak, and while the gate is closed one dispatch is still let
    * through every 20 skips so a recovered population can reopen it.
    *
@@ -865,15 +861,8 @@ export interface NeatArguments {
   maxConcurrentDiscoveries: number;
 
   /**
-   * Allow idle fast workers to be borrowed for heavy tasks (discovery/training)
-   * when the heavy pool is saturated, and vice versa.
-   *
-   * Issue #2329: When the heavy pool is fully occupied and the fast pool has
-   * idle workers, those idle fast workers can temporarily run discovery or
-   * training tasks. This reduces idle CPU time and increases generations per
-   * hour on high-core machines.
-   *
-   * Set to `false` to restore the strict pool separation from Issue #2244.
+   * Whether as many trainings may run at once as there are `threads` (Issue
+   * #2329). With `false`, only `heavyTaskWorkerCount` of them do.
    * Defaults to `true`.
    */
   allowPoolBorrowing: boolean;

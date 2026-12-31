@@ -1,6 +1,6 @@
 //! The name that a creature gets from what it is.
 
-use neat_core::Creature;
+use neat_core::{Creature, CreatureExport};
 use sha1::{Digest, Sha1};
 
 use crate::js_text::number;
@@ -45,6 +45,26 @@ pub fn identity(creature: &Creature) -> String {
     let hash = hash.finalize();
     let bytes = hash[..16].try_into().expect("a SHA-1 has 20 bytes");
     write_uuid(bytes, 5)
+}
+
+/// The numbers that the neurons go by in the options and in the TypeScript package, the
+/// inputs first. An input has its place, an output counts down from -1, and any other
+/// has one that follows from its UUID.
+pub(crate) fn neuron_ids(structure: &CreatureExport) -> impl Iterator<Item = f64> {
+    let hash = |uuid: &str| {
+        uuid.encode_utf16().fold(0_i32, |hash, unit| {
+            hash.wrapping_mul(31).wrapping_add(i32::from(unit))
+        })
+    };
+    let mut outputs = 0.0;
+    let others = structure.neurons.iter().map(move |neuron| {
+        if neuron.neuron_type == "output" {
+            outputs -= 1.0;
+            return outputs;
+        }
+        1_000_000.0 + f64::from((hash(&neuron.uuid) % 1_999_000_000).unsigned_abs())
+    });
+    (0..structure.input).map(|input| input as f64).chain(others)
 }
 
 /// The lines in the order that JavaScript's `sort` gives them.

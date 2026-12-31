@@ -47,13 +47,35 @@ pub struct Warmup {
 }
 
 impl Warmup {
+    /// How far the warm-up is that `creature` was saved in the middle of.
+    pub fn of(creature: &Creature) -> Self {
+        let read = |name: &str| {
+            let count = creature.tags().get(name).and_then(parse_float);
+            count.map_or(0.0, |count| count.trunc().max(0.0))
+        };
+        Self {
+            generations: read(WARMUP_GENERATIONS),
+            current: read(CURRENT_GENERATION),
+        }
+    }
+
+    /// Whether creatures must keep their structure as it is, or add to it.
+    pub fn is_locked(&self) -> bool {
+        self.generations > 0.0 && self.current <= self.generations
+    }
+
+    /// Whether creatures only grow.
+    pub fn is_growing(&self) -> bool {
+        self.current > 0.0 && self.is_locked()
+    }
+
     /// Gives `creature` the tags of this warm-up. Takes them away when it is over.
     ///
     /// A creature that had more generations, on another machine or from a parent,
     /// keeps that number.
     pub fn mark(&self, creature: &mut Creature) {
         let tags = creature.tags_mut();
-        if !(self.generations > 0.0 && self.current <= self.generations) {
+        if !self.is_locked() {
             tags.remove(WARMUP_GENERATIONS);
             tags.remove(CURRENT_GENERATION);
             return;
@@ -243,6 +265,15 @@ impl Population {
         let best = scored.reduce(|best, next| if next.0 > best.0 { next } else { best });
         best.map(|(_, creature)| creature)
     }
+}
+
+/// Whether a population was ever saved to `folder`.
+///
+/// # Errors
+/// It is not the name of a folder.
+pub fn is_saved(folder: &Path) -> Result<bool, Error> {
+    let places = Places::of(folder)?;
+    Ok(places.folder.exists() || places.last.exists())
 }
 
 /// Reads the population that was last saved to `folder`. Changes nothing on disk,

@@ -1,13 +1,14 @@
 # 🌱 Evolution fixtures
 
-What the evolution loop does today, so the Rust one can be checked against it
-(Issue #4493). `input.json` and `cases.json` hold plain JSON. No JavaScript is
-needed to read them.
+What the TypeScript evolution loop did, so the Rust one can be checked against
+it (Issue #4493). Rust took over with Issue #4506, and that loop is gone.
+`input.json` and `cases.json` hold plain JSON. No JavaScript is needed to read
+them.
 
 | Folder               | Pins                                                                | Gate                                                                    |
 | -------------------- | ------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `first-generation/`  | one whole generation, from the seeded population to the next one    | `test/evolution/FirstGenerationReplay.ts`                               |
-| `completed-results/` | how finished training, discovery and replay work joins a generation | `test/evolution/CompletedResultsReplay.ts`                              |
+| `first-generation/`  | one whole generation, from the seeded population to the next one    | `neat-ai/src/evolve/generation/tests.rs`                                |
+| `completed-results/` | how finished training, discovery and replay work joins a generation | `neat-ai/src/evolve/results/tests.rs`                                   |
 | `options/`           | what every option was taken to mean, and what was refused           | `neat-ai/tests/evolve_options.rs` and `test/evolution/EvolveOptions.ts` |
 
 They were recorded at NEAT-AI `2aacbb85`. The first generation was recorded
@@ -55,7 +56,7 @@ the clock to decide.
   the draws and the seeds are exact. One draw more or less sends the rest of a
   run another way.
 
-`differences` in `test/evolution/FirstGeneration.ts` applies these rules.
+`differences` in `neat-ai/src/evolve/recorded.rs` applies these rules.
 
 ### 🎲 The random source
 
@@ -78,18 +79,10 @@ what joins the population, in order, and what is reported. It is
 
 The creatures, tags and lists are compared exactly.
 
-## 🔁 Recording again
+## 🔒 The answers are final
 
-Only after changing on purpose what evolution does:
-
-```bash
-deno run -A test/fixtures/evolution/first-generation/record.ts
-deno run -A test/fixtures/evolution/completed-results/record.ts
-deno fmt test/fixtures/evolution
-```
-
-Read the difference before you commit it. Never edit an answer to make a test
-pass.
+The code that recorded them is gone. Run now, it would write down Rust's own
+answers. Never edit one to make a test pass.
 
 ## ⚙️ The options
 
@@ -98,7 +91,6 @@ Rust took them over (Issue #4494): some 3,100 values, one at a time, and 147
 sets that go together. `usual` holds every default. A case lists only what
 differs from it, or the refusal.
 
-`record.ts` wrote the file from the TypeScript parsers, which are gone. Run now,
-it would write down Rust's own answers, so keep the file as it is. Where Rust
-answers otherwise on purpose, `Recorded::meant` in
+The TypeScript parsers that it came from are gone, so keep the file as it is.
+Where Rust answers otherwise on purpose, `Recorded::meant` in
 `neat-ai/tests/evolve_options.rs` says so.

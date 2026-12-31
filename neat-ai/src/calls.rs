@@ -41,6 +41,7 @@ mod construction;
 mod crispr;
 mod cycle;
 mod design;
+mod evolve;
 mod focus;
 mod index;
 mod kept;
@@ -83,6 +84,10 @@ fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error
             let answer = checkpoint::add(&Request(fields), lines)?;
             return Ok(compact(&object(answer)));
         }
+        if call == "evolve.start" {
+            let answer = evolve::start(&Request(fields), &lines)?;
+            return Ok(compact(&object(answer)));
+        }
     }
     let creatures = lines
         .into_iter()
@@ -98,8 +103,8 @@ fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error
             .ok_or_else(|| Error::invalid("the request is not a JSON object"))?,
     );
     let call = request.text("call")?;
-    // Its creature was in the request that started the run.
-    let apart = apart || call == "training.take";
+    // Their creatures were in the requests that started the runs.
+    let apart = apart || matches!(call, "training.take" | "evolve.next");
     let answer = match call {
         "discovery.discover" => search::discover(&request)?,
         "discovery.look" => search::look(&request)?,
@@ -108,16 +113,6 @@ fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error
         "discovery.clearFolders" => search::clear_folders(&request)?,
         "discovery.replay" => replay::replay(&request)?,
         "scoring.error" => scoring::error(&request, go_on)?,
-        "scoring.generation" => scoring::generation(&request, go_on)?,
-        "discovery.addSynapses" => construction::add_synapses(&request)?,
-        "discovery.clearIndex" => {
-            index::forget(&request)?;
-            vec![]
-        }
-        "discovery.indexCount" => {
-            let count = index::of(&request)?.count();
-            vec![("count", JsonValue::Number(count as f64))]
-        }
         "design.scan" => design::scan(&request)?,
         "design.combine" => design::combine(&request)?,
         "design.change" => design::change(&request)?,
@@ -129,20 +124,13 @@ fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error
         "tuning.result" => tuning::result(&request)?,
         "tuning.take" => tuning::take(&request)?,
         "tuning.end" => tuning::end(&request)?,
-        "breeding.survivors" => breeding::survivors(&request)?,
-        "breeding.child" => breeding::child(&request)?,
-        "breeding.start" => breeding::start(&request)?,
-        "breeding.next" => breeding::next(&request)?,
         "breeding.end" => breeding::end(&request)?,
-        "budget.deadlines" => budget::deadlines(&request)?,
-        "budget.left" => budget::left(&request)?,
-        "budget.cap" => budget::cap(&request)?,
-        "budget.train" => budget::train(&request)?,
+        "evolve.check" => evolve::check(&request)?,
+        "evolve.next" => evolve::next(&request)?,
+        "evolve.scored" => evolve::scored(&request)?,
+        "evolve.fail" => evolve::fail(&request)?,
+        "evolve.stop" => evolve::stop(&request)?,
         "budget.overdue" => budget::overdue(&request)?,
-        "budget.generation" => budget::generation(&request)?,
-        "checkpoint.begin" => checkpoint::begin(&request)?,
-        "checkpoint.commit" => checkpoint::commit(&request)?,
-        "checkpoint.end" => checkpoint::end(&request)?,
         "crispr.apply" => crispr::apply(&request)?,
         "crispr.check" => crispr::check(&request)?,
         "crispr.upgrade" => crispr::upgrade(&request)?,
@@ -159,13 +147,40 @@ fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error
         "species.add" => species::add(&request)?,
         "species.measure" => species::measure(&request)?,
         "species.places" => species::places(&request)?,
+        "species.end" => species::end(&request)?,
+        "species.closest" => species::closest(&request)?,
+        "options.seed" => {
+            let seed = options::seed(&request.options())?;
+            vec![("seed", seed.map_or(JsonValue::Null, JsonValue::Number))]
+        }
+        "options.resolve" => resolve_options(&request)?,
+        // The TypeScript package stopped making the calls below with Issue #4506 or
+        // before. Older packages still do, and `tests.rs` keeps them working. They go
+        // with version 1 of the contract. The same goes for `checkpoint.add`.
+        "scoring.generation" => scoring::generation(&request, go_on)?,
+        "discovery.addSynapses" => construction::add_synapses(&request)?,
+        "discovery.clearIndex" => {
+            index::forget(&request)?;
+            vec![]
+        }
+        "discovery.indexCount" => {
+            let count = index::of(&request)?.count();
+            vec![("count", JsonValue::Number(count as f64))]
+        }
+        "breeding.survivors" => breeding::survivors(&request)?,
+        "breeding.child" => breeding::child(&request)?,
+        "breeding.start" => breeding::start(&request)?,
+        "breeding.next" => breeding::next(&request)?,
+        "budget.deadlines" => budget::deadlines(&request)?,
+        "budget.left" => budget::left(&request)?,
+        "budget.cap" => budget::cap(&request)?,
+        "budget.train" => budget::train(&request)?,
+        "budget.generation" => budget::generation(&request)?,
+        "checkpoint.begin" => checkpoint::begin(&request)?,
+        "checkpoint.commit" => checkpoint::commit(&request)?,
+        "checkpoint.end" => checkpoint::end(&request)?,
         "species.follow" => species::follow(&request)?,
         "species.share" => species::share(&request)?,
-        "species.end" => species::end(&request)?,
-        // The TypeScript package stopped making the calls below with Issue #4500 or
-        // before. Older packages still do, and `tests.rs` keeps them working. They go
-        // with version 1 of the contract.
-        "species.closest" => species::closest(&request)?,
         "discovery.cacheKey" => {
             let key = build_cache_key(&request.candidate()?)?;
             vec![("key", JsonValue::String(key))]
@@ -202,11 +217,6 @@ fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error
             )?;
             vec![("evictedCount", JsonValue::Number(evicted as f64))]
         }
-        "options.seed" => {
-            let seed = options::seed(&request.options())?;
-            vec![("seed", seed.map_or(JsonValue::Null, JsonValue::Number))]
-        }
-        "options.resolve" => resolve_options(&request)?,
         "options.rustScorer" => {
             let scorer = RustScorer::resolve(&Value::Undefined, &request.environment()?)?;
             vec![("config", scorer.to_json())]
@@ -499,13 +509,14 @@ fn fields(fields: impl IntoIterator<Item = (&'static str, JsonValue)>) -> JsonOb
 }
 
 fn lines(log: Log) -> JsonValue {
-    let lines = log.lines.into_iter().map(|Line { level, text }| {
-        object([
-            ("level", JsonValue::String(level.as_str().to_string())),
-            ("text", JsonValue::String(text)),
-        ])
-    });
-    JsonValue::Array(lines.collect())
+    JsonValue::Array(log.lines.into_iter().map(line).collect())
+}
+
+fn line(Line { level, text }: Line) -> JsonValue {
+    object([
+        ("level", JsonValue::String(level.as_str().to_string())),
+        ("text", JsonValue::String(text)),
+    ])
 }
 
 /// A request, read field by field. A field that is missing or of the wrong kind

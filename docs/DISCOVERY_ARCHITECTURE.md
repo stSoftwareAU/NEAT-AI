@@ -234,17 +234,13 @@ graph TD
     DR --> CY
     DRR --> RE
 
-    subgraph left["Still used by evolution"]
-        DC["DiscoveryCandidates.ts\nMakes one candidate"]:::candidates
-        DF["DiscoveryFormatting.ts\nFormatting utilities"]:::diagnostics
-        DPV["DiscoveryPostValidate.ts\nPost-evaluation validation"]:::diagnostics
-    end
+    EV["neat-ai/src/evolve/heavy/\nThe searches and replays of a run"]:::orchestrator
 
-    DC --> NC
+    EV --> CY & RE
 
     subgraph utils["Utilities"]
         DSM["DiskSpaceMonitor.ts\nPre-flight disk space checks"]:::utilities
-        DT["DiscoveryTimeout.ts\nTimeout management"]:::utilities
+        DF["DiscoveryFormatting.ts\nFormatting utilities"]:::diagnostics
         DCL["DiscoveryCleanup.ts\nClears away old folders"]:::utilities
     end
 
@@ -255,10 +251,8 @@ graph TD
 
 `.discovery/<uuid>/` belongs to one discovery run. The search
 (`neat-ai/src/discovery/search/folder.rs`) makes it, puts a lock file in it, and
-removes it **before** it answers. So the `worker-result-checkpoint.json` that a
-worker of `evolveDir()` writes there next is not removed with it (GRQ #4609). A
-removal that fails is tried three times, 50 ms apart, and then logged as an
-error with the names of what is left.
+removes it **before** it answers. A removal that fails is tried three times, 50
+ms apart, and then logged as an error with the names of what is left.
 
 A checkpoint that cannot be written is logged at error level and reported as
 **no** checkpoint — `resultCheckpointPath` is omitted rather than naming a file
@@ -705,12 +699,9 @@ lines. The search (`search/live.rs`) runs it, for each group of neurons.
 
 ### Discoveries and trainings
 
-A run keeps a worker for a discovery from the moment it is queued. While any
-other healthy worker exists, training avoids that worker. An idle fast worker
-can be borrowed when pool borrowing is enabled. Otherwise training is deferred
-and remains eligible after discovery returns. A sole healthy worker can still
-share discovery and training. A discovery that is given up keeps its worker
-until its search has ended.
+Each of the `maxConcurrentDiscoveries` has a thread of its own, which no
+training takes. A discovery that is given up keeps it until its search has
+ended.
 
 ### 🧠 Analysis memory controls
 

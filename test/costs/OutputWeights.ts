@@ -14,7 +14,7 @@ import {
 import { ConfigurationError } from "@errors/ConfigurationError.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import { Creature } from "@creature";
-import { evolveDir } from "@creature/CreatureTraining.ts";
+import { evolveDir } from "@creature/EvolveDir.ts";
 import {
   assertOutputWeightsMatchOutputs,
   formatOutputWeights,
@@ -121,7 +121,7 @@ Deno.test("evolveDir refuses output weights that do not match the creature's out
           threads: 1,
         }),
       ConfigurationError,
-      "1 output(s)",
+      "a creature with 1 outputs",
     );
   } finally {
     await Deno.remove(dataSetDir, { recursive: true });

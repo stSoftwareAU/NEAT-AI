@@ -606,7 +606,7 @@ if [ "$RUN_TESTS" = true ]; then
   quality_rust_target .
   cargo clippy --release --locked --all-targets --target-dir "$QUALITY_RUST_TARGET" -- -D warnings
   cargo build --release --locked --target-dir "$QUALITY_RUST_TARGET"
-  cargo test --release --locked --target-dir "$QUALITY_RUST_TARGET"
+  cargo test --profile release-test --locked --target-dir "$QUALITY_RUST_TARGET"
   export NEAT_AI_LIB_PATH="$QUALITY_RUST_TARGET/release"
   # Discovery's tests fail, rather than skip, if its library is missing.
   export NEAT_AI_DISCOVERY_REQUIRE_LIB=1

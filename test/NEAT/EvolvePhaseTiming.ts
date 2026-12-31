@@ -79,15 +79,11 @@ Deno.test("EvolvePhaseTiming: generation_complete includes phaseTiming data", as
       "totalMs should be non-negative",
     );
 
-    // Issue #2314: With phase pipelining, breeding overlaps with result
-    // processing, so the sum of individual phase durations can exceed
-    // totalMs. Accounting for the overlap, the invariant holds.
     const sumOfPhases = timing.fitnessMs + timing.breedingMs +
       timing.resultProcessingMs;
-    const overlap = timing.pipelineOverlapMs ?? 0;
     assert(
-      timing.totalMs >= sumOfPhases - overlap - 1, // allow 1ms rounding tolerance
-      `totalMs (${timing.totalMs}) should be >= sum (${sumOfPhases}) - overlap (${overlap})`,
+      timing.totalMs >= sumOfPhases - 1, // allow 1ms rounding tolerance
+      `totalMs (${timing.totalMs}) should be >= sum (${sumOfPhases})`,
     );
   }
 });

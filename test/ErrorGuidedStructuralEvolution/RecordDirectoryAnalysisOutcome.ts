@@ -12,9 +12,7 @@ import { createNeatConfig } from "@config/NeatConfig.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
-import { buildDiscoverResponsePayload } from "@discovery/DiscoverResponse.ts";
 import { getGpuBackendInfo } from "@discovery/DiscoveryGpu.ts";
-import { chooseDiscoveryCompleteOutcome } from "@neat/DiscoveryOutcome.ts";
 import type { Logger } from "@utils/Logger.ts";
 
 /**
@@ -108,11 +106,6 @@ async function withData(
   }
 }
 
-/** The outcome that a caller of the worker is told. */
-function toldOutcome(result: DiscoverResult): string {
-  return chooseDiscoveryCompleteOutcome(buildDiscoverResponsePayload(result));
-}
-
 Deno.test(
   "recordDirectory labels a pass that searched to the end as completed, or says that it had no GPU",
   HOW,
@@ -127,10 +120,6 @@ Deno.test(
         available ? "completed" : "native-analysis-unavailable",
       );
       assertEquals(result.recordCoverage, undefined);
-      assertEquals(
-        toldOutcome(result),
-        available ? "no_change" : "analysis_incomplete",
-      );
       // The search says this when all is done, after the last regular look.
       assertStringIncludes(lines.join("\n"), "Discovery Performance Summary");
     }),
@@ -147,7 +136,6 @@ Deno.test(
       await Deno.writeTextFile(`${folder}/chunks`, "");
       const result = await setting.search({ discoverySkipRecordPhase: true });
       assertEquals(result.analysisOutcome, "skipped-recording-failed");
-      assertEquals(toldOutcome(result), "analysis_incomplete");
       assertStringIncludes(setting.lines.join("\n"), "chunks");
     }),
 );
@@ -177,11 +165,6 @@ Deno.test(
       assertEquals([coverage.totalFiles, coverage.fileSetSize], [3, 3]);
       assert(coverage.recordsProcessed >= 1);
       assert(coverage.coverageFraction < 0.5);
-      assertEquals(
-        buildDiscoverResponsePayload(result).recordCoverage,
-        coverage,
-      );
-      assertEquals(toldOutcome(result), "analysis_incomplete");
     }),
 );
 

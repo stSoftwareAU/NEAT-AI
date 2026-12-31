@@ -107,7 +107,7 @@ A default without code marks depends on the machine or on other options.
 | `skipTrainingAfterPopulationRegressions`   | `0`                              | whole, 0 or more       | Stops all training after this many sessions running that made things worse. 0 never stops.                                   |
 | `subnetworkIndexSize`                      | `50000`                          | whole, 0 or more       | The most subnetworks that the success cache's index holds.                                                                   |
 | `threads`                                  | one for each core, and 2         | whole, 1 or more       | Workers that run at once. Unless given, one for each core and two for heavy tasks.                                           |
-| `heavyTaskWorkerCount`                     | `2`                              | whole, 1 or more       | Workers kept for discovery, training and recording.                                                                          |
+| `heavyTaskWorkerCount`                     | `2`                              | whole, 1 or more       | Trainings that run at once when `allowPoolBorrowing` is `false`.                                                             |
 | `maximumBiasAdjustmentScale`               | `1`                              | 0 or more              | The most that one training step may move a bias.                                                                             |
 | `maximumWeightAdjustmentScale`             | `1`                              | 0 or more              | The most that one training step may move a weight.                                                                           |
 | `structuralWeightScale`                    | `1`                              | 0 or more              | Scales the random weight of a new synapse.                                                                                   |
@@ -153,7 +153,7 @@ A default without code marks depends on the machine or on other options.
 | `discoveryReplayTimeoutMinutes`            | `5`                              | 0 or more              | The longest that a replay may take when the run has no limit.                                                                |
 | `discoveryReplayMinTimeMinutes`            | `1`                              | 0 or more              | No replay starts with less time left than this.                                                                              |
 | `maxConcurrentDiscoveries`                 | `1`                              | whole, 1 or more       | Discoveries that run at once.                                                                                                |
-| `allowPoolBorrowing`                       | `true`                           | `true` or `false`      | Lets idle workers of one kind do the other kind's work.                                                                      |
+| `allowPoolBorrowing`                       | `true`                           | `true` or `false`      | Lets a run have as many trainings at once as it has `threads`.                                                               |
 | `tolerateCorruptParents`                   | `true`                           | `true` or `false`      | Passes over a parent that cannot be read, and carries on.                                                                    |
 
 ## `discoveryMinCandidatesPerCategory`
@@ -271,18 +271,18 @@ Stops scoring a creature that cannot win.
 
 ## `memory`
 
-What happens as memory runs out.
+What a discovery does as memory runs out.
 
 | Option                      | Default | Takes             | What it does                                                                                                                       |
 | --------------------------- | ------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `enabled`                   | `true`  | `true` or `false` | Whether memory is watched.                                                                                                         |
-| `warningThreshold`          | `0.7`   | 0 to 1            | The fraction of the heap at which caches shrink.                                                                                   |
-| `criticalThreshold`         | `0.85`  | 0 to 1            | The fraction of the heap at which caches are cleared.                                                                              |
-| `snapshotThreshold`         | `0.9`   | 0 to 1            | The fraction of the heap at which what holds it is logged.                                                                         |
-| `snapshotIntervalMs`        | `10000` | whole, 0 or more  | The least time between two such logs.                                                                                              |
-| `criticalBackoffBurst`      | `5`     | whole, 1 or more  | Times that caches may be cleared in one window.                                                                                    |
-| `criticalBackoffWindowMs`   | `10000` | whole, 0 or more  | The length of that window.                                                                                                         |
-| `criticalBackoffCooldownMs` | `60000` | whole, 0 or more  | How long clearing then rests.                                                                                                      |
+| `enabled`                   | `true`  | `true` or `false` | Whether a search looks at the memory that is left.                                                                                 |
+| `warningThreshold`          | `0.7`   | 0 to 1            | The fraction of the heap from which a search says that memory is short.                                                            |
+| `criticalThreshold`         | `0.85`  | 0 to 1            | The fraction of the heap from which a search ends early.                                                                           |
+| `snapshotThreshold`         | `0.9`   | 0 to 1            | Nothing, since Issue #4506.                                                                                                        |
+| `snapshotIntervalMs`        | `10000` | whole, 0 or more  | Nothing, since Issue #4506.                                                                                                        |
+| `criticalBackoffBurst`      | `5`     | whole, 1 or more  | Nothing, since Issue #4506.                                                                                                        |
+| `criticalBackoffWindowMs`   | `10000` | whole, 0 or more  | Nothing, since Issue #4506.                                                                                                        |
+| `criticalBackoffCooldownMs` | `60000` | whole, 0 or more  | Nothing, since Issue #4506.                                                                                                        |
 | `nativeBudgetBytes`         | `0`     | whole, 0 or more  | Bytes that the process may use outside the heap. 0 is no limit.                                                                    |
 | `maxAnalysisMemoryMb`       | `0`     | whole, 0 or more  | Megabytes that discovery's analysis may use. 0 is no limit. Unless given, the environment's `DISCOVERY_ANALYSIS_MEMORY_BUDGET_MB`. |
 

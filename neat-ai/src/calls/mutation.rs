@@ -13,7 +13,7 @@ use super::species::{genus, scores};
 use super::{Answer, Request, lines};
 use crate::Error;
 use crate::discovery::log::Log;
-use crate::mutation::{Choice, Mutations, Rules, Subject, Turn, operator};
+use crate::mutation::{Choice, Mutations, Rules, Subject, Turn, operator, regularise};
 use crate::options::{
     AdaptiveMutationThresholds, BiasRegularisation, Mcmc, SquashEffectiveness, Value,
     WeightRegularisation,
@@ -76,27 +76,15 @@ fn changes(request: &Request, options: &Request, given: &Value) -> Result<Mutati
         changes.squash_weights = Some(squash_draws(request)?);
     }
 
-    let given_weights = WeightRegularisation::read(given.get("weightRegularisation"))?;
-    let weights = &mut changes.weight_regularisation;
-    weights.enabled = given_weights.enabled;
-    weights.max_absolute = Some(given_weights.max_absolute_weight);
-    weights.max_change = Some(given_weights.max_weight_change);
-    weights.l2_strength = given_weights.l2_strength;
-    weights.prefer_small_changes = given_weights.prefer_small_changes;
-    weights.small_change_scale = given_weights.small_change_scale;
-
-    let given_biases = BiasRegularisation::read(given.get("biasRegularisation"))?;
-    let biases = &mut changes.bias_regularisation;
-    biases.enabled = given_biases.enabled;
-    biases.max_absolute = Some(given_biases.max_absolute_bias);
-    biases.max_change = Some(given_biases.max_bias_change);
-    biases.l2_strength = given_biases.l2_strength;
-    biases.prefer_small_changes = given_biases.prefer_small_changes;
-    biases.small_change_scale = given_biases.small_change_scale;
+    regularise(
+        &mut changes,
+        &WeightRegularisation::read(given.get("weightRegularisation"))?,
+        &BiasRegularisation::read(given.get("biasRegularisation"))?,
+    );
     Ok(changes)
 }
 
-fn squash_draws(request: &Request) -> Result<Vec<(String, f64)>, Error> {
+pub(super) fn squash_draws(request: &Request) -> Result<Vec<(String, f64)>, Error> {
     let draws = request.array("squashDraws")?.iter().map(|draw| {
         let [name, weight] = draw.as_array()? else {
             return None;

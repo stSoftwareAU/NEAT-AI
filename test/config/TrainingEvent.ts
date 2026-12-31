@@ -383,10 +383,8 @@ Deno.test(
       },
     });
 
-    // The NeatEvolution loop emits species_adjusted events on every
-    // generation; this is the canonical NeatEvolution.ts timestamp site
-    // migrated in Issue #2816. Asserting on it guards against a future
-    // regression to `new Date().toISOString()`.
+    // The run says species_adjusted in every generation. Its time comes from
+    // the injected clock (Issue #2816).
     const speciesAdjusted = events.filter(
       (e) => e.kind === "species_adjusted",
     );
