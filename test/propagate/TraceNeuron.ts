@@ -52,7 +52,9 @@ Deno.test("traceNode", async () => {
   const creaturesDir = await Deno.makeTempDir({ prefix: "neat-creatures-" });
 
   const options: NeatOptions = {
-    iterations: 10,
+    // Training runs beside the generations, and one that ends with the weights it
+    // started with has no trace of its neurons. So leave time for many of them.
+    iterations: 50,
     traceStore: traceDir,
     creatureStore: creaturesDir,
     threads: 1,
