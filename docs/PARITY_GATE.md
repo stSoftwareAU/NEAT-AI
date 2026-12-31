@@ -94,11 +94,16 @@ commit and includes required runtime files.
 
 ```bash
 cargo build --release --locked --target-dir target
-cargo test --release --locked --target-dir target
+cargo test --profile release-test --locked --target-dir target
 ```
 
 Builds `libneat_ai` from [`neat-ai/`](../neat-ai) and runs its tests. Step 4
 opens the library that this step built.
+
+The tests have a profile of their own in [`Cargo.toml`](../Cargo.toml). A
+release optimises all dependencies again for each program that it links, and
+each file in `neat-ai/tests/` is a program. The profile leaves out only that, so
+the tests run as fast and are built in minutes.
 
 ### Step 4 — Deno parity tests
 
