@@ -183,6 +183,32 @@ fn a_run_that_cannot_go_well_does_not_start() {
     assert!(matches!(missing.unwrap_err(), Error::Data { .. }));
 }
 
+/// GRQ #5815. The test runs itself again, in a process that is refused every thread.
+#[test]
+fn a_run_that_gets_no_thread_does_not_start() {
+    // 2^60 bytes of stack are more than a process can address, so also a system that
+    // promises more memory than it has refuses such a thread.
+    let (name, bytes) = ("RUST_MIN_STACK", (1_u64 << 60).to_string());
+    if std::env::var(name).is_ok_and(|set| set == bytes) {
+        let data = TempDir::new().unwrap();
+        let refused = refusal(data.path(), "{}");
+        assert!(matches!(refused, Error::Threads(_)), "{refused:?}");
+        let said = refused.to_string();
+        assert!(said.starts_with("a run gets no thread: "), "{said}");
+        return;
+    }
+    let this = std::thread::current().name().unwrap().to_owned();
+    // With one test at a time the test itself needs no thread.
+    let again = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", &this, "--test-threads=1"])
+        .env(name, bytes)
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&again.stdout);
+    assert!(again.status.success(), "{said}");
+    assert!(said.contains("1 passed"), "{said}");
+}
+
 /// The recorded run, on its records in memory.
 fn in_memory(more: &str) -> (Setup, Creature, Vec<TrainingRecord>) {
     let data = TempDir::new().unwrap();
