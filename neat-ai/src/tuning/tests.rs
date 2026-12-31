@@ -3,6 +3,7 @@
 use neat_core::{Creature, JsonObject, JsonValue};
 
 use super::{Scored, StepSize, Tuner};
+use crate::discovery::log::Log;
 use crate::random::Numbers;
 
 fn creature(json: &str) -> Creature {
@@ -18,7 +19,10 @@ fn tuned(fittest: (&Creature, f64), previous: (&Creature, f64), count: usize) ->
     let numbers = Numbers::new(Some(4099));
     let mut tuner = Tuner::new(scored(fittest), false, StepSize::default());
     let previous = scored(previous);
-    let found = tuner.improve(&previous, count, false, &mut || numbers.next(), &|| false);
+    let mut random = || numbers.next();
+    let mut log = Log::default();
+    let found = tuner.improve(&previous, count, false, &mut random, &|| false, &mut log);
+    assert!(log.lines.is_empty(), "no candidate was refused");
     found.expect("tuning works")
 }
 
