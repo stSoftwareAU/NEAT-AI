@@ -17,10 +17,6 @@ import { ValidationError } from "@errors/ValidationError.ts";
 import { Selection } from "@methods/Selection.ts";
 import { DEFAULT_PLATEAU_DETECTION } from "@neat/PlateauDetector.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
-import {
-  DEFAULT_RUST_FLUSH_BYTES,
-  DEFAULT_RUST_FLUSH_RECORDS,
-} from "@architecture/ErrorGuidedStructuralEvolution/constants.ts";
 
 const targetError = (given: unknown) =>
   createNeatConfig({ targetError: given } as NeatOptions).targetError;
@@ -152,8 +148,6 @@ Deno.test("createNeatConfig - the settings cannot be replaced afterwards", () =>
 Deno.test("the defaults that TypeScript still keeps are the ones in Rust", () => {
   const usual = usualConfig();
   assertEquals(DEFAULT_PLATEAU_DETECTION, usual.plateauDetection);
-  assertEquals(DEFAULT_RUST_FLUSH_BYTES, usual.discoveryRustFlushBytes);
-  assertEquals(DEFAULT_RUST_FLUSH_RECORDS, usual.discoveryRustFlushRecords);
   const { power, tournamentProbability, tournamentSize } =
     usual.selectionPressure;
   assertEquals(Selection.POWER.power, power);

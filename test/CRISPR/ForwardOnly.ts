@@ -9,7 +9,7 @@ import { CRISPR, type CrisprInterface } from "@reconstruct/CRISPR.ts";
  *
  * Forward-only is a hard invariant for semanticVersion 4.x creatures.
  * CRISPR injections must not be able to introduce backward/self connections
- * into a 4.x creature, otherwise breeding later crashes in `upgrade()`.
+ * into a 4.x creature, otherwise breeding from it later fails.
  */
 Deno.test("CRISPR: rejects backward synapse injection for 4.x forward-only creatures", () => {
   const baseJson: CreatureExport = {

@@ -1,7 +1,7 @@
 {
   "name": "@stsoftware/neat-ai",
   "exports": "./mod.ts",
-  "version": "9.1.209",
+  "version": "9.1.210",
   "license": "Apache-2.0",
   "neatCore": {
     "repo": "stSoftwareAU/NEAT-AI-core",
@@ -62,11 +62,9 @@
     "@reconstruct/": "./src/reconstruct/",
     "@repair/": "./src/repair/",
     "@transfer/": "./src/transfer/",
-    "@upgrade/": "./src/upgrade/",
     "@utils/": "./src/utils/",
     "@wasm/": "./src/wasm/",
     "@workers/": "./src/workers/",
-    "@connectionOptions": "./src/ConnectionOptions.ts",
     "@costs": "./src/Costs.ts",
     "@creature": "./src/Creature.ts",
     "@globalAccessors": "./src/globalAccessors.ts"
