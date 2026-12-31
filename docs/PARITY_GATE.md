@@ -111,6 +111,7 @@ NEAT_AI_LIB_PATH="$PWD/target/release" deno test \
   test/creature/CreatureRustRoundTrip.ts \
   test/mutate/RustMutationParity.ts \
   test/creature/EvolveRun.ts \
+  test/creature/RecordedEpisodes_test.ts \
   test/NEAT/Genus.ts \
   test/breed/FitnessSharing.ts \
   test/NEAT/PerTaskTrainingTimeout.ts \
@@ -150,6 +151,10 @@ Runs the TypeScript-side tests that cross the native boundary:
   caller, that the best creature so far is kept, that the threads for episodes
   end, and that a signal and the deadline end a run. The run itself is held by
   step 3.
+- `test/creature/RecordedEpisodes_test.ts` — episodes, and a run that learns from
+  them, recorded from the TypeScript that played them before (Issue #4508).
+  Asserts the same rewards, steps, statistics and best creature.
+  `neat-ai/tests/episodes.rs` asserts them for a simulator in Rust.
 - `test/intelligentDesign/ImproveSquashScan.ts`, `ImproveSquashCombine.ts` and
   `TacitKnowledge.ts` — the search for better squashes, which moved to the
   `neat-ai` crate (Issue #4492). They assert that what the Rust scans, combines
