@@ -2,31 +2,19 @@
  * Issue #2685 — Producer-step attribution for the WASM compile gate.
  *
  * The producer-side compile gate now threads a `producerStep` label so the
- * rejection diagnostic dump, the single-line warning, and the periodic
- * histogram all attribute a bad topology to the specific mutate operator
- * or breed sub-step that emitted it.
+ * single-line warning and the periodic
+ * histogram both attribute a bad topology to the step that emitted it.
  *
  * These tests engineer a deterministic gate rejection via the existing
  * `__setProducerCompileGateProbeForTesting` seam and assert that:
  *
- *  - `runProducerCompileProbe` surfaces `producerStep` when a producer set
- *    one before invoking the gate.
  *  - `passesProducerCompileGate` includes `step=...` in its warning line
  *    and records the rejection in the histogram.
- *  - `Offspring.breed` includes `producerStep` in its diagnostic dump written
- *    to `.diagnostics/`.
  *  - The histogram is flushed as a sorted summary log line.
  */
 
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { Creature } from "@creature";
-import { takeMutationTurn } from "@mutate/MutationTurn.ts";
-import { Offspring } from "@architecture/Offspring.ts";
-import { CreatureUtil } from "@architecture/CreatureUtils.ts";
-import {
-  createSeededRng,
-  setRandomNumberGenerator,
-} from "@utils/RandomNumberGenerator.ts";
 import {
   __getProducerStepHistogramSnapshotForTesting,
   __resetProducerStepHistogramForTesting,
@@ -36,7 +24,6 @@ import {
   getProducerStep,
   passesProducerCompileGate,
   type ProducerCompileResult,
-  runProducerCompileProbe,
   setProducerStep,
   withProducerStep,
 } from "@wasm/ProducerCompileGuard.ts";
@@ -87,57 +74,6 @@ function buildHealthyCreature(): Creature {
   return c;
 }
 
-/**
- * Mirrors `buildBreedingParent` from ProducerGateDiagnosticDumps.ts — two
- * differently-seeded parents combine via Offspring.breed to produce a child
- * whose UUID differs from both parents, so the breed reaches the gate.
- */
-function buildBreedingParent(seed: number): Creature {
-  setRandomNumberGenerator(createSeededRng(seed));
-  const c = new Creature(4, 2);
-  c.fix();
-  for (let i = 0; i < 5; i++) {
-    takeMutationTurn(c, [{ operator: "ADD_NODE" }]);
-  }
-  c.fix();
-  delete c.uuid;
-  CreatureUtil.makeUUID(c);
-  return c;
-}
-
-/**
- * Read the latest `context-` file emitted by `writeDiagnostics`. The
- * diagnostic dump for a producer-gate rejection always includes a
- * `context-*.json` file. We just return its parsed JSON.
- */
-function readLatestDiagnosticContext(
-  prefix: string,
-): Record<string, unknown> | undefined {
-  let latest: { name: string; mtime: number } | undefined;
-  try {
-    for (const entry of Deno.readDirSync(".diagnostics")) {
-      if (!entry.isFile) continue;
-      if (!entry.name.startsWith(prefix)) continue;
-      if (!entry.name.includes("context-")) continue;
-      const stat = Deno.statSync(`.diagnostics/${entry.name}`);
-      const mtime = stat.mtime?.getTime() ?? 0;
-      if (latest === undefined || mtime > latest.mtime) {
-        latest = { name: entry.name, mtime };
-      }
-    }
-  } catch {
-    return undefined;
-  }
-  if (!latest) return undefined;
-  try {
-    return JSON.parse(
-      Deno.readTextFileSync(`.diagnostics/${latest.name}`),
-    ) as Record<string, unknown>;
-  } catch {
-    return undefined;
-  }
-}
-
 Deno.test(
   "Issue #2685: setProducerStep / getProducerStep round-trip and withProducerStep restores the previous label",
   () => {
@@ -152,28 +88,6 @@ Deno.test(
     assertEquals(result, 42);
     assertEquals(getProducerStep(), "Outer");
     setProducerStep(undefined);
-  },
-);
-
-Deno.test(
-  "Issue #2685: runProducerCompileProbe surfaces the active producerStep on rejection",
-  async () => {
-    await initWasmForTests();
-    const restore = __setProducerCompileGateProbeForTesting(REJECT_PROBE);
-    setProducerStep("AddNeuron.split");
-    try {
-      const healthy = buildHealthyCreature();
-      const result = runProducerCompileProbe(healthy);
-      assertEquals(result.ok, false);
-      assertEquals(
-        result.producerStep,
-        "AddNeuron.split",
-        "probe must surface the active producer step",
-      );
-    } finally {
-      setProducerStep(undefined);
-      restore();
-    }
   },
 );
 
@@ -277,53 +191,6 @@ Deno.test(
     } finally {
       capture.dispose();
       restoreInterval();
-      restore();
-      __resetProducerStepHistogramForTesting();
-    }
-  },
-);
-
-Deno.test(
-  "Issue #2685: Offspring.breed diagnostic dump includes producerStep in the context block",
-  async () => {
-    await initWasmForTests();
-    __resetProducerStepHistogramForTesting();
-    const restore = __setProducerCompileGateProbeForTesting(REJECT_PROBE);
-    const capture = captureLogs();
-    try {
-      // Use the same parent-building pattern as the diagnostic-dump test so
-      // breed reaches the producer gate rather than short-circuiting at the
-      // "child is a clone of a parent" guard.
-      setRandomNumberGenerator(createSeededRng(20260601));
-      const mum = buildBreedingParent(100);
-      const dad = buildBreedingParent(999);
-      setRandomNumberGenerator(createSeededRng(2));
-      const child = Offspring.breed(mum, dad, { forwardOnly: true });
-      assertEquals(
-        child,
-        undefined,
-        "stub probe must surface as a drop in Offspring.breed",
-      );
-      const warn = capture.warnings.find((w) =>
-        w.includes("[Offspring/breed]") && w.includes("step=")
-      );
-      assert(
-        warn !== undefined,
-        `expected Offspring/breed warn line with step=, got: ${
-          capture.warnings.join("\n")
-        }`,
-      );
-      const ctx = readLatestDiagnosticContext("offspring-wasm-compile-trap-");
-      assert(
-        ctx !== undefined,
-        "expected a context-*.json diagnostic dump to exist",
-      );
-      assert(
-        typeof ctx.producerStep === "string" && ctx.producerStep.length > 0,
-        `expected producerStep in dump context, got: ${JSON.stringify(ctx)}`,
-      );
-    } finally {
-      capture.dispose();
       restore();
       __resetProducerStepHistogramForTesting();
     }

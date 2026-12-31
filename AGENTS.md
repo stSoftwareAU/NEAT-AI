@@ -68,8 +68,7 @@ For deep dives on a single topic, follow the dedicated docs (full index in
   validation against it — changing a validation rule means changing the rule and
   its case together.
 - **Breeding corpora** — the language-neutral JSON cases
-  [`test/fixtures/breed/README.md`](./test/fixtures/breed/README.md); gate tests
-  [`test/breed/RustCrossoverParity.ts`](./test/breed/RustCrossoverParity.ts) and
+  [`test/fixtures/breed/README.md`](./test/fixtures/breed/README.md); gate test
   [`neat-ai/src/breeding/tests.rs`](./neat-ai/src/breeding/tests.rs) (Issue
   #4474). They record how the TypeScript bred. Rust now does, so the recorded
   answers are final.
@@ -101,13 +100,6 @@ For deep dives on a single topic, follow the dedicated docs (full index in
   reads the same cases. They record what `trainDir` did before its lifecycle
   logic moved to Rust, so change an answer only when training is meant to behave
   differently.
-- **Crossover corpus** — the language-neutral JSON cases
-  [`test/fixtures/breed/crossover/README.md`](./test/fixtures/breed/crossover/README.md);
-  gate test
-  [`test/breed/RustCrossoverParity.ts`](./test/breed/RustCrossoverParity.ts)
-  (Issue #4475). It records the child the TypeScript made from given parents and
-  random answers. NEAT-AI-core's `breed` now makes the child (Issue #4479) and
-  has to give the same one, so the recorded answers are final.
 - **Breeding schedule corpus** — the language-neutral JSON cases
   [`test/fixtures/breed/schedule/README.md`](./test/fixtures/breed/schedule/README.md);
   gate test `neat-ai/src/breeding/tests.rs` (Issue #4500). It records which
@@ -442,14 +434,13 @@ throughout the pipeline were dead code for 4.x creatures and have been removed.
 3. **`exportJSON()` includes `semanticVersion`** and `fromJSON()` restores it. A
    round-trip must preserve the exact version string.
 
-4. **Pre-4.x creatures reaching the pipeline are a critical error.** If
-   `prepareCreatureForBreeding` encounters a pre-4.x creature, it logs a `🚨`
-   alarm and runs the legacy upgrade as a safety net — but this should never
-   happen in practice.
+4. **Pre-4.x creatures reaching the pipeline are a critical error.** This should
+   never happen in practice. A creature keeps the version that it was loaded
+   with, and a child that core makes is always `4.0.0`.
 
 5. **Quality gate test**
    ([`test/creature/SemanticVersionStability.ts`](./test/creature/SemanticVersionStability.ts)):
-   verifies that `semanticVersion` survives mutation, breeding, compaction, and
+   verifies that `semanticVersion` survives mutation, compaction, and
    export/import round-trips. This test MUST pass before any commit.
 
 #### 🔁 Semantic version invariant flow
@@ -786,9 +777,9 @@ actionable error pointing at `./build.sh`.
 - **Mutation** (`src/mutate/MutationTurn.ts`, Issue #4453): core's
   `mutate_creature_turn` chooses the place, makes the change, tidies up after it
   and repairs the result, for a creature's whole turn in one call. The random
-  numbers come from here. `Mutator` keeps which operators to use, the telemetry,
-  the acceptance and the compile gate. A run of evolution does not use them: it
-  mutates in the `neat-ai` crate (Issue #4506).
+  numbers come from here. A run of evolution does not use it: it mutates in the
+  `neat-ai` crate, which chooses the operators and accepts or takes back what
+  they did (Issues #4506 and #4507).
 - **Training setup** (`src/wasm/WasmTrainingSupport.ts`, Issue #4488): core
   checks and fills in the training options, works out neuron depths, layer
   buckets and serial chains, picks the synthetic synapses to add and the ones

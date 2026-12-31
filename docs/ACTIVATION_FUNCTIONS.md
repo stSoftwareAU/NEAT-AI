@@ -444,10 +444,10 @@ A third lever is **depth-aware** rather than global: `deepChainSquashBias`
 lists under "Not differentiable / zero derivative", plus the aggregates that
 gate the gradient onto one branch — but only for a neuron inside a long
 single-file run, where a zero derivative has no parallel route around it.
-`src/methods/activations/GradientBlocking.ts` decides which activations those
-are by walking each one's own `derivative(name, x)`, so the classification
-follows the implementations rather than a list. It defaults to `0` (off), and
-its measured effect and limits live in
+NEAT-AI-core's `neat-core/src/mutate/squash.rs` decides which activations those
+are by walking each one's own derivative, so the classification follows the
+implementations rather than a list. It defaults to `0` (off), and its measured
+effect and limits live in
 [MUTATION_ADAPTATION.md](./config/MUTATION_ADAPTATION.md#-depth-aware-squash-bias).
 
 ---

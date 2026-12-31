@@ -94,6 +94,23 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4507:** the TypeScript adapter of fine tuning is deleted. Nothing but
+  its tests had called it since evolution runs in Rust. Those tests are now Rust
+  tests, listed in `docs/evidence/evolution-tests-4507.md`.
+
+- **Issue #4507:** the TypeScript that bred a child, `Offspring`, is deleted,
+  with its benchmarks. Nothing but its tests had called it since evolution runs
+  in Rust. The 90 recorded children are held by NEAT-AI-core, and
+  `docs/evidence/evolution-tests-4507.md` says which Rust test took over from
+  which. No more files `offspring-wasm-compile-trap-…` are written.
+
+- **Issue #4507:** the TypeScript mutator is deleted. Nothing but its tests had
+  called it since evolution runs in Rust. Its tests are now Rust tests:
+  `docs/evidence/evolution-tests-4507.md` says which one took over from which.
+  The study of lineage-informed offspring (#4155) and the benchmark of the
+  depth-aware squash bias (#3974) went with it. Their results stay in
+  `docs/evidence/`.
+
 - **BREAKING — Issue #4506:** Rust, in `libneat_ai`, runs the whole of
   `evolveDir` and `evolveDataSet`: every generation, its trainings and
   discoveries, the deadlines, and the saving of the population. The TypeScript

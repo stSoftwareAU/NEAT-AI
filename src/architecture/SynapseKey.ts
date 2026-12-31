@@ -87,18 +87,6 @@ export function synapseRoleRank(type?: SynapseRole): number {
   return getSynapseTypeCode(type);
 }
 
-const ROLES: readonly (SynapseRole | undefined)[] = [
-  undefined,
-  "condition",
-  "negative",
-  "positive",
-];
-
-/** The role with this {@link synapseRoleRank}. */
-export function synapseRoleAt(rank: number): SynapseRole | undefined {
-  return ROLES[rank];
-}
-
 /**
  * Compare two synapses in canonical `(from, to, type)` order.
  *

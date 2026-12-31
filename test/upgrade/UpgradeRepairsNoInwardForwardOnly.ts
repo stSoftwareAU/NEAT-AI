@@ -1,11 +1,11 @@
 import { assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
-import { prepareCreatureForBreeding } from "@upgrade/Upgrade.ts";
+import { upgrade } from "@upgrade/Upgrade.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
 Deno.test(
-  "prepareCreatureForBreeding recovers 4.x forward-only NO_INWARD via fix()",
+  "upgrade recovers 4.x forward-only NO_INWARD via fix()",
   async () => {
     await initWasmForTests();
 
@@ -29,7 +29,7 @@ Deno.test(
     };
 
     const creature = Creature.fromJSON(json, false);
-    prepareCreatureForBreeding(creature);
+    upgrade(creature);
     creature.validate({ forwardOnly: true });
 
     const hiddenIdx = creature.input;

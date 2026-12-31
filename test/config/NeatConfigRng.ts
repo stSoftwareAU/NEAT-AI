@@ -1,9 +1,5 @@
-import { assert, assertEquals, assertNotEquals } from "@std/assert";
-import { Creature } from "@creature";
-import { CreatureUtil } from "@architecture/CreatureUtils.ts";
+import { assert, assertEquals } from "@std/assert";
 import { createNeatConfig } from "@config/NeatConfig.ts";
-import { Mutation } from "@neat/Mutation.ts";
-import { Mutator } from "@neat/Mutator.ts";
 import {
   createSeededRng,
   getRandomNumberGenerator,
@@ -70,96 +66,5 @@ Deno.test("NeatConfig: different seeds produce different config defaults", () =>
   assert(
     breedingRateDiffers,
     "Expected globalBreedingRate to differ for some seeds",
-  );
-});
-
-Deno.test("Mutation: same seed produces identical mutation results", () => {
-  const creatureJson = new Creature(3, 1, { layers: [{ count: 4 }] })
-    .exportJSON();
-
-  function mutateWithSeed(seed: number): string {
-    const config = createNeatConfig({
-      seed,
-      mutation: [Mutation.MOD_WEIGHT],
-      mutationRate: 1,
-      mutationAmount: 5,
-    });
-    const mutator = new Mutator(config);
-    const creature = Creature.fromJSON(creatureJson);
-    CreatureUtil.makeUUID(creature);
-
-    for (let i = 0; i < 10; i++) {
-      mutator.mutateCreature(creature, Mutation.MOD_WEIGHT);
-    }
-
-    return JSON.stringify(creature.exportJSON());
-  }
-
-  const result1 = mutateWithSeed(42);
-  const result2 = mutateWithSeed(42);
-  assertEquals(
-    result1,
-    result2,
-    "Same seed should produce identical mutations",
-  );
-});
-
-Deno.test("Mutation: different seeds produce different results", () => {
-  const creatureJson = new Creature(3, 1, { layers: [{ count: 4 }] })
-    .exportJSON();
-
-  function mutateWithSeed(seed: number): string {
-    const config = createNeatConfig({
-      seed,
-      mutation: [Mutation.MOD_WEIGHT],
-      mutationRate: 1,
-      mutationAmount: 5,
-    });
-    const mutator = new Mutator(config);
-    const creature = Creature.fromJSON(creatureJson);
-    CreatureUtil.makeUUID(creature);
-
-    for (let i = 0; i < 10; i++) {
-      mutator.mutateCreature(creature, Mutation.MOD_WEIGHT);
-    }
-
-    return JSON.stringify(creature.exportJSON());
-  }
-
-  const result1 = mutateWithSeed(42);
-  const result2 = mutateWithSeed(999);
-  assertNotEquals(
-    result1,
-    result2,
-    "Different seeds should produce different mutations",
-  );
-});
-
-Deno.test("Mutation: MOD_BIAS reproducible with seed", () => {
-  const creatureJson = new Creature(2, 1, { layers: [{ count: 3 }] })
-    .exportJSON();
-
-  function mutateWithSeed(seed: number): string {
-    const config = createNeatConfig({
-      seed,
-      mutation: [Mutation.MOD_BIAS],
-      mutationRate: 1,
-      mutationAmount: 5,
-    });
-    const mutator = new Mutator(config);
-    const creature = Creature.fromJSON(creatureJson);
-    CreatureUtil.makeUUID(creature);
-
-    for (let i = 0; i < 10; i++) {
-      mutator.mutateCreature(creature, Mutation.MOD_BIAS);
-    }
-
-    return JSON.stringify(creature.exportJSON());
-  }
-
-  assertEquals(
-    mutateWithSeed(77),
-    mutateWithSeed(77),
-    "Same seed should produce identical bias mutations",
   );
 });

@@ -2,7 +2,6 @@ import { assert } from "@std/assert";
 import type { Creature } from "@creature";
 import {
   buildOf,
-  keepInRust,
   scoresOf,
   Species,
   type SpeciesStatistics,
@@ -19,6 +18,11 @@ export interface SpeciesSummary {
   readonly adjustedFitness: number;
 }
 
+/** Tells Rust to forget a genus that nothing here holds any more. */
+const finaliser = new FinalizationRegistry<string>((genus) =>
+  callNeatAi("species.end", { genus })
+);
+
 /**
  * The creatures of a generation, by species. The sorting is done in
  * `neat-ai/src/species.rs`; this finds the creatures that Rust names.
@@ -29,7 +33,11 @@ export class Genus {
   readonly population: Creature[] = [];
 
   /** What Rust knows it by. */
-  readonly name: string = keepInRust(this, "genus");
+  readonly name: string = crypto.randomUUID();
+
+  constructor() {
+    finaliser.register(this, this.name);
+  }
 
   /** Adds a creature, unless it is there already, and gives its species. */
   addCreature(creature: Creature): Species {

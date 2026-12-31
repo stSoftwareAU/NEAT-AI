@@ -3,29 +3,21 @@
  *
  * Issue #2278: Validates that all numerical hot paths in the evolveDir pipeline
  * are correctly covered by WASM implementations, and that non-numerical
- * operations (breeding, mutation, de-duplication) produce correct results
- * through their TypeScript implementations.
+ * operations (mutation) produce correct results.
  *
  * This test exercises real code paths to confirm:
  * 1. WASM loss functions produce equivalent results to JS cost functions
  *    (the fitness evaluation hot path)
- * 2. Breeding produces valid offspring (the dominant 50-60% time hotspot)
- * 3. Mutation produces valid creatures (the mutation phase)
- * 4. WASM activation functions work for all standard squash types
+ * 2. Mutation produces valid creatures (the mutation phase)
+ * 3. WASM activation functions work for all standard squash types
  */
 
-import { assert, assertEquals, assertGreater } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
-import { Offspring } from "@architecture/Offspring.ts";
 import { Costs } from "@costs";
-import {
-  createSeededRng,
-  getRandomNumberGenerator,
-  setRandomNumberGenerator,
-} from "@utils/RandomNumberGenerator.ts";
 import { initWasmActivation, isWasmActivationAvailable } from "@wasm/mod.ts";
-import { withRngTestLock } from "../_rngTestLock.ts";
+import { mutateAtRandom } from "../mutate/_turns.ts";
 
 await initWasmActivation();
 
@@ -121,112 +113,15 @@ Deno.test(
   },
 );
 
-// ─── 3. Breeding Phase (Graph Manipulation — Not WASM) ─────────────────────
-
-Deno.test(
-  "WASM evolveDir coverage: breeding produces valid offspring",
-  () => {
-    // Breeding is non-deterministic — retry to reach the successful path.
-    let offspring: Creature | undefined;
-    for (let attempt = 0; attempt < 10; attempt++) {
-      const mother = createTestCreature(5, 3, [{ count: 8 }, { count: 4 }]);
-      const father = createTestCreature(5, 3, [{ count: 6 }, { count: 5 }]);
-      offspring = Offspring.breed(mother, father);
-      if (offspring) break;
-    }
-
-    assert(
-      offspring !== undefined,
-      "Breeding should produce an offspring within 10 attempts",
-    );
-
-    if (offspring) {
-      assertEquals(
-        offspring.input,
-        5,
-        "Offspring should have same input count as parents",
-      );
-      assertEquals(
-        offspring.output,
-        3,
-        "Offspring should have same output count as parents",
-      );
-
-      // Verify offspring can activate (functional validity)
-      const input = new Float32Array([0.1, 0.2, 0.3, 0.4, 0.5]);
-      const output = offspring.activate(input, false);
-      assertEquals(
-        output.length,
-        3,
-        "Offspring activation should produce outputs",
-      );
-
-      for (let i = 0; i < output.length; i++) {
-        assert(
-          Number.isFinite(output[i]),
-          `Offspring output ${i} should be finite`,
-        );
-      }
-    }
-  },
-);
-
-Deno.test(
-  "WASM evolveDir coverage: breeding with different topologies",
-  async () => {
-    // Breeding returns undefined about half the time when topologies are very
-    // different, so retry a few times to cover the successful path. The seed
-    // makes every run take the same attempts.
-    const offspring = await withRngTestLock(() => {
-      const previousRng = getRandomNumberGenerator();
-      setRandomNumberGenerator(createSeededRng(4539));
-      try {
-        for (let attempt = 0; attempt < 10; attempt++) {
-          const mother = createTestCreature(3, 2, [{ count: 10 }]);
-          const father = createTestCreature(3, 2, [{ count: 6 }, { count: 3 }]);
-          const child = Offspring.breed(mother, father);
-          if (child) return child;
-        }
-      } finally {
-        setRandomNumberGenerator(previousRng);
-      }
-    });
-
-    // At least one attempt should succeed
-    assert(
-      offspring !== undefined,
-      "Breeding different topologies should produce offspring within 10 attempts",
-    );
-
-    if (offspring) {
-      assertEquals(offspring.input, 3);
-      assertEquals(offspring.output, 2);
-      assertGreater(
-        offspring.neurons.length,
-        3 + 2,
-        "Offspring should have at least input + output neurons",
-      );
-    }
-  },
-);
-
-// ─── 4. Mutation Phase (Trivially Fast — Not WASM) ─────────────────────────
+// ─── 3. Mutation Phase (Trivially Fast — Not WASM) ─────────────────────────
 
 Deno.test(
   "WASM evolveDir coverage: mutation preserves creature validity",
-  async () => {
+  () => {
     const creature = createTestCreature(3, 2, [{ count: 6 }]);
     const original = Creature.fromJSON(creature.exportJSON());
 
-    // Apply a mutation via the public API
-    const { Mutator } = await import("@neat/Mutator.ts");
-    const { createNeatConfig } = await import("@config/NeatConfig.ts");
-
-    const config = createNeatConfig({
-      populationSize: 10,
-    });
-    const mutator = new Mutator(config);
-    mutator.mutate([creature]);
+    mutateAtRandom(creature);
 
     // Creature should still be valid and activatable after mutation
     assertEquals(creature.input, 3, "Input count preserved after mutation");

@@ -371,7 +371,7 @@ const ROLLUP_GAP_FILLS: RollupEntry[] = [
   }),
   keep("structuralWeightScale", "roll-up", {
     note: "Added after the slices by #3970 — identity-initialised structural " +
-      "mutation; `Mutator` passes it to `AddNeuron` / `AddConnection`.",
+      "mutation; the run passes it to `ADD_NODE` / `ADD_CONN`.",
   }),
   keep("structuralNewbornGraceRounds", "roll-up", {
     note: "Added after the slices by #3970 — the newborn compaction grace " +

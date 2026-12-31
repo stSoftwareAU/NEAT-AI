@@ -822,7 +822,6 @@ The most relevant scripts are:
 
 | Topic                              | Bench script(s)                              |
 | ---------------------------------- | -------------------------------------------- |
-| Breeding / crossover               | `bench/BreedPerformance.ts`                  |
 | Backprop WASM overhead             | `bench/BackpropWasmOverhead.ts`              |
 | `evolveDir` per-phase profile      | `bench/EvolveDirPhaseProfile.ts`             |
 | Production-scale evolveDir profile | `bench/ProductionScaleEvolveDirProfile.ts`   |

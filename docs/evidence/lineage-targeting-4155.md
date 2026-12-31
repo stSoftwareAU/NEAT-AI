@@ -1,11 +1,15 @@
 # Lineage-informed targeted offspring, measured (Issue #4155)
 
+> [!NOTE]
+> The study harness behind this result (its script, library, tests and
+> `deno task`) was removed with the TypeScript mutator it called (Issue #4507).
+> It was last present at commit `7b9d1cd7`; check that commit out to run the
+> reproduce commands below. The verdict and data here are kept as the record.
+
 Whether recording what each mutation did, and aiming offspring at a parent's
 weakest region, beats ordinary mutation at the same cost. Produced by
-[`scripts/lineage_targeting_study.ts`](../../scripts/lineage_targeting_study.ts)
-(library
-[`scripts/lib/lineageTargetingStudy.ts`](../../scripts/lib/lineageTargetingStudy.ts));
-the machine-readable artefact is
+`scripts/lineage_targeting_study.ts` (library
+`scripts/lib/lineageTargetingStudy.ts`); the machine-readable artefact is
 [`lineage-targeting-4155.json`](lineage-targeting-4155.json).
 
 ## Reproduce
