@@ -423,8 +423,9 @@ throughout the pipeline were dead code for 4.x creatures and have been removed.
 
 **The rules:**
 
-1. **Upgrade happens once, at load from disk** (`Creature.fromJSON` /
-   `upgrade()`). After that, `semanticVersion` is carried through unchanged.
+1. **An old file is repaired once, at load from disk** (`Creature.fromJSON`,
+   which NEAT-AI-core does the work of). After that, `semanticVersion` is
+   carried through unchanged.
 
 2. **No version bumping in breed, mutate, compact, or discovery.** These
    operations must not modify `semanticVersion`. The `Creature` constructor
@@ -449,7 +450,7 @@ throughout the pipeline were dead code for 4.x creatures and have been removed.
 flowchart LR
     Disk[(JSON on disk<br/>any version)] -->|fromJSON / loadFrom| Up{semanticVersion<br/>== 4.x?}
     Up -- "yes" --> Carry[Carry version unchanged]
-    Up -- "no (legacy)" --> Repair[upgrade()<br/>one-time repair]
+    Up -- "no (legacy)" --> Repair[NEAT-AI-core<br/>one-time repair]
     Repair --> Carry
     Carry --> Mut[mutate]
     Carry --> Brd[breed]
@@ -462,8 +463,8 @@ flowchart LR
     Out --> Disk
 ```
 
-If a pipeline stage other than `upgrade()` ever changes `semanticVersion`, that
-is a bug — fail fast and fix the producer rather than masking it downstream.
+If a pipeline stage other than the load ever changes `semanticVersion`, that is
+a bug — fail fast and fix the producer rather than masking it downstream.
 
 ## 📝 Coding Conventions
 

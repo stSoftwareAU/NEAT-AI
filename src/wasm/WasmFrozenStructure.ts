@@ -1,29 +1,19 @@
 /**
  * @module
  *
- * The wire to NEAT-AI-core's frozen structure rule and refit lever (Issue
- * #4338).
+ * The wire to NEAT-AI-core's `refit_frozen`, which moves one frozen bias or
+ * weight on purpose (Issue #4338). This layer only packs the request and
+ * unpacks the answer. Core decides which value a request names.
  *
- * Core's `check_frozen_structure` decides whether an edit kept a creature's
- * frozen parts in place, and `refit_frozen` moves one frozen bias or weight on
- * purpose. This layer owns the JSON envelope and nothing else: it does not
- * decide what "in place" means or which target a refit names, because a second
- * opinion here would be the shadow implementation the migration to core is
- * removing.
- *
- * A bundle without either export, an answer that is not a response, or a
- * `malformed` failure is a bridge fault and throws {@link WasmError}. A
- * violation or refusal core understood comes back as data.
+ * A bundle without the export, an answer that is not a response, or a
+ * `malformed` failure throws {@link WasmError}. A refusal that core understood
+ * comes back as data.
  */
 
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import type { SynapseRole } from "@architecture/SynapseKey.ts";
 import { WasmError } from "@errors/WasmError.ts";
-import {
-  getCheckFrozenStructureFn,
-  getRefitFrozenFn,
-  getWasmLoadError,
-} from "@wasm/WasmModuleLoader.ts";
+import { getRefitFrozenFn, getWasmLoadError } from "@wasm/WasmModuleLoader.ts";
 import { requireWasm } from "@wasm/WasmTopologyOps.ts";
 
 /** The single frozen value to refit, named by export UUIDs. */
@@ -52,7 +42,6 @@ interface FailureJson {
 
 interface ResponseJson {
   ok?: unknown;
-  violation?: { kind?: unknown; message?: unknown };
   creature?: unknown;
   failure?: FailureJson;
 }
@@ -107,35 +96,6 @@ function call(
     );
   }
   return response;
-}
-
-/**
- * Asks core whether `after` keeps the frozen parts of `before` in place.
- *
- * @param requirePresent - When false, a frozen part missing from `after` is
- *   allowed; one that is present must still be intact.
- * @returns Core's message for the first broken frozen part, or `undefined`
- *   when every frozen part is in place.
- */
-export function coreFrozenStructureViolation(
-  before: CreatureExport,
-  after: CreatureExport,
-  requirePresent: boolean,
-): string | undefined {
-  const response = call(
-    getCheckFrozenStructureFn(),
-    "check_frozen_structure",
-    { before, after, requirePresent },
-  );
-  if (response.ok) return undefined;
-  const message = response.violation?.message;
-  if (typeof message !== "string") {
-    throw new WasmError(
-      "Core check_frozen_structure refused without naming the violation",
-      "INVALID_REQUEST",
-    );
-  }
-  return message;
 }
 
 const REFIT_REASONS: ReadonlySet<string> = new Set<CoreFrozenRefitReason>([

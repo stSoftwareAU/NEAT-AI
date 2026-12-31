@@ -5,7 +5,6 @@ import { assertEquals, assertThrows } from "@std/assert";
 import { Creature, CURRENT_CREATURE_SEMANTIC_VERSION } from "@creature";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
-import { upgrade } from "@upgrade/Upgrade.ts";
 
 Deno.test("CreatureModeSplit: fresh forward-only is 4.0.0", () => {
   const c = new Creature(2, 1, { layers: [{ count: 2 }] });
@@ -58,14 +57,3 @@ Deno.test(
     assertEquals(c.cachedMajorVersion, majorBefore);
   },
 );
-
-Deno.test("CreatureModeSplit: upgrade promotes legacy 2.x JSON with forwardOnly false", () => {
-  const c = new Creature(2, 1, {
-    layers: [{ count: 2 }],
-    semanticVersion: "2.0.0",
-  });
-  c.forwardOnly = false;
-  const u = upgrade(c);
-  assertEquals(u.semanticVersion, "4.0.0");
-  assertEquals(u.forwardOnly, false);
-});
