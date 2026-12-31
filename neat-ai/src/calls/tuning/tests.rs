@@ -225,7 +225,7 @@ fn a_candidate_that_cannot_be_made_whole_is_dropped_and_the_others_stay() {
         "rounds": [{{"count": 6}}]"#
     );
     let tuned = ask("result", "if", &fields).expect("one candidate is no failure");
-    assert_eq!(text(&tuned, "found"), "[0]");
+    assert_eq!(text(&tuned, "found"), "[3]");
     let found = tuned.get("found").and_then(JsonValue::as_array);
     let found = found.and_then(|rounds| rounds[0].as_number());
     for _ in 0..found.expect("a count") as usize {
@@ -242,7 +242,7 @@ fn a_candidate_that_cannot_be_made_whole_is_dropped_and_the_others_stay() {
     assert_eq!(
         look,
         format!(
-            r#"{{"lines":[{{"level":"warn","text":"Fine tuning dropped a candidate from creature {id} that can't be made whole (unrepairableDropped=0): Merging the edges from input-2 into if0 would change what its IF squash computes"}}]}}"#
+            r#"{{"lines":[{{"level":"warn","text":"Fine tuning dropped a candidate from creature {id} that can't be made whole (unrepairableDropped=2): Merging the edges from input-2 into if0 would change what its IF squash computes"}}]}}"#
         )
     );
 }

@@ -232,16 +232,14 @@ impl Generation {
             (Partner::Restored, Some((_, restored))) => {
                 tuner.improve(restored, wanted.count, false, random, stop, log)?
             }
-            (Partner::Retry(_), _) => {
-                retry(
+            (Partner::Retry(_), _) => retry(
                 given()?,
                 tuner.for_another(),
                 wanted.count,
                 random,
                 stop,
                 log,
-            )?
-            }
+            )?,
             _ => tuner.improve(&given()?, wanted.count, false, random, stop, log)?,
         };
         self.found += found.len();
