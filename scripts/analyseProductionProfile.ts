@@ -19,20 +19,12 @@ interface PhaseTiming {
   breedingMs: number;
   resultProcessingMs: number;
   totalMs: number;
-  memoryEvictionMs?: number;
   checkpointWriteMs?: number;
   writeScoresMs?: number;
   mutationMs?: number;
   deduplicationMs?: number;
   speciationMs?: number;
   sortMs?: number;
-  preWarmMs?: number;
-  breedingSubPhases?: {
-    parentSelectionMs: number;
-    alignmentCrossoverMs: number;
-    postBreedingRepairMs: number;
-    offspringCount: number;
-  };
 }
 
 interface MemoryUsage {
@@ -106,10 +98,8 @@ const phaseNames = [
   "deduplication",
   "speciation",
   "writeScores",
-  "memoryEviction",
   "sort",
   "resultProcessing",
-  "preWarm",
 ] as const;
 
 type PhaseName = typeof phaseNames[number];
@@ -121,10 +111,8 @@ const phaseKeyMap: Record<PhaseName, keyof PhaseTiming> = {
   deduplication: "deduplicationMs",
   speciation: "speciationMs",
   writeScores: "writeScoresMs",
-  memoryEviction: "memoryEvictionMs",
   sort: "sortMs",
   resultProcessing: "resultProcessingMs",
-  preWarm: "preWarmMs",
 };
 
 let totalMsSum = 0;

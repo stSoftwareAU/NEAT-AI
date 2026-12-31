@@ -5,11 +5,6 @@ import type {
   CreatureInternal,
 } from "@architecture/CreatureInterfaces.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
-import { Neat } from "@neat/Neat.ts";
-import { DeDuplicator } from "@architecture/DeDuplicator.ts";
-import { Mutator } from "@neat/Mutator.ts";
-import { Breed } from "@breed/Breed.ts";
-import { Genus } from "@neat/Genus.ts";
 import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
@@ -240,7 +235,7 @@ Deno.test("keepUUID", () => {
   );
 });
 
-Deno.test("generateUUID", async () => {
+Deno.test("generateUUID", () => {
   const creature: CreatureInternal = {
     neurons: [
       {
@@ -289,23 +284,13 @@ Deno.test("generateUUID", async () => {
 
   const n1 = Creature.fromJSON(creature);
 
-  const neat = new Neat(1, 1, {}, []);
-  const mutator = new Mutator(neat.config);
-  const genus = new Genus();
-
-  const breed = new Breed(genus, neat.config);
-  const deDuplicator = new DeDuplicator(breed, mutator);
-  await deDuplicator.perform([n1]);
-
-  const uuid1 = n1.uuid;
-  assert(n1.uuid, "deDuplicate should create UUIDs: " + n1.uuid);
+  const uuid1 = CreatureUtil.makeUUID(n1);
 
   takeMutationTurn(n1, [{ operator: "MOD_BIAS" }]);
-  await deDuplicator.perform([n1]);
 
   assertNotEquals(
     uuid1,
-    n1.uuid,
+    CreatureUtil.makeUUID(n1),
     "modifying should change the UUID: " + n1.uuid,
   );
 });

@@ -19,10 +19,8 @@ import {
   getCostFinaliseMeanFn,
   getCostOutputSquashFn,
   getCostRecordErrorFn,
-  getCostShouldStopEarlyFn,
   getDerivativeFn,
   getGetRangeFn,
-  getIsBetterChampionFn,
   getLimitRangeFn,
   getMagnitudeCostFn,
   getMagnitudePenaltyFn,
@@ -508,23 +506,4 @@ export function wasmCostOutputSquash(
 ): string | undefined {
   const fn = costExport(getCostOutputSquashFn(), "cost_output_squash");
   return fn(costName ?? "", outputs);
-}
-
-/** Whether `error` meets a run's target under a cost. */
-export function wasmCostShouldStopEarly(
-  error: number,
-  targetError: number,
-  costName: string | undefined,
-): boolean {
-  const fn = costExport(getCostShouldStopEarlyFn(), "cost_should_stop_early");
-  return fn(error, targetError, costName ?? "");
-}
-
-/** Whether a candidate's score replaces the champion's. */
-export function wasmIsBetterChampion(
-  candidateScore: number,
-  bestScore: number,
-): boolean {
-  const fn = costExport(getIsBetterChampionFn(), "is_better_champion");
-  return fn(candidateScore, bestScore);
 }

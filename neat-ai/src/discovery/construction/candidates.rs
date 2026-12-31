@@ -62,7 +62,7 @@ fn average(proposals: &[&JsonObject]) -> (Option<f64>, Option<f64>) {
         count += samples.unwrap_or(0.0);
     }
     (
-        (weights > 0.0).then(|| gains / weights),
+        (weights > 0.0).then_some(gains / weights),
         (count > 0.0).then_some(count),
     )
 }

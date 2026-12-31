@@ -101,30 +101,6 @@ Deno.test("EvolvePhaseTiming: new phase fields are present in phaseTiming", asyn
       );
     }
 
-    // Issue #2287: preWarmMs should be a non-negative number when present
-    if (timing.preWarmMs !== undefined) {
-      assertEquals(typeof timing.preWarmMs, "number");
-      assertGreater(
-        timing.preWarmMs,
-        -1,
-        "preWarmMs should be non-negative",
-      );
-    }
-
-    // Issue #2314: pipelineOverlapMs should be a non-negative number when present
-    if (timing.pipelineOverlapMs !== undefined) {
-      assertEquals(typeof timing.pipelineOverlapMs, "number");
-      assertGreater(
-        timing.pipelineOverlapMs,
-        -1,
-        "pipelineOverlapMs should be non-negative",
-      );
-    }
-
-    // Issue #2314: With phase pipelining, overlapped phases (breeding +
-    // result processing, dedup + pre-warming) mean the sum of individual
-    // phase durations can exceed totalMs. Accounting for the overlap, the
-    // invariant totalMs >= sum - overlap should hold.
     const measuredPhases = timing.fitnessMs + timing.breedingMs +
       timing.resultProcessingMs +
       (timing.mutationMs ?? 0) +
@@ -132,12 +108,10 @@ Deno.test("EvolvePhaseTiming: new phase fields are present in phaseTiming", asyn
       (timing.speciationMs ?? 0) +
       (timing.sortMs ?? 0) +
       (timing.writeScoresMs ?? 0) +
-      (timing.memoryEvictionMs ?? 0) +
-      (timing.preWarmMs ?? 0);
-    const overlap = timing.pipelineOverlapMs ?? 0;
+      (timing.checkpointWriteMs ?? 0);
     assert(
-      timing.totalMs >= measuredPhases - overlap - 1, // allow 1ms rounding tolerance
-      `totalMs (${timing.totalMs}) should be >= sum (${measuredPhases}) - overlap (${overlap})`,
+      timing.totalMs >= measuredPhases - 1, // allow 1ms rounding tolerance
+      `totalMs (${timing.totalMs}) should be >= sum (${measuredPhases})`,
     );
   }
 });
@@ -216,10 +190,7 @@ Deno.test("EvolvePhaseTiming: all timing fields are numbers or undefined", async
       "deduplicationMs",
       "speciationMs",
       "sortMs",
-      "memoryEvictionMs",
       "checkpointWriteMs",
-      "preWarmMs",
-      "pipelineOverlapMs",
       // Issue #2323: Breeding timing split fields
       "breedingWorkerMs",
       "mainThreadOverlapMs",

@@ -27,7 +27,7 @@ const SYNAPSE_SPAN: usize = 2;
 /// How large a creature is, and what its neurons compute.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Build {
-    /// Its neurons, without the inputs.
+    /// Its neurons, the inputs as well.
     pub neurons: usize,
     /// How many of those are outputs.
     pub outputs: usize,
@@ -40,7 +40,7 @@ pub struct Build {
 /// What two creatures of one species have in common.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Likeness {
-    /// Which span of `NEURON_SPAN` its hidden neurons are in.
+    /// Which span of `NEURON_SPAN` its neurons are in, the outputs not counted.
     pub neurons: usize,
     /// Which span of `SYNAPSE_SPAN` its synapses per neuron are in.
     pub connectivity: usize,

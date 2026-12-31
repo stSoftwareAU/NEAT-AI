@@ -47,12 +47,7 @@ import { wasmCostOutputSquash } from "@wasm/WasmStandaloneFunctions.ts";
 import { assignSeedSynapseRoles } from "@architecture/SeedSynapseRoles.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
 import { coreCompactCreature } from "@wasm/WasmCompactCreature.ts";
-import {
-  addTag,
-  getTag,
-  removeTag,
-  type TagsInterface,
-} from "@stsoftware/tags/mod";
+import { addTag } from "@stsoftware/tags/mod";
 
 /** Inclusive numeric range, e.g. `{ min: -1, max: 1 }`. */
 export interface NumericRange {
@@ -152,163 +147,6 @@ export const HIGH_DIMENSIONAL_INPUT_THRESHOLD = 100;
 
 /** Creature tag key for seed warm-up generation count. */
 export const WARMUP_GENERATIONS_TAG = "warmupGenerations";
-
-/** Creature tag key for evolution progress during seed warm-up resume. */
-export const CURRENT_GENERATION_TAG = "currentGeneration";
-
-/**
- * Parse the seed warm-up generation count from a creature tag.
- * Returns 0 when the tag is absent or invalid (no warm-up).
- */
-export function readWarmupGenerationsFromCreature(creature: Creature): number {
-  const tag = getTag(creature, WARMUP_GENERATIONS_TAG);
-  if (!tag) return 0;
-  const n = Number.parseInt(tag, 10);
-  return Number.isFinite(n) && n > 0 ? n : 0;
-}
-
-/**
- * Parse the saved evolution generation from a creature tag.
- * Returns 0 when the tag is absent or invalid.
- */
-export function readCurrentGenerationFromCreature(
-  creature: TagsInterface,
-): number {
-  const tag = getTag(creature, CURRENT_GENERATION_TAG);
-  if (!tag) return 0;
-  const n = Number.parseInt(tag, 10);
-  return Number.isFinite(n) && n >= 0 ? n : 0;
-}
-
-/**
- * Issue #2828: Centralised seed warm-up structural lock.
- *
- * While the lock is active, no path may apply structural reduction or
- * squash changes to a warm-up seed — neither mutations, inline Discovery,
- * nor Discovery replay. This lets a factory
- * topology (e.g. 50 hidden → 1 output) align weights/biases before any
- * structural pruning is permitted.
- *
- * The lock is active when warm-up is configured (`warmupGenerations > 0`)
- * and the current generation has not yet passed it
- * (`currentGeneration <= warmupGenerations`).
- *
- * Conservative default: when warm-up is configured but the current
- * generation is unknown (`<= 0`, e.g. a freshly seeded creature whose
- * `currentGeneration` tag has not been written yet), the lock stays
- * **active**. We never prune a warm-up seed before we can prove the
- * warm-up window has elapsed.
- */
-export function isSeedWarmupStructuralLockActive(
-  warmupGenerations: number,
-  currentGeneration: number,
-): boolean {
-  if (!Number.isFinite(warmupGenerations) || warmupGenerations <= 0) {
-    // No warm-up configured — structural changes are always allowed.
-    return false;
-  }
-  if (!Number.isFinite(currentGeneration) || currentGeneration <= 0) {
-    // Warm-up configured but generation unknown — stay locked.
-    return true;
-  }
-  return currentGeneration <= warmupGenerations;
-}
-
-/**
- * Issue #2947: Build the warm-up observability fields for a
- * `generation_complete` training event.
- *
- * Returns the lineage-accumulated counter and a derived `warmupLockActive`
- * boolean **only** when warm-up is configured (`warmupGenerations > 0`).
- * Returns `undefined` otherwise so the fields are absent on the event,
- * keeping zero overhead once warm-up is not in play (the #2903 design goal).
- */
-export function buildWarmupEventFields(
-  warmupGenerations: number,
-  currentGeneration: number,
-): { currentGeneration: number; warmupLockActive: boolean } | undefined {
-  if (!Number.isFinite(warmupGenerations) || warmupGenerations <= 0) {
-    return undefined;
-  }
-  return {
-    currentGeneration,
-    warmupLockActive: isSeedWarmupStructuralLockActive(
-      warmupGenerations,
-      currentGeneration,
-    ),
-  };
-}
-
-/**
- * Persist seed warm-up progress on a creature so export/load can resume
- * evolution with the correct warm-up gate.
- *
- * Issue #2831: the generation tag is **monotonic** — it is never lowered.
- * A creature that already carries a higher generation (e.g. a cross-bred
- * offspring inheriting `Math.max` of its parents, or a creature loaded from
- * a machine that ran further) keeps that higher value even when the local
- * `currentGeneration` counter is behind. This stops the end-of-round
- * tagging from clobbering generations accumulated across machines/breeding.
- */
-export function writeSeedWarmupProgressTags(
-  creature: TagsInterface,
-  warmupGenerations: number,
-  currentGeneration: number,
-): void {
-  if (Number.isFinite(warmupGenerations) && warmupGenerations > 0) {
-    addTag(
-      creature,
-      WARMUP_GENERATIONS_TAG,
-      String(Math.floor(warmupGenerations)),
-    );
-  }
-  if (Number.isFinite(currentGeneration) && currentGeneration > 0) {
-    // Carry over the higher generation: never overwrite an existing tag
-    // with a smaller value.
-    const existing = readCurrentGenerationFromCreature(creature);
-    const next = Math.max(existing, Math.floor(currentGeneration));
-    addTag(
-      creature,
-      CURRENT_GENERATION_TAG,
-      String(next),
-    );
-  }
-}
-
-/**
- * Issue #2909: Apply seed warm-up progress tags at an export/save boundary.
- *
- * Warm-up tags must only be written when a creature is persisted, and stripped
- * once warm-up has completed, so warm-up logic costs nothing after warm-up.
- *
- * - While warming (`warmupGenerations > 0` and the accumulated counter has not
- *   yet passed it, `currentGeneration <= warmupGenerations`), stamp both tags
- *   from the Neat-level values via {@link writeSeedWarmupProgressTags}, keeping
- *   its #2831 monotonic-max guard so a higher generation is never lowered.
- * - When warm (`currentGeneration > warmupGenerations`) or warm-up was never
- *   configured, strip both tags if present so the saved JSON carries no stale
- *   warm-up state.
- *
- * Operates on any taggable target — a live `Creature` or an exported JSON
- * object — so callers can stamp the export rather than mutating live
- * population members.
- */
-export function applySeedWarmupTagsAtSave(
-  target: TagsInterface,
-  warmupGenerations: number,
-  currentGeneration: number,
-): void {
-  const warming = Number.isFinite(warmupGenerations) &&
-    warmupGenerations > 0 &&
-    Number.isFinite(currentGeneration) &&
-    currentGeneration <= warmupGenerations;
-  if (warming) {
-    writeSeedWarmupProgressTags(target, warmupGenerations, currentGeneration);
-    return;
-  }
-  removeTag(target, WARMUP_GENERATIONS_TAG);
-  removeTag(target, CURRENT_GENERATION_TAG);
-}
 
 function applyWarmupGenerationsTag(
   creature: Creature,
@@ -719,13 +557,9 @@ export function creatureForDataset(
     }
     // A weight edit sheds the cached content-derived uuid (AGENTS.md).
     delete creature.uuid;
-    // Issue #2828: a fresh seed has no `currentGeneration` yet, so a
-    // positive `warmupGenerations` keeps the structural lock active. Rust
-    // safe compaction folds structure, so it is deferred and the zeroed
-    // edges stay trainable until the warm-up window has elapsed.
-    if (isSeedWarmupStructuralLockActive(options.warmupGenerations ?? 0, 0)) {
-      return creature;
-    }
+    // Issue #2828: a seed that has to warm up keeps its structure until then,
+    // and compaction folds structure.
+    if ((options.warmupGenerations ?? 0) >= 1) return creature;
     // Rust safe compaction owns removing the zeroed edges (Issue #4208).
     const result = coreCompactCreature({
       creature: creature.exportJSON(),

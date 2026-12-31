@@ -144,9 +144,7 @@ export function activateWasm(
         undefined;
     }
 
-    // MemoryMonitor may clear the compilation cache under heap pressure while
-    // leaving this creature without a cached module — flush compiled modules
-    // and retry once (full parallel test runs can hit this path).
+    // Still no room: drop every compiled module and try once more.
     if (!creature.cachedWasmActivation) {
       clearWasmCompilationCache();
       creature.cachedWasmActivation = getOrCompileWasmModule(creature) ??

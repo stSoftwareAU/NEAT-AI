@@ -1,28 +1,16 @@
 /**
- * Subprocess fixture for `test/creature/EvolveFirstGenerationBusyLoop_test.ts`
- * (Issue #4067, part of #4060). Run as
- * `deno run ... BusyLoopFirstGenerationFixture.ts <mode>`, where mode is
- * `dir|rl` (busy loop) or `dir-return|rl-return` (normal run).
+ * The process that `test/creature/EvolveFirstGenerationBusyLoop_test.ts` starts
+ * (Issue #4067). Run it with `rl`, for a caller that never comes back, or with
+ * `dir-return` or `rl-return`, for a run that ends.
  *
- * `neat.evolve` is replaced with a synchronous `for (;;) {}`. The loop never
- * yields, so the in-process bound cannot fire. Only the off-main-thread
- * watchdog armed by the entry point can end the process.
- *
- * The watchdog is real here: no `armWatchdog` stub. The run starts in 2001, so
- * generation 1's bound has long passed, and `watchdogMarginMS` is 0, so the
- * Worker breaches on its first check.
- *
- * This file has no `Deno.test`. The test spawns it as a child process.
- * The dispatch sits behind `import.meta.main`, so `deno test` only imports it.
+ * With `rl` the run began in 2001, so its last deadline is long over, and this thread
+ * never gets to score the first generation. Only the run's watchdog, which has a
+ * thread of its own in the library, can end the process then.
  */
 
 import { Creature } from "@creature";
-import {
-  evolveDir,
-  type EvolveDirDeps,
-  evolveRL,
-} from "@creature/CreatureTraining.ts";
-import type { Neat } from "@neat/Neat.ts";
+import { evolveDir } from "@creature/EvolveDir.ts";
+import { evolveRL } from "@creature/EvolveRL.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
@@ -30,7 +18,7 @@ import {
 import { EpisodeAdapter, type StepResult } from "@creature/EpisodeAdapter.ts";
 import { initWasmForTests } from "../../_initWasm.ts";
 
-/** Start far in the past: generation 1's bound has long passed (2001). */
+/** In 2001. */
 const PAST_START_MS = 1_000_000_000_000;
 
 function tinyDataSet(): DataRecordInterface[] {
@@ -69,47 +57,43 @@ class UnreachableAdapter extends EpisodeAdapter<null, number> {
   }
 }
 
+/** Keeps the thread that asks it to listen. */
+class BusySignal extends EventTarget {
+  readonly aborted = false;
+  override addEventListener(): void {
+    console.log("fixture-busy");
+    while (true);
+  }
+}
+
 if (import.meta.main) {
   const mode = Deno.args[0];
-  const returns = mode.endsWith("-return");
-  const entry = returns ? mode.slice(0, -"-return".length) : mode;
-  if (entry !== "dir" && entry !== "rl") {
-    throw new Error(`unknown mode: ${mode}`);
-  }
-
   await initWasmForTests();
-  const creatureStore = await Deno.makeTempDir({ prefix: "busy-loop-4067-" });
-  // Busy loop: the evolve stub never yields, and the run starts in the past.
-  // Return mode: no stub, no injected start, the default watchdog margin.
-  const deps: EvolveDirDeps = returns ? {} : {
-    startTimeMS: PAST_START_MS,
-    watchdogMarginMS: 0,
-    onNeatReady: (neat: Neat) => {
-      neat.evolve = (() => {
-        for (;;) {
-          // Busy loop: never yields to the event loop.
-        }
-      }) as typeof neat.evolve;
-    },
-  };
   const options = {
     populationSize: 6,
-    iterations: returns ? 1 : 500,
+    iterations: 1,
     timeoutMinutes: 5,
     threads: 1,
-    creatureStore,
+    creatureStore: await Deno.makeTempDir({ prefix: "busy-loop-4067-" }),
   };
-
-  if (entry === "dir") {
-    const dataSetDir = makeDataDir(tinyDataSet(), 2000);
+  if (mode === "dir-return") {
     await evolveDir(
       new Creature(2, 1, { layers: [{ count: 3 }] }),
-      dataSetDir,
+      makeDataDir(tinyDataSet(), 2000),
       options,
-      deps,
+    );
+  } else if (mode === "rl-return") {
+    await evolveRL(new Creature(1, 1), new UnreachableAdapter(), options);
+  } else if (mode === "rl") {
+    const signal = new BusySignal() as unknown as AbortSignal;
+    await evolveRL(
+      new Creature(1, 1),
+      new UnreachableAdapter(),
+      { ...options, signal },
+      { startTimeMS: PAST_START_MS },
     );
   } else {
-    await evolveRL(new Creature(1, 1), new UnreachableAdapter(), options, deps);
+    throw new Error(`unknown mode: ${mode}`);
   }
-  if (returns) console.log("fixture-returned");
+  console.log("fixture-returned");
 }

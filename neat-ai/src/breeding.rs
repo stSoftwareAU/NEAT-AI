@@ -30,7 +30,7 @@ const MOST_UNUSABLE: usize = 10;
 /// before the others are ranked without them.
 const MOST_REFUSED: usize = 16;
 
-type Random<'a> = &'a mut dyn FnMut() -> f64;
+pub(crate) type Random<'a> = &'a mut dyn FnMut() -> f64;
 
 /// How good scores are favoured.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

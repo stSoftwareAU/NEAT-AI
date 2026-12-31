@@ -2,9 +2,8 @@
  * Issue #3088 — benchmark the creature export path on a creature carrying a
  * non-trivial memetic blob (weights / biases / ancestry).
  *
- * The existing export benches (ExportJson.ts) and worker benches
- * (bench/WorkerJsonSerialisation.ts) do not populate `creature.memetic`, so
- * they never exercised the memetic deep-clone that dominated this path.
+ * The existing export bench (ExportJson.ts) does not populate
+ * `creature.memetic`, so it never exercised the memetic deep-clone that dominated this path.
  *
  * Before #3088 the export deep-cloned `creature.memetic` twice (once in
  * CreatureExportBuilder.build(), then again inside

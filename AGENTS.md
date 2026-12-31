@@ -68,10 +68,11 @@ For deep dives on a single topic, follow the dedicated docs (full index in
   validation against it — changing a validation rule means changing the rule and
   its case together.
 - **Breeding corpora** — the language-neutral JSON cases
-  [`test/fixtures/breed/README.md`](./test/fixtures/breed/README.md); gate test
-  [`test/breed/RustAlignmentParity.ts`](./test/breed/RustAlignmentParity.ts)
-  (Issue #4474). It records how the TypeScript lined a father up with a mother.
-  NEAT-AI-core now does (Issue #4478), so the recorded answers are final.
+  [`test/fixtures/breed/README.md`](./test/fixtures/breed/README.md); gate tests
+  [`test/breed/RustCrossoverParity.ts`](./test/breed/RustCrossoverParity.ts) and
+  [`neat-ai/src/breeding/tests.rs`](./neat-ai/src/breeding/tests.rs) (Issue
+  #4474). They record how the TypeScript bred. Rust now does, so the recorded
+  answers are final.
 - **Weight/bias magnitude penalty** — the language-neutral corpus
   [`test/fixtures/scoring/README.md`](./test/fixtures/scoring/README.md); gate
   test
@@ -85,12 +86,11 @@ For deep dives on a single topic, follow the dedicated docs (full index in
   work, in language-neutral JSON
   [`test/fixtures/evolution/README.md`](./test/fixtures/evolution/README.md);
   gate tests
-  [`test/evolution/FirstGenerationReplay.ts`](./test/evolution/FirstGenerationReplay.ts)
+  [`neat-ai/src/evolve/generation/tests.rs`](./neat-ai/src/evolve/generation/tests.rs)
   and
-  [`test/evolution/CompletedResultsReplay.ts`](./test/evolution/CompletedResultsReplay.ts)
-  (Issue #4493). The Rust loop is ported against them, so changing what a
-  generation does means recording them again in the same change. The longer runs
-  it has to match are frozen in
+  [`neat-ai/src/evolve/results/tests.rs`](./neat-ai/src/evolve/results/tests.rs)
+  (Issues #4493 and #4506). The TypeScript loop that gave the answers is gone,
+  so they are final. The longer runs that the Rust loop had to match are in
   [`bench/evolution/README.md`](./bench/evolution/README.md).
 - **Training lifecycle fixtures** — recorded `trainDir` runs in JSON
   [`test/fixtures/training/README.md`](./test/fixtures/training/README.md); gate
@@ -390,9 +390,8 @@ invalidate nothing. Regression test:
   silently accepting them. Backward compatibility must not reintroduce runtime
   ids into external contracts.
 
-- **Reference benchmarks** (evidence for keeping internal integer maps):
-  `bench/ParallelBreeding.ts` and WASM activation/serialisation paths tied to
-  Issue #1958.
+- **Reference benchmarks** (evidence for keeping internal integer maps): WASM
+  activation/serialisation paths tied to Issue #1958.
 
 - **Serialisation hot path:** `exportJSON` must not run full `creatureValidate`
   on every call in production — only when `creature.DEBUG` is true.
@@ -581,9 +580,9 @@ const elapsedMs = performance.now() - start;
 **Canonical "do NOT migrate" examples** (these measure elapsed time, not
 wall-clock instants):
 
-- `src/NEAT/MemoryMonitor.ts` — sampling cadence and elapsed-window logic.
-- `src/NEAT/ThroughputMetrics.ts` — throughput is `count / elapsed`.
-- Per-phase timing in `src/NEAT/NeatEvolution.ts` — phase start/stop deltas.
+- `src/creature/EpisodeScorer.ts` — how long it goes on before others get a
+  turn.
+- `src/workers/WorkerHandlerBase.ts` — how long a worker takes to start.
 
 **Forbidden dependencies.** Do **not** add either of the following, and do not
 introduce any new `package.json`-only dependency to satisfy date/time needs
@@ -788,15 +787,8 @@ actionable error pointing at `./build.sh`.
   `mutate_creature_turn` chooses the place, makes the change, tidies up after it
   and repairs the result, for a creature's whole turn in one call. The random
   numbers come from here. `Mutator` keeps which operators to use, the telemetry,
-  the acceptance and the compile gate.
-- **Choice of parents** (`src/breed/ParentPairs.ts`, Issues #4477, #4480 and
-  #4500): the `neat-ai` crate decides who breeds with whom, with core's
-  arithmetic for scores and distances. It keeps the rankings of a generation, so
-  each is made once. A `legacy-neuron-…` name never counts as a shared neuron.
-- **Father alignment** (`src/wasm/WasmFatherAlignment.ts`, Issue #4478):
-  `createCompatibleFatherFromCreatures` sends both parents' names, and their
-  synapses as numbers, to core's `father_renames`, and puts the names it answers
-  with on the father. A `legacy-neuron-…` name is neither shared nor given.
+  the acceptance and the compile gate. A run of evolution does not use them: it
+  mutates in the `neat-ai` crate (Issue #4506).
 - **Training setup** (`src/wasm/WasmTrainingSupport.ts`, Issue #4488): core
   checks and fills in the training options, works out neuron depths, layer
   buckets and serial chains, picks the synthetic synapses to add and the ones

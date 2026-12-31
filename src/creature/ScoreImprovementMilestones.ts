@@ -14,26 +14,6 @@
  * kept or persisted.
  */
 
-/** The improvement fractions summarised, in order. */
-export const SCORE_IMPROVEMENT_FRACTIONS: readonly number[] = [
-  0.25,
-  0.5,
-  0.75,
-  0.9,
-];
-
-/** One point on the best-score trajectory, recorded when the best improves. */
-export interface ScoreTrajectoryPoint {
-  /** Best score reached at this point. */
-  readonly score: number;
-  /** Generation number at which the best reached this score. */
-  readonly generation: number;
-  /** Elapsed run time in ms when the best reached this score. */
-  readonly timeMs: number;
-  /** Cumulative creatures scored across the run up to this point. */
-  readonly scoredCount: number;
-}
-
 /** One entry of the finalised improvement-curve summary. */
 export interface ScoreImprovementMilestone {
   /** Fraction of total improvement this milestone marks (e.g. `0.25`). */
@@ -61,73 +41,4 @@ export interface ScoreImprovementMilestones {
    * (e.g. a zero- or one-generation run, or one that never beat its baseline).
    */
   readonly milestones: ScoreImprovementMilestone[];
-}
-
-/**
- * Mutable, compact best-score trajectory built up during the run. Only points
- * where the best score improved are appended, so its length is bounded by the
- * number of champions found, not by the generation count.
- */
-export interface ScoreTrajectory {
-  readonly points: ScoreTrajectoryPoint[];
-}
-
-/** Create an empty {@link ScoreTrajectory}. */
-export function createScoreTrajectory(): ScoreTrajectory {
-  return { points: [] };
-}
-
-/**
- * Append a best-score-improvement point. Callers invoke this only when the
- * best score strictly improved, keeping the trajectory compact.
- */
-export function recordScoreImprovement(
-  trajectory: ScoreTrajectory,
-  point: ScoreTrajectoryPoint,
-): void {
-  trajectory.points.push(point);
-}
-
-/**
- * Freeze the trajectory into an immutable {@link ScoreImprovementMilestones}.
- *
- * For each fraction in {@link SCORE_IMPROVEMENT_FRACTIONS} the first trajectory
- * point whose score reached `initialScore + fraction * totalImprovement` is
- * recorded. Milestones are empty when improvement is not positive.
- */
-export function finaliseScoreImprovementMilestones(
-  trajectory: ScoreTrajectory,
-): ScoreImprovementMilestones {
-  const points = trajectory.points;
-  if (points.length === 0) {
-    return {
-      initialScore: 0,
-      finalScore: 0,
-      totalImprovement: 0,
-      milestones: [],
-    };
-  }
-
-  const initialScore = points[0].score;
-  const finalScore = points[points.length - 1].score;
-  const totalImprovement = finalScore - initialScore;
-
-  const milestones: ScoreImprovementMilestone[] = [];
-  if (totalImprovement > 0) {
-    for (const fraction of SCORE_IMPROVEMENT_FRACTIONS) {
-      const target = initialScore + fraction * totalImprovement;
-      const hit = points.find((p) => p.score >= target);
-      if (hit) {
-        milestones.push({
-          fraction,
-          generation: hit.generation,
-          timeMs: hit.timeMs,
-          scoredCount: hit.scoredCount,
-          score: hit.score,
-        });
-      }
-    }
-  }
-
-  return { initialScore, finalScore, totalImprovement, milestones };
 }

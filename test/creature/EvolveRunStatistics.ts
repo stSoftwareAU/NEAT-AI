@@ -8,8 +8,10 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
-import { SCORE_IMPROVEMENT_FRACTIONS } from "@creature/ScoreImprovementMilestones.ts";
 import { initWasmForTests } from "../_initWasm.ts";
+
+/** The parts of the whole improvement that a run tells the time of. */
+const FRACTIONS = [0.25, 0.5, 0.75, 0.9];
 
 const XOR = [
   { input: new Float32Array([0, 0]), output: new Float32Array([0]) },
@@ -91,14 +93,14 @@ Deno.test("evolveDataSet records score-improvement milestones", async () => {
   if (summary.totalImprovement > 0) {
     assert(summary.milestones.length > 0, "expected at least one milestone");
     assert(
-      summary.milestones.length <= SCORE_IMPROVEMENT_FRACTIONS.length,
+      summary.milestones.length <= FRACTIONS.length,
       "no more milestones than fractions",
     );
     let prevGen = 0;
     let prevScore = summary.initialScore;
     for (const milestone of summary.milestones) {
       assert(
-        SCORE_IMPROVEMENT_FRACTIONS.includes(milestone.fraction),
+        FRACTIONS.includes(milestone.fraction),
         `unexpected fraction ${milestone.fraction}`,
       );
       const target = summary.initialScore +

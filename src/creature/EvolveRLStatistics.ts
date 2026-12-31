@@ -23,6 +23,10 @@
  * trust the rightmost milestone to track the actual termination generation.
  */
 
+import type { GenerationCompleteEvent } from "@config/TrainingEvent.ts";
+import type { EpisodeScore } from "@creature/EpisodeScorer.ts";
+import type { Candidate } from "@creature/EvolveRun.ts";
+
 /**
  * Per-milestone snapshot emitted on the `evolverl_milestone` lifecycle event
  * and accumulated into the `evolveRL()` return value when statistics are
@@ -81,4 +85,93 @@ export function isMilestoneGeneration(g: number): boolean {
   // milestone per decade. 2_000 / 5_000 / 20_000 etc. are deliberately
   // excluded.
   return v === 1;
+}
+
+/** What a milestone tells of a creature. */
+interface Player {
+  readonly meanReward: number;
+  readonly neurons: number;
+  readonly synapses: number;
+}
+
+/** One generation that is complete, as a milestone needs it. */
+type Completed = Pick<
+  GenerationCompleteEvent,
+  "generation" | "bestUuid" | "bestFitness" | "elapsedMs"
+>;
+
+/**
+ * Makes the milestones of one run. A generation counts once it is complete, so one
+ * that the run gives up at its deadline leaves nothing behind.
+ */
+export class MilestoneRecorder {
+  readonly milestones: EvolveRLMilestone[] = [];
+  /** The generation that was scored last. */
+  #scored?: {
+    generation: number;
+    players: Map<string, Player>;
+    meanEpisodeSteps: number;
+  };
+  /** The best creature of the last generation. It may not play in the next one. */
+  #best?: { uuid: string; player: Player };
+  #last?: EvolveRLMilestone;
+
+  /** Takes in what the `candidates` of a `generation` scored, in their order. */
+  scored(
+    generation: number,
+    candidates: readonly Candidate[],
+    scores: readonly EpisodeScore[],
+  ): void {
+    const players = new Map(
+      candidates.map(({ uuid, creature }, index) => [uuid, {
+        meanReward: scores[index].meanReward,
+        // The JSON of a creature leaves its inputs out of the neurons.
+        neurons: creature.input + creature.neurons.length,
+        synapses: creature.synapses.length,
+      }]),
+    );
+    const steps = scores.reduce((total, score) => total + score.steps, 0);
+    const episodes = scores.reduce((total, score) => total + score.episodes, 0);
+    this.#scored = {
+      generation,
+      players,
+      meanEpisodeSteps: episodes > 0 ? steps / episodes : 0,
+    };
+  }
+
+  /** A generation is complete. Gives its milestone if it has one. */
+  complete(event: Completed): EvolveRLMilestone | undefined {
+    const { generation, bestUuid, bestFitness, elapsedMs } = event;
+    const scored = this.#scored?.generation === generation
+      ? this.#scored
+      : undefined;
+    const known = this.#best?.uuid === bestUuid ? this.#best.player : undefined;
+    const player = scored?.players.get(bestUuid) ?? known;
+    this.#best = player && { uuid: bestUuid, player };
+    this.#last = {
+      generation,
+      bestScore: player && Number.isFinite(player.meanReward)
+        ? player.meanReward
+        : bestFitness,
+      bestNeurons: player?.neurons ?? 0,
+      bestSynapses: player?.synapses ?? 0,
+      meanEpisodeSteps: scored?.meanEpisodeSteps ?? 0,
+      generationWallClockMs: elapsedMs,
+    };
+    if (isMilestoneGeneration(generation)) return this.#add(this.#last);
+  }
+
+  /**
+   * The run is over. Gives a milestone for its last generation if that has none yet
+   * (Issue #2647), so the last milestone always says how the run ended.
+   */
+  finish(): EvolveRLMilestone | undefined {
+    const last = this.#last;
+    if (last && this.milestones.at(-1) !== last) return this.#add(last);
+  }
+
+  #add(milestone: EvolveRLMilestone): EvolveRLMilestone {
+    this.milestones.push(milestone);
+    return milestone;
+  }
 }

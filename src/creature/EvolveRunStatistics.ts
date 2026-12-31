@@ -13,23 +13,12 @@
  * happens downstream from these fields; this module only records the data.
  */
 
-import type { EvolveTerminationReason } from "@neat/HardDeadline.ts";
 import type { PhaseTimingTotals } from "@creature/PhaseTimingTotals.ts";
 import type { ScorerUtilisationTotals } from "@creature/ScorerUtilisationTotals.ts";
 import type { TrainingOutcomeTotals } from "@creature/TrainingOutcomeTotals.ts";
-import {
-  captureHardwareDescriptors,
-  type HardwareDescriptors,
-} from "@creature/EvolveHardwareDescriptors.ts";
-import {
-  type OptionsEcho,
-  serialiseOptionsEcho,
-} from "@creature/EvolveOptionsEcho.ts";
-import {
-  finaliseScoreImprovementMilestones,
-  type ScoreImprovementMilestones,
-  type ScoreTrajectory,
-} from "@creature/ScoreImprovementMilestones.ts";
+import type { HardwareDescriptors } from "@creature/EvolveHardwareDescriptors.ts";
+import type { OptionsEcho } from "@creature/EvolveOptionsEcho.ts";
+import type { ScoreImprovementMilestones } from "@creature/ScoreImprovementMilestones.ts";
 
 export type { HardwareDescriptors } from "@creature/EvolveHardwareDescriptors.ts";
 export type { OptionsEcho } from "@creature/EvolveOptionsEcho.ts";
@@ -38,6 +27,20 @@ export type {
   ScoreImprovementMilestone,
   ScoreImprovementMilestones,
 } from "@creature/ScoreImprovementMilestones.ts";
+
+/**
+ * Why an `evolve*` run stopped. Distinguishes graceful over-run
+ * self-termination, the T+15 hard-deadline abandon path, and the loud
+ * abandon of a first generation that never settled (Issue #4053).
+ */
+export type EvolveTerminationReason =
+  | "overrun"
+  | "hard-deadline"
+  // Generation 1 outlived its own first-generation bound — Issue #4053.
+  | "first-generation-wedged"
+  | "iterations"
+  | "target-error"
+  | "interrupted";
 
 /** The tuning-statistics group added to every `evolve*` result (Issue #3422). */
 export interface EvolveRunStatistics {
@@ -82,30 +85,4 @@ export interface EvolveResult extends EvolveRunStatistics {
    * from iterations / target-error.
    */
   readonly terminationReason?: EvolveTerminationReason;
-}
-
-/** Inputs needed to assemble the {@link EvolveRunStatistics} group. */
-export interface EvolveRunStatisticsInputs {
-  /** Configured population size (`config.populationSize`). */
-  readonly populationSize: number;
-  /** The raw options object the caller passed to the `evolve*` function. */
-  readonly options: object | undefined;
-  /** The compact best-score trajectory accumulated during the run. */
-  readonly trajectory: ScoreTrajectory;
-}
-
-/**
- * Assemble the {@link EvolveRunStatistics} group from the run's inputs. Captures
- * the hardware descriptors, echoes the caller options, and finalises the
- * score-improvement milestones.
- */
-export function buildEvolveRunStatistics(
-  inputs: EvolveRunStatisticsInputs,
-): EvolveRunStatistics {
-  return {
-    populationSize: inputs.populationSize,
-    requestedOptions: serialiseOptionsEcho(inputs.options),
-    hardware: captureHardwareDescriptors(),
-    scoreImprovement: finaliseScoreImprovementMilestones(inputs.trajectory),
-  };
 }

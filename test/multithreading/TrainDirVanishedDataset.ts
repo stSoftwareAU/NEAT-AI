@@ -23,9 +23,7 @@ import { Creature } from "@creature";
 import { Costs } from "@costs";
 import { DatasetError } from "@errors/DatasetError.ts";
 import { trainDir } from "@architecture/Training.ts";
-import { isFailedTrainWorkerResponse } from "@neat/NeatScheduling.ts";
 import { initWasmForTests } from "../_initWasm.ts";
-import { TestWorker } from "../_worker.ts";
 
 Deno.test("trainDir names the dataset directory that vanished under it", async () => {
   await initWasmForTests();
@@ -71,23 +69,5 @@ Deno.test("trainDir reports a dataDir it cannot read as UNREADABLE", async () =>
   } finally {
     creature.dispose();
     await Deno.remove(dataDir);
-  }
-});
-
-Deno.test("a worker's training on a folder that is gone fails, and says why", async () => {
-  await initWasmForTests();
-  const dataSetDir = await Deno.makeTempDir({ prefix: "grq-4609-worker-" });
-  const worker = new TestWorker(dataSetDir, "MSE");
-  // Who owns the folder removes it while the training is queued.
-  await Deno.remove(dataSetDir, { recursive: true });
-
-  try {
-    const response = await worker.train(new Creature(1, 1), {});
-    assertEquals(response.error?.name, "DatasetError");
-    assertStringIncludes(response.error!.message, dataSetDir);
-    assertEquals(response.train, undefined);
-    assertEquals(isFailedTrainWorkerResponse(response), true);
-  } finally {
-    worker.terminate();
   }
 });
