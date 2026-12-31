@@ -678,8 +678,8 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 - **One fine-tuned candidate that can't be repaired no longer ends the run**
   (Issue #4646). It used to end the whole `evolveDir` with a `TopologyError`
   (`INVALID_STATE`). Now only that candidate is dropped and the others are kept.
-  One warning for each cause names the creature, the cause and how many
-  candidates it cost, marked `unrepairableDropped=<n>`.
+  One warning per dropped candidate names the source creature and the cause. An
+  info summary counts the drops with `unrepairableDropped=<n>`.
 
 - **A lane that is shut out takes no more of a generation's children.** A
   training that never answers has its lane quarantined, and the lane refuses

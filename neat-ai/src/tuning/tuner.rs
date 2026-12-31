@@ -1,6 +1,6 @@
 //! Candidates from the fittest creature and one other.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 
 use neat_core::{Creature, SynapseKey};
 
@@ -31,8 +31,8 @@ pub struct Tuner {
     smaller: Option<Vec<Candidate>>,
 }
 
-/// Why candidates could not be made whole, and how many each cause cost.
-type Refused = BTreeMap<String, usize>;
+/// Why each dropped candidate could not be made whole.
+type Refused = Vec<String>;
 
 #[derive(Debug, Clone)]
 struct Candidate {
@@ -76,7 +76,7 @@ impl Tuner {
     /// `stop` says yes, this ends with the candidates it has.
     ///
     /// A candidate that can't be made whole is dropped, and the next one is made.
-    /// `log` gets one warning for each cause, with how many candidates it cost.
+    /// `log` gets one warning per dropped candidate and a summary of the count.
     ///
     /// # Errors
     /// The memetic record of the fittest creature can't be taken over.
@@ -91,10 +91,16 @@ impl Tuner {
     ) -> Result<Vec<Creature>, Error> {
         let mut refused = Refused::new();
         let found = self.candidates(previous, count, backtrack, random, stop, &mut refused);
-        for (cause, dropped) in refused {
+        let dropped = refused.len();
+        for cause in refused {
             log.warn(format!(
-                "Fine tuning dropped a candidate from creature {} that can't be made whole \
-                 (unrepairableDropped={dropped}): {cause}",
+                "Fine tuning dropped a candidate from creature {} that can't be made whole: {cause}",
+                self.identity
+            ));
+        }
+        if dropped > 0 {
+            log.info(format!(
+                "Fine tuning from creature {}: unrepairableDropped={dropped}",
                 self.identity
             ));
         }
@@ -146,7 +152,7 @@ impl Tuner {
                         found.push(candidate.creature);
                     }
                 }
-                Err(cause) => *refused.entry(cause).or_default() += 1,
+                Err(cause) => refused.push(cause),
             }
         }
         Ok(found)
@@ -185,7 +191,7 @@ impl Tuner {
             tags.remove("approach-logged");
             tags.set("old-neurons", &neurons.to_string());
             self.finish(creature, &[], random)
-                .map_err(|cause| *refused.entry(cause).or_default() += 1)
+                .map_err(|cause| refused.push(cause))
                 .ok()
         });
         Some(smaller.collect())

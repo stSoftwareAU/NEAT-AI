@@ -80,12 +80,20 @@ fn shared_weights(creature: &Creature) -> Vec<f64> {
     shared.map(|synapse| synapse.weight).collect()
 }
 
-fn warning(identity: &str, dropped: usize, cause: &str) -> (Level, String) {
+fn warning(identity: &str, cause: &str) -> (Level, String) {
     let text = format!(
-        "Fine tuning dropped a candidate from creature {identity} that can't be made whole \
-         (unrepairableDropped={dropped}): {cause}"
+        "Fine tuning dropped a candidate from creature {identity} that can't be made whole: {cause}"
     );
     (Level::Warn, text)
+}
+
+fn expected_log(identity: &str, dropped: usize, cause: &str) -> Vec<(Level, String)> {
+    let mut lines = vec![warning(identity, cause); dropped];
+    lines.push((
+        Level::Info,
+        format!("Fine tuning from creature {identity}: unrepairableDropped={dropped}"),
+    ));
+    lines
 }
 
 fn said(log: &Log) -> Vec<(Level, String)> {
@@ -98,19 +106,19 @@ const INEXACT: &str =
 
 #[test]
 fn a_candidate_that_cannot_be_made_whole_leaves_the_others() {
-    let draws = [0.5, 0.5, 0.25, 0.75, 0.75, 0.5];
+    let draws = [0.25, 0.75, 0.5, 0.5, 0.75, 0.5];
     let (identity, found, log) = improve_if(2, &draws);
     let weights: Vec<_> = tuned(&found).into_iter().map(shared_weights).collect();
     assert_eq!(weights, [[0.75], [-0.5]]);
-    assert_eq!(said(&log), [warning(&identity, 1, INEXACT)]);
+    assert_eq!(said(&log), expected_log(&identity, 1, INEXACT));
 }
 
 #[test]
-fn candidates_that_all_fail_are_counted_in_one_line() {
+fn candidates_that_all_fail_each_get_a_warning() {
     // Three are asked for, so it tries seven times.
     let (identity, found, log) = improve_if(3, &[0.5; 14]);
-    assert!(tuned(&found).is_empty());
-    assert_eq!(said(&log), [warning(&identity, 7, INEXACT)]);
+    assert!(found.is_empty());
+    assert_eq!(said(&log), expected_log(&identity, 7, INEXACT));
 }
 
 #[test]
@@ -153,5 +161,5 @@ fn a_smaller_creature_that_cannot_be_made_whole_is_left_out() {
     assert!(tags.is_some(), "it has the forward connection");
     // Both smaller ones: without what does nothing, and without the weakest too.
     let cause = "Cleanup would break the frozen topology: frozen neuron kept was removed";
-    assert_eq!(said(&log), [warning(&identity, 2, cause)]);
+    assert_eq!(said(&log), expected_log(&identity, 2, cause));
 }

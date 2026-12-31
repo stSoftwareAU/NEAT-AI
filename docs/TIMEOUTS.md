@@ -179,8 +179,13 @@ kept. On abandonment the generation returns straight after fine-tune, before
 parent selection and breeding, and its uncommitted changes are discarded.
 
 A candidate that can't be made whole is dropped, and the pairing goes on with
-the others. Each distinct cause in a pairing logs one warning:
-`Fine tuning dropped candidates from creature <uuid> that can't be made whole (unrepairableDropped=<n>): <cause>`.
+the others. Each dropped candidate logs one warning, including the source
+creature's identity and the cause:
+`Fine tuning dropped a candidate from creature <uuid> that can't be made whole: <cause>`.
+When any are dropped, the pairing also logs an info summary:
+`Fine tuning from creature <uuid>: unrepairableDropped=<n>`. Failures while
+repairing, restoring the memetic record or removing zero-weight probes discard
+that candidate; request and pairing errors still fail the call.
 
 The fine-tune of a training result (backtracked then forward, one candidate
 each) runs in the same way as a pairing. It is reported as
