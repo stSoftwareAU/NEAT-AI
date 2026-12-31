@@ -178,14 +178,18 @@ finishes. At the end time, fine-tune logs
 kept. On abandonment the generation returns straight after fine-tune, before
 parent selection and breeding, and its uncommitted changes are discarded.
 
+A candidate that can't be made whole is dropped, and the pairing goes on with
+the others. Each distinct cause in a pairing logs one warning:
+`Fine tuning dropped candidates from creature <uuid> that can't be made whole (unrepairableDropped=<n>): <cause>`.
+
 The fine-tune of a training result (backtracked then forward, one candidate
-each) runs in the same way. It is reported as `operation=training-fine-tune`
-under whatever phase the run is in; when it ends, the operation the run had last
-reported is published again, so a wait such as `await-breeding` keeps its name.
-It stops by the same rule, on abandonment or once the run's end time has passed.
-At the end time the training result is still recorded, with whichever variants
-were made; if the fine-tune was cut short and made none, a higher training error
-is not counted as a regression.
+each) runs in the same way as a pairing. It is reported as
+`operation=training-fine-tune` under whatever phase the run is in; when it ends,
+the operation the run had last reported is published again, so a wait such as
+`await-breeding` keeps its name. It stops by the same rule, on abandonment or
+once the run's end time has passed. At the end time the training result is still
+recorded, with whichever variants were made; if the fine-tune was cut short and
+made none, a higher training error is not counted as a regression.
 
 At these boundaries, a run-scoped scheduler yields on entry and once 10 ms have
 elapsed since its last task turn; short operations share a task turn.

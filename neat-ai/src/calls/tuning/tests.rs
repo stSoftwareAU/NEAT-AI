@@ -1,6 +1,6 @@
 use neat_core::JsonObject;
 
-use super::super::{answer, search};
+use super::super::{answer, object, search};
 use super::*;
 
 const FITTEST: &str = r#"{
@@ -191,4 +191,58 @@ fn the_same_seed_makes_the_same_candidates() {
         taken
     });
     assert_eq!(first, second);
+}
+
+/// A creature with an `IF` that `input-2` feeds, in the role of this synapse.
+fn if_creature(shared: &str) -> String {
+    format!(
+        r#"{{
+            "input": 3, "output": 1,
+            "neurons": [
+                {{"type": "hidden", "uuid": "if0", "squash": "IF", "bias": 0}},
+                {{"type": "output", "uuid": "output-0", "squash": "IDENTITY", "bias": 0}}
+            ],
+            "synapses": [
+                {{"fromUUID": "input-0", "toUUID": "if0", "weight": 1, "type": "condition"}},
+                {{"fromUUID": "input-1", "toUUID": "if0", "weight": 1, "type": "negative"}},
+                {{"fromUUID": "input-2", "toUUID": "if0", {shared}}},
+                {{"fromUUID": "if0", "toUUID": "output-0", "weight": 1}}
+            ]
+        }}"#
+    )
+}
+
+#[test]
+fn a_candidate_that_cannot_be_made_whole_is_dropped_and_the_others_stay() {
+    // The same synapse, without a role in one and as `positive` in the other. A
+    // candidate has both, and in some the two add up to nothing.
+    let source = if_creature(r#""weight": 0.5"#);
+    let trained = if_creature(r#""weight": 1, "type": "positive""#);
+    let fields = format!(
+        r#", "run": "if-1", "source": {source}, "score": 0.75, "seed": 4491,
+        "trained": {trained}, "trainedScore": "0.5",
+        "quantumStep": {{"minStep": 0.5, "maxStep": 0.5, "errorScale": 0}},
+        "rounds": [{{"count": 6}}]"#
+    );
+    let tuned = ask("result", "if", &fields).expect("one candidate is no failure");
+    assert_eq!(text(&tuned, "found"), "[0]");
+    let found = tuned.get("found").and_then(JsonValue::as_array);
+    let found = found.and_then(|rounds| rounds[0].as_number());
+    for _ in 0..found.expect("a count") as usize {
+        let taken = ask("take", "if", "").expect("a candidate");
+        Creature::from_json(&text(&taken, "creature")).expect("a whole creature");
+    }
+    ask("end", "if", "").expect("it ends");
+
+    let look = JsonValue::parse(r#"{"run": "if-1", "end": true}"#).expect("JSON");
+    let look = search::look(&Request(look.as_object().expect("an object")));
+    let look = object(look.expect("an answer")).to_string();
+    let source = Creature::from_json(&source).expect("a valid creature");
+    let id = crate::identity::identity(&source);
+    assert_eq!(
+        look,
+        format!(
+            r#"{{"lines":[{{"level":"warn","text":"Fine tuning dropped a candidate from creature {id} that can't be made whole (unrepairableDropped=0): Merging the edges from input-2 into if0 would change what its IF squash computes"}}]}}"#
+        )
+    );
 }
