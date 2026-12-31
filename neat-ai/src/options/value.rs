@@ -1,8 +1,11 @@
 //! An option as the caller wrote it: any JavaScript value, because options
 //! come from command lines, JSON files and TypeScript programs.
 
+use std::str::FromStr;
+
 use neat_core::js_json::{JsonObject, JsonValue, write_number};
 
+use crate::error::Error;
 use crate::js_text::{compact, trim};
 
 /// One option, before it is checked.
@@ -29,6 +32,17 @@ pub enum Value {
 
 /// The key that marks a value JSON has no word for, as in `{"$js": "NaN"}`.
 const TAG: &str = "$js";
+
+impl FromStr for Value {
+    type Err = Error;
+
+    /// Reads the text of some JSON, as [`Value::from_json`] says.
+    fn from_str(text: &str) -> Result<Self, Error> {
+        let json = JsonValue::parse(text)
+            .map_err(|cause| Error::invalid(format!("this is not JSON: {cause}")))?;
+        Ok(Self::from_json(&json))
+    }
+}
 
 impl Value {
     /// Reads JSON, where `{"$js": "NaN"}` stands for what JSON cannot say:
@@ -267,10 +281,20 @@ mod tests {
     }
 
     #[test]
+    fn options_are_read_from_text() {
+        let options: Value = r#"{"seed": 7}"#.parse().expect("the text is JSON");
+        assert_eq!(options.get("seed"), &Value::Number(7.0));
+        let refused = "{seed: 7}".parse::<Value>().expect_err("a name has quotes");
+        assert!(
+            refused.to_string().contains("this is not JSON"),
+            "{refused}"
+        );
+    }
+
+    #[test]
     fn a_tag_stands_for_what_json_cannot_say() {
         let json = r#"[{"$js":"undefined"},{"$js":"-0"},{"$js":"function"},{"a":null}]"#;
-        let json = JsonValue::parse(json).expect("the text is JSON");
-        let Value::List(items) = Value::from_json(&json) else {
+        let Ok(Value::List(items)) = json.parse() else {
             panic!("a list is a list");
         };
         assert_eq!(items[0], Value::Undefined);

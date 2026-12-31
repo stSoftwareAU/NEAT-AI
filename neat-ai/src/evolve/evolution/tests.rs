@@ -1,7 +1,7 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use neat_core::JsonValue;
+use neat_core::{JsonValue, find_bin_files, read_training_dir};
 use tempfile::TempDir;
 
 use super::*;
@@ -146,6 +146,14 @@ fn what_was_changed_in_the_options_is_told() {
     };
     assert!(warning.contains("capped from 4 to 1"), "{warning}");
     read(&evolution);
+
+    let (setup, first) = asked(data.path(), &more);
+    let mut notes = Vec::new();
+    evolve(setup, first, Vec::new(), |note| notes.push(note)).unwrap();
+    let Some(Note::Line(told)) = notes.first() else {
+        panic!("{notes:?}")
+    };
+    assert_eq!((told.level, &told.text), (Level::Warn, warning));
 }
 
 #[test]
@@ -199,6 +207,92 @@ fn a_run_that_gets_no_thread_does_not_start() {
     let said = String::from_utf8_lossy(&again.stdout);
     assert!(again.status.success(), "{said}");
     assert!(said.contains("1 passed"), "{said}");
+}
+
+/// The recorded run, on its records in memory.
+fn in_memory(more: &str) -> (Setup, Creature, Vec<TrainingRecord>) {
+    let data = TempDir::new().unwrap();
+    let (setup, first) = asked(data.path(), more);
+    let of = first.structure();
+    let config = TrainingDataConfig::new(of.input, of.output);
+    let records = read_training_dir(data.path(), &config).unwrap();
+    let judge = Judge::Records(records.clone());
+    (Setup { judge, ..setup }, first, records)
+}
+
+/// The files that a run on records in memory has written, if it has that `first` one.
+fn files_of(first: &TrainingRecord) -> Vec<PathBuf> {
+    let numbers = first.inputs.iter().chain(&first.outputs);
+    let first: Vec<_> = numbers.flat_map(|number| number.to_le_bytes()).collect();
+    let folders = std::fs::read_dir(std::env::temp_dir()).unwrap();
+    folders
+        .map(|folder| folder.unwrap().path())
+        .filter(|folder| folder.to_string_lossy().contains("neat-ai-records-"))
+        .filter(|folder| {
+            std::fs::read(folder.join("0.bin")).is_ok_and(|bytes| bytes.starts_with(&first))
+        })
+        .flat_map(|folder| find_bin_files(&folder).unwrap())
+        .collect()
+}
+
+#[test]
+fn records_in_memory_give_the_run_that_their_files_give() {
+    let more = r#"{"iterations": 3, "seed": 7}"#;
+    let best = |ended: Ended| ended.best.unwrap().0.to_json().unwrap();
+    let data = TempDir::new().unwrap();
+    let (_, from_files) = read(&started(data.path(), more));
+    let (setup, first, _) = in_memory(more);
+    let mut notes = Vec::new();
+    let from_memory = evolve(setup, first, Vec::new(), |note| notes.push(note)).unwrap();
+    assert_eq!(generations(&notes), [1, 2, 3]);
+    assert_eq!(best(from_memory), best(from_files));
+}
+
+#[test]
+fn records_in_memory_are_in_files_while_the_run_goes_on() {
+    let more = r#"{"iterations": 1000000, "dataSetPartitionBreak": 3}"#;
+    let (setup, first, mut records) = in_memory(more);
+    // No other run has this one.
+    records[0].inputs[0] = 0.123_456;
+    let judge = Judge::Records(records.clone());
+    let evolution = Evolution::start(Setup { judge, ..setup }, first, Vec::new()).unwrap();
+    assert_eq!(files_of(&records[0]).len(), records.len().div_ceil(3));
+    evolution.stop();
+    let (_, ended) = read(&evolution);
+    assert!(ended.result.is_ok());
+    assert!(
+        files_of(&records[0]).is_empty(),
+        "the folder is still there"
+    );
+}
+
+#[test]
+fn records_that_do_not_fit_the_creature_are_refused() {
+    let refusal = |records| {
+        let (setup, first, _) = in_memory("{}");
+        let judge = Judge::Records(records);
+        let refused = evolve(Setup { judge, ..setup }, first, Vec::new(), |_| ());
+        refused.unwrap_err().to_string()
+    };
+    let (_, _, mut records) = in_memory("{}");
+    records[1].inputs.push(0.0);
+    let message = refusal(records);
+    assert!(message.contains("record 1 has "), "{message}");
+    let message = refusal(Vec::new());
+    assert!(message.contains("no records"), "{message}");
+}
+
+#[test]
+fn who_waits_for_the_end_cannot_score() {
+    for judge in [Judge::Caller, Judge::Episodes(Player::Caller)] {
+        let (setup, first, _) = in_memory("{}");
+        let refused = evolve(Setup { judge, ..setup }, first, Vec::new(), |_| ());
+        let message = refused.unwrap_err().to_string();
+        assert!(
+            message.contains("nobody would score the creatures"),
+            "{message}"
+        );
+    }
 }
 
 #[test]

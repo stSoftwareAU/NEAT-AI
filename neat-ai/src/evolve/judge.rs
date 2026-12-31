@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use neat_core::Creature;
+use neat_core::{Creature, TrainingRecord};
 
 use super::events::Notes;
 use super::fitness::{Entrant, Scored, Scores};
@@ -22,6 +22,9 @@ mod tests;
 pub enum Judge {
     /// The training data in this folder.
     Data(PathBuf),
+    /// These records of training data. The run writes them to a temporary folder, with
+    /// `dataSetPartitionBreak` of them in each file, and removes it when it ends.
+    Records(Vec<TrainingRecord>),
     /// Whoever started the run. It gets an [`Ask`] in each generation. There is nothing
     /// to train or to search with in such a run.
     Caller,
