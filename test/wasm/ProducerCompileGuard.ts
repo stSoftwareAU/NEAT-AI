@@ -12,15 +12,11 @@
  *  2. A creature whose synapses reference a non-existent neuron is rejected
  *     by `ensureProducerOutputCompiles` (the probe surfaces the trap
  *     message).
- *  3. `Offspring.breed` returns `undefined` when its output cannot be
- *     compiled, so the caller drops the offspring instead of letting it
- *     contaminate training.
  */
 
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { takeMutationTurn } from "@mutate/MutationTurn.ts";
-import { Offspring } from "@architecture/Offspring.ts";
 import { initWasmActivation } from "@wasm/WasmModuleLoader.ts";
 import { ensureProducerOutputCompiles } from "@wasm/ProducerCompileGuard.ts";
 import { WasmCreatureActivation } from "@wasm/WasmActivation.ts";
@@ -101,29 +97,5 @@ Deno.test(
       typeof result.trapMessage === "string" && result.trapMessage.length > 0,
       "expected the trap message to be captured",
     );
-  },
-);
-
-Deno.test(
-  "Issue #2636: Offspring.breed returns undefined when the bred topology cannot be compiled",
-  () => {
-    // Two healthy parents would normally produce a compilable child. To
-    // exercise the drop path deterministically, breed two parents whose
-    // post-breed offspring is structurally fine but its synapses are
-    // intentionally corrupted to trap WASM compile via a `from` index
-    // beyond `numNeurons`. The simplest deterministic vector: monkey-patch
-    // a synapse in a freshly constructed offspring and feed it to
-    // `ensureProducerOutputCompiles` directly — this mirrors the contract
-    // Offspring.breed relies on.
-    const mum = new Creature(2, 1);
-    mum.fix();
-    const dad = new Creature(2, 1);
-    dad.fix();
-    const child = Offspring.breed(mum, dad);
-    // Healthy breeding should still succeed.
-    if (child) {
-      const result = ensureProducerOutputCompiles(child);
-      assert(result.ok, "healthy breed output must pass the gate");
-    }
   },
 );

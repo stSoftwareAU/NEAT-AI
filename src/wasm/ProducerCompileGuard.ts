@@ -209,8 +209,7 @@ let producerCompileProbe: (creature: Creature) => ProducerCompileResult =
 
 /**
  * Issue #2671: Test-only — replace the underlying compile probe used by
- * `passesProducerCompileGate` AND `runProducerCompileProbe`. Returns a
- * disposer that restores the real probe.
+ * `passesProducerCompileGate`. Returns a disposer that restores the real probe.
  *
  * Intentionally not re-exported through `@wasm/mod.ts` — production code
  * must always use the real `ensureProducerOutputCompiles`.
@@ -223,31 +222,6 @@ export function __setProducerCompileGateProbeForTesting(
   return () => {
     producerCompileProbe = previous;
   };
-}
-
-/**
- * Issue #2672: Internal helper that delegates to the (possibly stubbed)
- * compile probe. `Offspring.breed` uses this instead of the raw
- * `ensureProducerOutputCompiles` so the existing test seam
- * (`__setProducerCompileGateProbeForTesting`) can deterministically force
- * a gate rejection without engineering a WASM-tripping topology — the same
- * pattern already used by `passesProducerCompileGate`.
- *
- * Production behaviour is identical: when no test stub is installed the
- * call is exactly `ensureProducerOutputCompiles(creature)`.
- *
- * Issue #2685: The result is enriched with the current producer step
- * label (`producerStep`) when the probe failed without supplying one, so
- * test stubs do not need to know about the threading.
- */
-export function runProducerCompileProbe(
-  creature: Creature,
-): ProducerCompileResult {
-  const result = producerCompileProbe(creature);
-  if (!result.ok && result.producerStep === undefined && currentProducerStep) {
-    return { ...result, producerStep: currentProducerStep };
-  }
-  return result;
 }
 
 /**
@@ -338,8 +312,7 @@ export function flushProducerStepHistogram(): void {
  * probe and emits a single warning line tagged with the producer name on
  * failure. Returns `true` when the creature is safe to leave the producer.
  *
- * Producers should branch on the boolean to drop (`Offspring.breed` style) or
- * skip (`DeDuplicator.replaceDuplicateCreature` style) the candidate.
+ * Producers should branch on the boolean to drop or skip the candidate.
  *
  * Issue #2685: The warning line includes the producer step label when
  * known, and the rejection is recorded in a rate-limited histogram.

@@ -11,7 +11,6 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
-import { Offspring } from "@architecture/Offspring.ts";
 import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { mutate } from "../mutate/_turns.ts";
 
@@ -158,40 +157,6 @@ Deno.test(
         `semanticVersion changed after turn ${turn + 1}`,
       );
     }
-  },
-);
-
-Deno.test(
-  "semanticVersion preserved: breeding offspring inherits 4.x",
-  () => {
-    const mother = buildCreature();
-    mother.forwardOnly = true;
-    assertEquals(mother.semanticVersion, EXPECTED_VERSION);
-
-    const father = buildCreature();
-    father.forwardOnly = true;
-
-    takeMutationTurn(father, [{ operator: "ADD_NODE" }]);
-
-    takeMutationTurn(father, [{ operator: "ADD_CONN" }]);
-    // A child must differ from both parents, so give it something to mix.
-    for (const neuron of father.neurons.slice(father.input)) neuron.bias += 0.5;
-    delete father.uuid;
-
-    assertEquals(father.semanticVersion, EXPECTED_VERSION);
-
-    let offspring: Creature | undefined;
-    for (let attempt = 0; attempt < 50 && !offspring; attempt++) {
-      offspring = Offspring.breed(mother, father, {
-        forwardOnly: true,
-      });
-    }
-    assert(offspring, "Breeding should produce offspring");
-    assertEquals(
-      offspring.semanticVersion,
-      EXPECTED_VERSION,
-      "Offspring must inherit 4.x semanticVersion",
-    );
   },
 );
 

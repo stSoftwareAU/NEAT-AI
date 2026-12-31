@@ -10,29 +10,6 @@
 import type { MutationOperatorReport } from "@neat/MutationOperatorReport.ts";
 
 /**
- * Sub-phase timing breakdown within the breeding phase.
- *
- * Issue #2284: Finer-grained instrumentation within
- * `Offspring.breed()` to measure where time is spent within the
- * dominant breeding bottleneck (50–60% of wall-clock time).
- *
- * Times are aggregated across all offspring produced in a generation.
- */
-export interface BreedingSubPhaseTiming {
-  /** Time spent selecting parent pairs in ms. */
-  readonly parentSelectionMs: number;
-  /** Time spent lining up the father and crossing the parents, repairs included, in ms. */
-  readonly alignmentCrossoverMs: number;
-  /** Time spent reading the finished child and checking it, in ms. */
-  readonly postBreedingRepairMs: number;
-  /**
-   * Number of offspring the batch returned: crossover children plus the mother
-   * clones that fill pairs with no crossover child (Issue #4310).
-   */
-  readonly offspringCount: number;
-}
-
-/**
  * Per-phase timing breakdown for a single generation.
  *
  * Issue #2239: Lightweight timing diagnostics to identify slow phases

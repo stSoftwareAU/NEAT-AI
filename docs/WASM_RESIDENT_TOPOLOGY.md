@@ -301,7 +301,7 @@ well.
 | `wasm_activation/src/network.rs`   | Add mutable topology representation               | High   |
 | `src/wasm/CompileToWasm.ts`        | Bidirectional sync instead of one-way compilation | High   |
 | The mutation operators             | Dual-update (JS + WASM) for each mutation         | High   |
-| `src/architecture/Offspring.ts`    | WASM-resident breeding                            | High   |
+| The breeding                       | WASM-resident breeding                            | High   |
 | `src/creature/CreatureTopology.ts` | Cache invalidation coordination                   | Medium |
 | `src/Creature.ts`                  | Lifecycle management for resident topology        | Medium |
 | `src/NEAT/Species.ts`              | Read from WASM or maintain JS copy                | Low    |

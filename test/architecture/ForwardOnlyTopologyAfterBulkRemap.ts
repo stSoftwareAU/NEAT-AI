@@ -13,7 +13,6 @@ import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { removeHiddenNeuron } from "@compact/OrphanedNeuronCleanup.ts";
 import { normaliseComputationalNeuronOrder } from "@architecture/NormaliseComputationalNeuronOrder.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
-import { Offspring } from "@architecture/Offspring.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -216,29 +215,6 @@ Deno.test(
 );
 
 // ── Breeding / crossover ─────────────────────────────────────────────
-
-Deno.test(
-  "Issue #2191: Offspring.breed preserves forward-only topology",
-  () => {
-    const mother = makeLargerForwardOnlyCreature();
-    mother.score = -0.5;
-
-    const father = makeLargerForwardOnlyCreature();
-    father.score = -0.8;
-
-    const offspring = Offspring.breed(mother, father, {});
-
-    if (offspring) {
-      assert(
-        offspring.forwardOnly === true,
-        "Offspring should be forward-only",
-      );
-      assertAllSynapsesForwardOnly(offspring);
-      creatureValidate(offspring);
-    }
-    // Offspring.breed can return undefined for clone detection — that is acceptable
-  },
-);
 
 Deno.test(
   "Issue #2191: repeated insertNeuron mutations preserve forward-only topology",
