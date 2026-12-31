@@ -4,7 +4,7 @@ Rust makes every new creature, in
 [`first_creature.rs`](https://github.com/stSoftwareAU/NEAT-AI-core/blob/Develop/neat-core/src/first_creature.rs)
 of NEAT-AI-core. The TypeScript that did it is deleted, and with it the tests of
 its inner steps. Read an old file with
-`git show d3a15509:test/architecture/<file>`.
+`git show 41fbea0b:test/architecture/<file>`.
 
 The Rust tests are in NEAT-AI-core's `neat-core/tests/first_creature.rs`. Its
 first one replays what the TypeScript made from the same random numbers, for all
