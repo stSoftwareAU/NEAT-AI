@@ -25,7 +25,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { EpisodeAdapter, type StepResult } from "@creature/EpisodeAdapter.ts";
-import { type EpisodeTrialsEvent } from "@creature/EpisodeTrials.ts";
+import type { EpisodeTrialsEvent } from "@creature/EpisodeTrials.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
 await initWasmForTests();

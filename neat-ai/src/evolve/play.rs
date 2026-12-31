@@ -167,9 +167,8 @@ impl Episodes {
                     lock(&fault).get_or_insert(cause);
                     (Vec::new(), None)
                 });
-                let broken = broken.map(|why| {
-                    format!("[NEAT-AI] The creature {name} cannot be activated: {why}")
-                });
+                let broken = broken
+                    .map(|why| format!("[NEAT-AI] The creature {name} cannot be activated: {why}"));
                 let busy = start.elapsed().as_secs_f64() * 1000.0;
                 (Verdict::of_trials(trials), broken, busy)
             },
@@ -211,10 +210,9 @@ impl Stage {
             None => caught(|| Ok((self.make)()))?,
         };
         let trials = seeds.iter().map(|seed| {
-            let episode = caught(|| {
-                play_on(&mut *environment, &mut network, &mut buffers, *seed, go_on)
-            });
-            Ok(episode?.trial)
+            let episode =
+                caught(|| play_on(&mut *environment, &mut network, &mut buffers, *seed, go_on));
+            episode.map(|episode| episode.trial)
         });
         let trials = trials.collect::<Result<_, Error>>()?;
         lock(&self.free).push(environment);
@@ -245,7 +243,11 @@ pub(super) fn tell<'a>(
     let (mut steps, mut episodes) = (0.0, 0.0);
     for (uuid, verdict) in uuids.zip(verdicts) {
         let rewards = verdict.trials.iter().map(|trial| trial.reward);
-        steps += verdict.trials.iter().map(|it| f64::from(it.steps)).sum::<f64>();
+        steps += verdict
+            .trials
+            .iter()
+            .map(|it| f64::from(it.steps))
+            .sum::<f64>();
         episodes += verdict.trials.len() as f64;
         let mean_reward = mean(rewards.clone());
         if !mean_reward.is_finite() {
@@ -261,5 +263,9 @@ pub(super) fn tell<'a>(
             error: verdict.error,
         }));
     }
-    if episodes > 0.0 { steps / episodes } else { 0.0 }
+    if episodes > 0.0 {
+        steps / episodes
+    } else {
+        0.0
+    }
 }

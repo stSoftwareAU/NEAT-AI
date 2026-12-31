@@ -31,8 +31,8 @@ mod tune;
 mod unique;
 mod watchdog;
 
-pub(crate) use evolution::cost;
 pub use crate::colour::Colours;
+pub(crate) use evolution::cost;
 pub use evolution::{Ended, Evolution, Failure, Setup, training_refusal};
 pub use judge::{Ask, Judge, Verdict};
 pub use mutate::Operators;

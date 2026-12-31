@@ -114,8 +114,10 @@ fn a_run_that_is_out_of_time_does_not_wait_for_an_episode() {
     let episodes = episodes(worth(Some(Trouble::NeverEnds)), "{}").unwrap();
     let left = AtomicU32::new(5);
     let go_on = || {
-        left.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |left| left.checked_sub(1))
-            .is_ok()
+        left.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |left| {
+            left.checked_sub(1)
+        })
+        .is_ok()
     };
     let start = Instant::now();
     let played = episodes.play(2, &ask(4, &[1]), &mut Log::default(), &go_on);
@@ -147,7 +149,10 @@ fn an_environment_for_other_creatures_is_refused_at_once() {
     let creature = Creature::from_json(two).unwrap();
     let refused = Episodes::new(worth(None), &Value::Undefined, 7, &creature);
     let refused = refused.unwrap_err().to_string();
-    assert!(refused.contains("the environment cannot be used"), "{refused}");
+    assert!(
+        refused.contains("the environment cannot be used"),
+        "{refused}"
+    );
     let panics = Player::of(|| -> Worth { panic!("no simulator") });
     let refused = episodes(panics, "{}").unwrap_err().to_string();
     assert!(refused.contains("panicked: no simulator"), "{refused}");
@@ -167,13 +172,19 @@ fn the_options_say_what_is_played() {
         assert_eq!(of(&format!(r#"{{"episodesPerCreature": {few}}}"#)).0, 1);
     }
     let refused = episodes(Player::Caller, r#"{"episodesPerCreature": "many"}"#).unwrap_err();
-    assert!(refused.to_string().contains("Episodes per creature"), "{refused}");
+    assert!(
+        refused.to_string().contains("Episodes per creature"),
+        "{refused}"
+    );
 }
 
 #[test]
 fn milestones_become_rarer() {
     let all: Vec<_> = (0..=100_000).filter(|&it| is_milestone(it)).collect();
-    assert_eq!(all, [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 10_000, 100_000]);
+    assert_eq!(
+        all,
+        [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 10_000, 100_000]
+    );
 }
 
 #[test]
@@ -190,13 +201,16 @@ fn what_the_creatures_did_is_told() {
     let notes = Notes::new(false, Colours(false));
     let steps = tell(5, ["a", "b", "c"].into_iter(), &verdicts, &notes);
     assert_eq!(steps, 30.0 / 5.0);
-    let told = notes.read(Duration::ZERO).into_iter().map(|note| match note {
-        Note::Event(event) => match event.what {
-            Happening::EpisodeTrials(played) => played,
+    let told = notes
+        .read(Duration::ZERO)
+        .into_iter()
+        .map(|note| match note {
+            Note::Event(event) => match event.what {
+                Happening::EpisodeTrials(played) => played,
+                other => panic!("{other:?}"),
+            },
             other => panic!("{other:?}"),
-        },
-        other => panic!("{other:?}"),
-    });
+        });
     let played = |creature: &str, rewards: &[f64], mean, spread, error| Played {
         generation: 5,
         creature_uuid: creature.to_owned(),

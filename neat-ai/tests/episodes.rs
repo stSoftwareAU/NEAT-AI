@@ -97,18 +97,26 @@ fn a_run_learns_what_it_did() {
         let (told, ended) = read(&run);
         let mut milestones = serde_json::to_value(&told.milestones).unwrap();
         for milestone in milestones.as_array_mut().unwrap() {
-            let ms = milestone.as_object_mut().unwrap().remove("generationWallClockMs");
+            let ms = milestone
+                .as_object_mut()
+                .unwrap()
+                .remove("generationWallClockMs");
             assert!(ms.unwrap().as_f64().unwrap() >= 0.0);
         }
         assert_eq!(milestones, expected["milestones"]);
 
         let of_generation = |generation: u32| {
-            let trials = told.trials.iter().filter(|one| one.generation == generation);
+            let trials = told
+                .trials
+                .iter()
+                .filter(|one| one.generation == generation);
             serde_json::to_value(trials.collect::<Vec<_>>()).unwrap()
         };
         let recorded = expected["trials"].as_array().unwrap();
         for generation in [1, 2, 12] {
-            let wanted = recorded.iter().filter(|one| one["generation"] == generation);
+            let wanted = recorded
+                .iter()
+                .filter(|one| one["generation"] == generation);
             let wanted: Vec<_> = wanted.cloned().collect();
             assert_eq!(of_generation(generation), json!(wanted));
         }
@@ -122,7 +130,12 @@ fn a_run_learns_what_it_did() {
         );
         let (best, score) = ended.best.unwrap();
         assert_eq!(score, outcome.score);
-        let tag = best.tags().get("meanReward").unwrap().parse::<f64>().unwrap();
+        let tag = best
+            .tags()
+            .get("meanReward")
+            .unwrap()
+            .parse::<f64>()
+            .unwrap();
         assert_eq!(tag, -outcome.error);
     }
 }
@@ -189,7 +202,9 @@ fn a_run_whose_environment_fails_keeps_its_best_creature_and_can_go_on_from_it()
     let kept = neat_ai::checkpoint::load(folder.path()).unwrap();
     let kept = kept.creatures.into_iter().map(|(_, creature)| creature);
     let kept: Vec<_> = kept.collect();
-    let scores = kept.iter().filter_map(|it| it.tags().get("score")?.parse::<f64>().ok());
+    let scores = kept
+        .iter()
+        .filter_map(|it| it.tags().get("score")?.parse::<f64>().ok());
     let best = scores.fold(f64::NEG_INFINITY, f64::max);
     assert!((best - score).abs() < 1e-9, "{best} is not {score}");
 

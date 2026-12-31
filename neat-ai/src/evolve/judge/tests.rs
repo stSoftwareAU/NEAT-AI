@@ -106,5 +106,8 @@ fn the_mean_reward_of_a_creature_makes_its_error() {
     for useless in [f64::NEG_INFINITY, f64::INFINITY, f64::NAN] {
         assert_eq!(of(&[5.0, useless]).error, f64::INFINITY);
     }
-    assert_eq!(of(&[1.0, f64::NEG_INFINITY]).tags, tags("1,-Infinity", "-Infinity"));
+    assert_eq!(
+        of(&[1.0, f64::NEG_INFINITY]).tags,
+        tags("1,-Infinity", "-Infinity")
+    );
 }

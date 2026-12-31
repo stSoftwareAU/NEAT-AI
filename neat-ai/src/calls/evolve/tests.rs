@@ -221,7 +221,9 @@ fn a_run_of_episodes_says_which_ones_the_caller_plays() {
         events.extend(head["notes"].as_array().unwrap().iter().filter_map(|note| {
             let event = note.get("event")?;
             let kind = event["kind"].as_str()?;
-            ["episode_trials", "evolverl_milestone"].contains(&kind).then(|| event.clone())
+            ["episode_trials", "evolverl_milestone"]
+                .contains(&kind)
+                .then(|| event.clone())
         }));
         if head.get("outcome").is_some() {
             break answer;
@@ -250,15 +252,23 @@ fn a_run_of_episodes_says_which_ones_the_caller_plays() {
     assert_ne!(first, second);
 
     let trial = &events[0];
-    assert_eq!((&trial["kind"], &trial["generation"]), (&json!("episode_trials"), &json!(1)));
+    assert_eq!(
+        (&trial["kind"], &trial["generation"]),
+        (&json!("episode_trials"), &json!(1))
+    );
     assert_eq!(trial["trialRewards"], json!([1.0, 3.0]));
     assert_eq!(
         (&trial["meanReward"], &trial["stdReward"], &trial["error"]),
         (&json!(2.0), &json!(1.0), &json!(0.0))
     );
-    let milestones = events.iter().filter(|event| event["kind"] == "evolverl_milestone");
+    let milestones = events
+        .iter()
+        .filter(|event| event["kind"] == "evolverl_milestone");
     let milestones: Vec<_> = milestones.collect();
-    let told: Vec<_> = milestones.iter().map(|one| one["generation"].as_u64()).collect();
+    let told: Vec<_> = milestones
+        .iter()
+        .map(|one| one["generation"].as_u64())
+        .collect();
     assert_eq!(told, [Some(1), Some(2)]);
     let steps = milestones[0]["meanEpisodeSteps"].as_f64().unwrap();
     let all = *count as f64;

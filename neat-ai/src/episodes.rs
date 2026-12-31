@@ -227,7 +227,7 @@ pub(crate) fn play_on(
     seed: u32,
     go_on: &dyn Fn() -> bool,
 ) -> Result<Episode, Error> {
-    let failed = |fault| Error::invalid(format!("the environment failed: {fault}"));
+    let failed = |fault: Fault| Error::invalid(format!("the environment failed: {fault}"));
     let (max_steps, time_limit) = (environment.max_steps(), environment.time_limit());
     let Buffers {
         observation,

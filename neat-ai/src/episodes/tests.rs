@@ -132,7 +132,10 @@ fn what_is_no_number_makes_the_creature_of_no_use() {
     });
     let episode = play(&mut environment, &adder(), 1).unwrap();
     assert_eq!(episode.end, End::NotFinite);
-    assert_eq!((episode.trial.reward, episode.trial.steps), (f64::NEG_INFINITY, 1));
+    assert_eq!(
+        (episode.trial.reward, episode.trial.steps),
+        (f64::NEG_INFINITY, 1)
+    );
 }
 
 #[test]
@@ -163,13 +166,19 @@ fn an_environment_that_cannot_be_used_is_refused() {
     };
     assert!(refusal(|it| it.shows = 0).contains("its observations have no numbers"));
     let sizes = refusal(|it| it.shows = 3);
-    assert!(sizes.contains("have 3 numbers, and the creature has 1 inputs"), "{sizes}");
+    assert!(
+        sizes.contains("have 3 numbers, and the creature has 1 inputs"),
+        "{sizes}"
+    );
     assert!(refusal(|it| it.max_steps = 0).contains("may not have any steps"));
     assert!(refusal(|it| it.time_limit = Duration::ZERO).contains("may not take any time"));
 
     let mut environment = scripted(|_, _| Err("the motor is stuck".into()));
     let failure = play(&mut environment, &adder(), 1).unwrap_err().to_string();
-    assert!(failure.contains("the environment failed: the motor is stuck"), "{failure}");
+    assert!(
+        failure.contains("the environment failed: the motor is stuck"),
+        "{failure}"
+    );
 }
 
 #[test]
@@ -196,8 +205,13 @@ fn each_generation_has_seeds_of_its_own() {
     };
     assert_eq!(largest.of(1000), [654_761_635]);
 
-    let far = Seeds { count: 100, ..seeds };
-    let mut all: Vec<_> = (1..=100).flat_map(|generation| far.of(generation)).collect();
+    let far = Seeds {
+        count: 100,
+        ..seeds
+    };
+    let mut all: Vec<_> = (1..=100)
+        .flat_map(|generation| far.of(generation))
+        .collect();
     all.sort_unstable();
     all.dedup();
     assert!(all.len() > 9_990, "{} of 10,000 differ", all.len());

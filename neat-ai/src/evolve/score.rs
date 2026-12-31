@@ -138,14 +138,16 @@ impl State {
         let ask = Ask {
             generation: self.generation,
             creatures: creatures.collect(),
-            seeds: self.episodes.as_ref().map_or_else(Vec::new, |episodes| {
-                episodes.seeds.of(self.generation)
-            }),
+            seeds: self
+                .episodes
+                .as_ref()
+                .map_or_else(Vec::new, |episodes| episodes.seeds.of(self.generation)),
         };
         let threads = self.means.config.threads as usize;
-        let played = self.episodes.as_ref().and_then(|episodes| {
-            episodes.play(threads, &ask, log, go_on)
-        });
+        let played = self
+            .episodes
+            .as_ref()
+            .and_then(|episodes| episodes.play(threads, &ask, log, go_on));
         let mut busy_ms = 0.0;
         let verdicts = match played {
             Some(played) => played?.map(|(verdicts, ms)| {
