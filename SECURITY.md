@@ -27,7 +27,8 @@ opening a PR (see the secure-coding principles section of
 - **Rust advisories** — `.github/workflows/rust.yml` runs `cargo deny` on every
   pull request. Each week `.github/workflows/cargo-advisory-tracking.yml` keeps
   one open issue per RustSec advisory and crate in `Cargo.lock`.
-- **Runner packages** — jobs that hold a write token on a schedule first run
+- **Runner packages** — the weekly jobs that hold a write token, and the job
+  that pushes formatting fixes, first run
   `.github/scripts/ensure-ubuntu-security-floors.sh`, which brings the Ubuntu
   runner's packages up to their security fixes. It is stSoftwareAU/VibeCoder's
   script, copied unchanged.

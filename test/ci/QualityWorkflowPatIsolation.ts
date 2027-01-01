@@ -14,6 +14,11 @@
  * artefact; a second job checks out fresh, hands that patch to NEAT-AI-core's
  * shared push as data, and is the only place `secrets.ACTIONS_PUSH` appears.
  *
+ * One script is allowed beside the PAT (owner, Issue #4673): the package script
+ * that brings the runner up to its security fixes, which only helps the machine
+ * it runs on. It is given no credential, and CODEOWNERS covers it like the
+ * workflow. Nothing else from the PR tree may run there.
+ *
  * These are "what" tests: they parse the committed workflow YAML and assert on
  * the resulting job/credential topology.
  */
@@ -64,8 +69,16 @@ const REPO_CODE_PATTERNS: RegExp[] = [
   /(?:^|[;&|(!])\s*(npm|npx|node|pnpm|yarn|make)\s/m,
 ];
 
+/** The one script the owner allows beside the PAT (Issue #4673). */
+const PACKAGE_SCRIPT = "bash .github/scripts/ensure-ubuntu-security-floors.sh";
+
+/** That script alone: nothing added to its command, and no environment. */
+function isPackageScript(step: Step): boolean {
+  return step.run?.trim() === PACKAGE_SCRIPT && step.env === undefined;
+}
+
 function stepRunsRepoCode(step: Step): boolean {
-  if (typeof step.run !== "string") return false;
+  if (typeof step.run !== "string" || isPackageScript(step)) return false;
   return REPO_CODE_PATTERNS.some((re) => re.test(step.run as string));
 }
 
@@ -172,6 +185,37 @@ Deno.test(
           "executes code from the checked-out PR tree while holding the PAT.",
       );
     }
+  },
+);
+
+Deno.test(
+  "quality.yml: only the package script is exempt, and only on its own (Issue #4673)",
+  () => {
+    assert(!stepRunsRepoCode({ run: PACKAGE_SCRIPT }));
+    for (
+      const step of [
+        { run: "bash .github/scripts/another.sh" },
+        { run: `${PACKAGE_SCRIPT} && ./build.sh` },
+        { run: `${PACKAGE_SCRIPT}\n./build.sh` },
+        { run: PACKAGE_SCRIPT, env: { TOKEN: "${{ secrets.ACTIONS_PUSH }}" } },
+      ]
+    ) {
+      assert(stepRunsRepoCode(step), `must still be refused: ${step.run}`);
+    }
+  },
+);
+
+Deno.test(
+  "quality.yml: the PAT-holding job updates the runner's packages straight after its checkout (Issue #4673)",
+  async () => {
+    const wf = await readWorkflow();
+    const [, job] = jobEntries(wf).filter(([, j]) => jobExposesPat(j))[0];
+    const steps = job.steps ?? [];
+    assert(steps[0]?.uses?.startsWith("actions/checkout@"));
+    assert(
+      steps[1] !== undefined && isPackageScript(steps[1]),
+      `the step after the checkout must be exactly: ${PACKAGE_SCRIPT}`,
+    );
   },
 );
 

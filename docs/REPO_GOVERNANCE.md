@@ -22,9 +22,13 @@ PR-controlled code (Issue #3607): the `quality` job executes `build.sh` and the
 Deno checks with only the read-scoped default `GITHUB_TOKEN` and hands its
 fmt/lint fixes on as a patch artefact, while the separate `push-fixes` job
 checks out fresh, hands that patch to NEAT-AI-core's shared push as data, and is
-the only place `secrets.ACTIONS_PUSH` is in scope. Secret scanning runs in
-`quality` through NEAT-AI-core's shared action, without a licence secret, for
-non-draft PRs and manual runs.
+the only place `secrets.ACTIONS_PUSH` is in scope. That job runs one script from
+the checkout, and no other may run there (Issue #4673):
+`.github/scripts/ensure-ubuntu-security-floors.sh` updates the runner's own
+packages before the push and is given no credential. It has to run in that job,
+since each job gets its own machine, and CODEOWNERS covers it like the
+workflows. Secret scanning runs in `quality` through NEAT-AI-core's shared
+action, without a licence secret, for non-draft PRs and manual runs.
 
 Without a code-owner rule covering `.github/workflows/`, a single careless or
 compromised account could open a pull request that quietly edits one of these

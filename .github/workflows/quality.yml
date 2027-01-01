@@ -248,8 +248,10 @@ jobs:
       # - No need to run tests here as they're already covered in the coverage workflow
 
   # The only job that sees `secrets.ACTIONS_PUSH` (Issue #3607). It executes
-  # nothing from the checked-out tree: NEAT-AI-core's shared push applies the
-  # fmt/lint patch produced by `quality` as pure data, commits it, and pushes.
+  # one script from the checked-out tree, which updates the runner's own packages
+  # and is given no credential (Issue #4673), and nothing else: NEAT-AI-core's
+  # shared push applies the fmt/lint patch produced by `quality` as pure data,
+  # commits it, and pushes.
   # Because a fresh checkout runs here, no `$GITHUB_PATH` entry, `$GITHUB_ENV`
   # variable or repo-local git config planted by PR-controlled code in `quality`
   # can reach the push.
@@ -267,6 +269,12 @@ jobs:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.ref || github.ref }}
           fetch-depth: 0
+
+      - name: Verify Ubuntu advisory package floors
+        id: ubuntu_security_floors
+        timeout-minutes: 4
+        shell: bash
+        run: bash .github/scripts/ensure-ubuntu-security-floors.sh
 
       # Prevent pushing to protected branches. The branch name is derived from
       # the GitHub context and re-validated here — never taken from the
