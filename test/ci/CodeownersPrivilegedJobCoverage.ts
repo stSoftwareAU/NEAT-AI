@@ -78,9 +78,9 @@ export function referencedFiles(run: string): string[] {
   return [...found];
 }
 
-/** The `action.yml` / `action.yaml` implementing a local `uses: ./…` step. */
+/** The `action.yml` / `action.yaml` implementing a local `uses: $/…` step. */
 function localActionManifest(uses: string): string | null {
-  const dir = uses.replace(/^\.\//, "");
+  const dir = uses.replace(/^[.$]\//, "");
   for (const name of ["action.yml", "action.yaml"]) {
     const rel = join(dir, name);
     try {
@@ -97,7 +97,7 @@ function filesForStep(step: Step, origin: string): ExecutedPath[] {
   if (typeof step.run === "string") {
     return referencedFiles(step.run).map((path) => ({ path, origin }));
   }
-  if (typeof step.uses === "string" && step.uses.startsWith("./")) {
+  if (typeof step.uses === "string" && /^[.$]\//.test(step.uses)) {
     const manifest = localActionManifest(step.uses);
     if (manifest === null) return [];
     const action = parse(

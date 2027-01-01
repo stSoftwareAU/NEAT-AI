@@ -31,7 +31,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Deno and sync WASM package
-        uses: ./.github/actions/setup-neat
+        uses: $/.github/actions/setup-neat
 
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install

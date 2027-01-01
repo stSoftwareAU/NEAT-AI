@@ -29,12 +29,12 @@ const SETUP_ACTION = ".github/actions/setup-neat/action.yml";
  */
 async function readReachableSources(): Promise<string> {
   const workflow = await Deno.readTextFile(PUBLISH_WORKFLOW);
-  const localRefs = [...workflow.matchAll(/uses:\s*(\.\/\S+)/g)].map((m) =>
+  const localRefs = [...workflow.matchAll(/uses:\s*(\$\/\S+)/g)].map((m) =>
     m[1]
   );
   assert(
-    localRefs.includes(`./${SETUP_ACTION.replace("/action.yml", "")}`),
-    `${PUBLISH_WORKFLOW} must reference the shared ./${
+    localRefs.includes(`$/${SETUP_ACTION.replace("/action.yml", "")}`),
+    `${PUBLISH_WORKFLOW} must reference the shared $/${
       SETUP_ACTION.replace("/action.yml", "")
     } composite action (issue #3608).`,
   );
