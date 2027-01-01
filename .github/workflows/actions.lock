@@ -30,7 +30,7 @@ workflows:
         - 'enricomi/publish-unit-test-result-action@c950f6fb443cb5af20a377fd0dfaa78838901040'
     '.github/workflows/deno-outdated.yml':
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
-        - 'denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282'
+        - 'denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed'
         - 'peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1'
     '.github/workflows/deno-pin-sync.yml': []
     '.github/workflows/dependency-review.yml':
@@ -40,7 +40,7 @@ workflows:
         - 'stsoftwareau/neat-ai-core@925d6e7427fe8ea59a5459f4a9debf388b15ec46'
     '.github/workflows/osv-scan.yml':
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
-        - 'denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282'
+        - 'denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed'
     '.github/workflows/pages.yml':
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
         - 'actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d'
@@ -73,7 +73,7 @@ workflows:
         - 'streetsidesoftware/cspell-action@de2a73e963e7443969755b648a1008f77033c5b2'
     '.github/workflows/update-package-version.yml':
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
-        - 'denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282'
+        - 'denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed'
         - 'stsoftwareau/neat-ai-core@ae3b771e20b2bc10e54c211732fae5069346362d'
 dependencies:
     'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9':
@@ -155,6 +155,11 @@ dependencies:
         repo_id: 200299178
         uses:
             - 'actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd'
+    'denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed':
+        ref: 'v2.0.5'
+        commit: 'sha1-22d081ff2d3a40755e97629de92e3bcbfa7cf2ed'
+        owner_id: 42048915
+        repo_id: 356423100
     'denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282':
         ref: 'v2.0.4'
         commit: 'sha1-667a34cdef165d8d2b2e98dde39547c9daac7282'
