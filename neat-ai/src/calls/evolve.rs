@@ -97,6 +97,8 @@ pub(super) fn start(request: &Request, lines: &[&str]) -> Answer {
         gpu: gpu(request)?,
         start: request.number("start")?,
         colours: Colours(request.truthy("colours")),
+        // The caller has read those options, and sends what they say by itself.
+        creatures: Ok(Vec::new()),
     };
     let run = Evolution::start(setup, first, creatures.collect())?;
     let number = runs(|runs| {
