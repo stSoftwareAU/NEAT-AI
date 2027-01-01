@@ -70,7 +70,7 @@ workflows:
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
     '.github/workflows/spellcheck.yaml':
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
-        - 'streetsidesoftware/cspell-action@de2a73e963e7443969755b648a1008f77033c5b2'
+        - 'streetsidesoftware/cspell-action@8b9cb07fd664a567beafb195df6be8dd0e0aa510'
     '.github/workflows/update-package-version.yml':
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
         - 'denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed'
@@ -193,9 +193,9 @@ dependencies:
         commit: 'sha1-b4309332981a82ec1c5618f44dd2e27cc8bfbfda'
         owner_id: 2242
         repo_id: 204253808
-    'streetsidesoftware/cspell-action@de2a73e963e7443969755b648a1008f77033c5b2':
-        ref: 'v8.4.0'
-        commit: 'sha1-de2a73e963e7443969755b648a1008f77033c5b2'
+    'streetsidesoftware/cspell-action@8b9cb07fd664a567beafb195df6be8dd0e0aa510':
+        ref: 'v10.0.0'
+        commit: 'sha1-8b9cb07fd664a567beafb195df6be8dd0e0aa510'
         owner_id: 50543896
         repo_id: 243818802
     'stsoftwareau/neat-ai-core@925d6e7427fe8ea59a5459f4a9debf388b15ec46':

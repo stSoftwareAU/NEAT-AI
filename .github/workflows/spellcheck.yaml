@@ -33,7 +33,7 @@ jobs:
           # Read-only job (spell-check + upload); do not persist the
           # GITHUB_TOKEN to .git/config (Issue #3358).
           persist-credentials: false
-      - uses: streetsidesoftware/cspell-action@de2a73e963e7443969755b648a1008f77033c5b2 # v8.4.0
+      - uses: streetsidesoftware/cspell-action@8b9cb07fd664a567beafb195df6be8dd0e0aa510 # v10.0.0
         with:
           # Specify the files to check
           files: "**/*.{md,html,js,ts,css,sh}"
