@@ -17,25 +17,21 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Checkout and push both use secrets.ACTIONS_PUSH, so the default token
-    # only needs read (Issue #4405).
+    # Only the push uses secrets.ACTIONS_PUSH, so the default token needs read
+    # alone (Issue #4405).
     permissions:
       contents: read
 
     steps:
       # Checkout the code.
       #
-      # `persist-credentials: false` (Issue #2727) — even though no
-      # PR-controlled script runs in this workflow today, the default
-      # `true` would write `secrets.ACTIONS_PUSH` (a privileged PAT) into
-      # `.git/config` for every subsequent step. Anyone adding a future
-      # step that invokes a PR-controlled script would silently re-open
-      # the PAT-exfiltration vector. Strip credentials at checkout and
-      # hand the PAT only to the push step.
+      # It takes the default token, never `secrets.ACTIONS_PUSH`: reading needs
+      # no more, and GitHub gives that secret to no run that Dependabot starts,
+      # where an empty `token:` fails the job. `persist-credentials: false`
+      # (Issue #2727) keeps even the default token out of `.git/config`.
       - name: Checkout Code
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
-          token: ${{ secrets.ACTIONS_PUSH }}
           persist-credentials: false
           ref: ${{ github.head_ref }}
           fetch-depth: 0
