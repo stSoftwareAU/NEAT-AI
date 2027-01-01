@@ -13,14 +13,13 @@
  * block (either `container: image: foo` shorthand or the long
  * `container:\n  image: foo` form) is pinned to a `sha256:` digest.
  *
- * Issue #3960 — a digest alone is immutable but *untrackable*. Renovate's
- * `github-actions` manager and Dependabot's `docker` ecosystem both resolve a
- * bump from the tag and then rewrite the digest beside it, so a bare
+ * Issue #3960 — a digest alone is immutable but *untrackable*. An updater
+ * resolves a bump from the tag and then rewrites the digest beside it, so a bare
  * `name@sha256:<digest>` pin is frozen forever: new rule packs and CVE fixes
  * never reach the scan. Every digest-pinned container image must therefore
  * carry an explicit release tag as well — `name:<X.Y.Z>@sha256:<digest>` — which
- * keeps the image byte-for-byte immutable while letting the updater raise bump
- * PRs through the existing 24 h quarantine.
+ * keeps the image byte-for-byte immutable while giving an updater the version to
+ * bump from.
  */
 
 import { assert, assertEquals, assertMatch } from "@std/assert";
@@ -250,7 +249,7 @@ Deno.test(
         const { tag } = parseImageRef(r.image);
         assert(
           isTrackableTag(tag),
-          `${name}: container image '${r.image}' on line ${r.line} pins a digest with no release tag, so Renovate and Dependabot cannot resolve a bump from it — use 'name:<X.Y.Z>@sha256:<digest>'`,
+          `${name}: container image '${r.image}' on line ${r.line} pins a digest with no release tag, so no updater can resolve a bump from it — use 'name:<X.Y.Z>@sha256:<digest>'`,
         );
       }
     }

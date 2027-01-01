@@ -50,24 +50,22 @@ opening a PR (see the secure-coding principles section of
   (whatever is newest, honouring the 24h quarantine).
   `.github/workflows/cargo-upgrade.yml` does the same for the `neat-ai` crate's
   crates.io packages, to their newest compatible versions.
-- **Advisory-driven security updates** — `renovate.json` enables Renovate's
-  OSV-backed vulnerability-alert channel (`vulnerabilityAlerts` +
-  `osvVulnerabilityAlerts`). Where the weekly scan above _detects_ a disclosed
-  CVE, this channel _remediates_ it: Renovate raises a dedicated bump PR for any
-  dependency carrying a known OSV advisory, shrinking the window between
-  disclosure and a reviewable fix rather than waiting for the next weekly
-  freshness run.
-- **Supply-chain quarantine on every update path** (Issue #3667) — external
-  dependency versions younger than 24h are not adopted, whichever path raises
-  the bump: `deno.json` `minimumDependencyAge` (`P1D`) applies the window to
-  every `deno outdated --update`, including the ones in `bump-deps.sh`,
-  `quality.sh` and the weekly workflow, and `renovate.json` sets
-  `minimumReleaseAge: "24 hours"` for the ecosystems Renovate manages (notably
-  GitHub Actions). Renovate's `deno` manager is disabled so it cannot race the
-  script-gated Deno/JSR path, and internal `stSoftwareAU/*` deps are exempt (0h)
-  on both. Security fixes are unaffected — Renovate exempts
-  `vulnerabilityAlerts` from `minimumReleaseAge`, so an actively-exploited CVE
-  still moves immediately.
+- **GitHub Actions updates** — Dependabot (`.github/dependabot.yml`) raises a PR
+  each week for every action whose pin is behind.
+- **Advisory-driven security updates** — Dependabot raises a PR as soon as an
+  advisory in GitHub's database names a pinned crate or action, without waiting
+  for a weekly run. This needs **Settings → Advanced Security → Dependabot
+  security updates** to stay enabled. Deno and JSR packages have no such
+  channel: the OSV scan above fails, and the bump is raised by hand or by the
+  next weekly run.
+- **Supply-chain quarantine on every update path** (Issue #3667) — a new
+  external release is not adopted at once, whichever path raises the bump.
+  `deno.json` `minimumDependencyAge` (`P1D`) holds it for 24h on every
+  `deno outdated --update`, including the ones in `bump-deps.sh`, `quality.sh`
+  and the weekly workflow. `cargo-upgrade.yml` holds a new crate for the same
+  24h, and Dependabot's `cooldown` holds a new action for seven days. Internal
+  `stSoftwareAU/*` releases are exempt, and so are Dependabot's security
+  updates.
 - **Local-only worker `import()` specifiers** (Issue #3685) — the worker entry
   point that dynamically imports caller-supplied code, the RL episode adapter
   (`src/creature/EpisodeWorkerProcessor.ts`), runs every specifier through
