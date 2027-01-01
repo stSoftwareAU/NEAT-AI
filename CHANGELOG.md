@@ -756,6 +756,11 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   that gave one of them got a run without it, and no word about it. A run with
   one that is not right doesn't start.
 
+- **A run no longer ends because fine tuning listed a hidden neuron before a
+  constant.** When the other creature had a hidden neuron where the fittest had
+  a constant, the candidate could list it ahead of the constants that were left.
+  The run then ended with a `ValidationError` (`NEURON_ORDER`) if that candidate
+  became the fittest creature.
 - **Issue #4674:** `scripts/runlib.sh` no longer loses a long release build when
   a crate's source under `$CARGO_HOME` is deleted while it compiles. Cargo
   reports `could not parse/generate dep info`, and the script now builds once
