@@ -916,7 +916,11 @@ logistic mapping, identical seeded initial population and dataset) and evolves
 it under a matrix of configurations, reporting generations-to-`targetError`,
 wall-clock, and best error for each. Both levers are modelled in the harness:
 `mcmc` as a cooling Metropolis-Hastings rule, and `plateauDetection` as
-window-based stall detection plus random-immigrant injection. The run is pure
+window-based stall detection plus random-immigrant injection. The harness's
+`mcmc` judges a change by its error. The library's option of that name judges
+the size of the weights
+([what it compares](config/MUTATION_ADAPTATION.md#-mcmc-acceptance-criterion)),
+so the `mcmc` and `fast` rows say nothing about that option. The run is pure
 measurement — **no production/runtime code is changed**. `generationsToTarget`
 and `bestError` are fully reproducible across runs; only wall-clock varies.
 
@@ -981,9 +985,9 @@ stays at the baseline 24.
 
 ### Recommendation
 
-- **Turn on `mcmc`** where final solution quality matters — it reaches the best
-  error and is the strongest single convergence win here (22% fewer generations,
-  widening to 33% at the tighter `targetError = 0.04`).
+- **Accepting some changes that raise the error** reaches the best error and is
+  the strongest single convergence win here (22% fewer generations, widening to
+  33% at the tighter `targetError = 0.04`).
 - **Keep `plateauDetection` available** as a cheap stall-escape; it helps and
   costs nothing when no plateau is detected.
 - **`adaptivePopulation` has since been removed.** It slowed raw convergence
@@ -991,8 +995,7 @@ stays at the baseline 24.
   option, its sizer, its bench and its lever in this harness were deleted. The
   `adaptivePopulation` rows above are kept as the record of that result.
 - The combined **fast** profile is a reasonable opinionated default (17% faster
-  than baseline), but on convergence-bound problems `mcmc` alone is faster —
-  prefer it when convergence speed is the sole objective.
+  than baseline), but the harness's `mcmc` alone is faster.
 
 These are recommendations from a single deterministic micro-benchmark; they
 _inform_ default changes (e.g. #2928) but do not, by themselves, change any

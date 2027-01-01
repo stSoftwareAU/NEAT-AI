@@ -135,14 +135,14 @@ to a dedicated guide, the contrast with standard NEAT is documented there.
     successors.
 - ✅ **MCMC Mutation Acceptance** _(NEAT-AI extension)_: Uses the
   [Metropolis-Hastings](https://en.wikipedia.org/wiki/Metropolis%E2%80%93Hastings_algorithm)
-  criterion for mutation acceptance. Standard NEAT accepts all mutations
-  unconditionally; NEAT-AI accepts worsening mutations only with a
-  temperature-dependent probability so the population can escape local optima
-  early and converge later. Includes adaptive temperature tuning toward the
-  ~23.4% acceptance rate. The cooling schedule is also coupled to a live
-  diversity signal: when species count collapses or within-species crowding
-  rises, the temperature is reheated to restore exploration
-  (`diversityAwareMCMC` block). Opt-in via `mcmc: { enabled: true }`.
+  criterion to limit how large weights and biases grow. Standard NEAT accepts
+  all mutations unconditionally; NEAT-AI accepts one that makes them larger on
+  average only with a temperature-dependent probability, whatever it does to the
+  error. Includes adaptive temperature tuning toward the ~23.4% acceptance rate.
+  The cooling schedule is also coupled to a live diversity signal: when species
+  count collapses or within-species crowding rises, the temperature is reheated
+  to restore exploration (`diversityAwareMCMC` block). Opt-in via
+  `mcmc: { enabled: true }`.
   - **Prior art (📚 borrowed):**
     [Metropolis et al. (1953) for the rule, and Kirkpatrick, Gelatt & Vecchi (1983) for its use in a search algorithm](./REFERENCES.md#-markov-chain-monte-carlo-mcmc).
     The ~23.4% target is a heuristic borrowed from Roberts et al. (1997), whose
