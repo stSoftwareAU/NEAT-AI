@@ -33,6 +33,7 @@ use crate::discovery::search::{Usage, now};
 use crate::episodes::Player;
 use crate::error::{Error, Refusal};
 use crate::ffi::panic_message;
+use crate::mutation::operator;
 use crate::options::{self, Environment, Host, Value};
 use crate::random::Numbers;
 use crate::training::refusal::{Ask, Candidacy, check};
@@ -60,13 +61,27 @@ pub struct Setup {
     pub start: f64,
     /// How to colour what it says.
     pub colours: Colours,
+    /// The option `creatures`, or what is wrong with the options that only
+    /// [`Self::new`] reads. The run then doesn't start.
+    pub(crate) creatures: Result<Vec<Creature>, Error>,
 }
 
 impl Setup {
     /// What a run that starts now works with in this process: all that the machine has,
-    /// and the usual operators.
+    /// and what the options say.
+    ///
+    /// Three of them are lists that are read here. `mutation` has the names of the
+    /// operators, and without it they are the usual ones. `CRISPRs` has the pieces of
+    /// DNA, and `creatures` what is in the population besides those that [`evolve`]
+    /// gets. When one is not right the run says so, and doesn't start.
     pub fn new(options: Value, judge: Judge) -> Self {
+        let mut operators = Operators::usual();
+        let mut dna = Vec::new();
+        let creatures = read_lists(&options, &mut operators, &mut dna);
         Self {
+            operators,
+            dna,
+            creatures,
             options,
             host: Host {
                 cores: std::thread::available_parallelism().map_or(1, |cores| cores.get() as u64),
@@ -74,8 +89,6 @@ impl Setup {
                 debug: false,
             },
             judge,
-            operators: Operators::usual(),
-            dna: Vec::new(),
             gpu: std::env::current_exe().map_or_else(
                 |cause| Gpu::Missing(format!("this program cannot be found: {cause}")),
                 Gpu::Beside,
@@ -83,6 +96,44 @@ impl Setup {
             start: now(),
             colours: Colours(stderr().is_terminal() && std::env::var_os("NO_COLOR").is_none()),
         }
+    }
+}
+
+/// Takes the `operators` and the `dna` from the options, and answers with the creatures.
+fn read_lists(
+    options: &Value,
+    operators: &mut Operators,
+    dna: &mut Vec<Value>,
+) -> Result<Vec<Creature>, Error> {
+    if options.get("mutation") != &Value::Undefined {
+        let names = list(options, "mutation")?.iter();
+        let names = names.map(|name| operator(name.as_text().unwrap_or_default()));
+        operators.operators = names.collect::<Result<_, _>>()?;
+    }
+    let budget = options.get("squashBudget");
+    for name in ["allowedSquashes", "squashWeights"] {
+        if budget.get(name) != &Value::Undefined {
+            let why = format!("squashBudget.{name} is not supported in Rust yet");
+            return Err(Error::option(Refusal::Other, why));
+        }
+    }
+    dna.extend_from_slice(list(options, "CRISPRs")?);
+    let creatures = list(options, "creatures")?.iter().map(|creature| {
+        Creature::from_json(&creature.to_json().to_string())
+            .map_err(|cause| Error::invalid(format!("one of 'creatures' cannot be read: {cause}")))
+    });
+    creatures.collect()
+}
+
+/// The items of the option called `name`: none when it is left out.
+fn list<'a>(options: &'a Value, name: &str) -> Result<&'a [Value], Error> {
+    match options.get(name) {
+        Value::Undefined | Value::Null => Ok(&[]),
+        Value::List(items) => Ok(items),
+        _ => Err(Error::option(
+            Refusal::InvalidType,
+            format!("{name} must be a list"),
+        )),
     }
 }
 
@@ -313,8 +364,10 @@ impl Evolution {
     ///
     /// When the options or the training data cannot be used, or the operating system
     /// gives no thread.
-    pub fn start(setup: Setup, first: Creature, others: Vec<Creature>) -> Result<Self, Error> {
+    pub fn start(mut setup: Setup, first: Creature, others: Vec<Creature>) -> Result<Self, Error> {
         let (start, colours) = (setup.start, setup.colours);
+        let mut population = std::mem::replace(&mut setup.creatures, Ok(Vec::new()))?;
+        population.extend(others);
         let controls = Arc::default();
         let hearing = Arc::<Hearing>::default();
         let (given, warnings, own) =
@@ -335,7 +388,7 @@ impl Evolution {
             let mut run = Run::new(Arc::clone(&notes), start, deadlines, stop);
             // Whatever happens in there, the best creature is only ever replaced as a
             // whole.
-            let went = catch_unwind(AssertUnwindSafe(|| run.go(given, first, others)));
+            let went = catch_unwind(AssertUnwindSafe(|| run.go(given, first, population)));
             let result = match went {
                 Ok(result) => result.map_err(Failure::Error),
                 Err(panic) => Err(Failure::Panic(panic_message(panic.as_ref()).to_owned())),
