@@ -41,3 +41,7 @@ jobs:
           # The two security packs come on top of the family's p/default
           # (Issue #2698).
           configs: p/default p/security-audit p/owasp-top-ten
+          # The rule wants a commit SHA on every action, and takes `$/`, this
+          # repository at the workflow's own commit, for a movable tag.
+          # test/ci/WorkflowActionPinning.ts holds all others to a SHA.
+          exclude-rules: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag

@@ -48,7 +48,7 @@ jobs:
       # verifies the vendored wasm_activation/pkg still matches deno.json's
       # neatCore.rev before publishing to JSR (Issue #2439).
       - name: Setup Deno and verify WASM package
-        uses: ./.github/actions/setup-neat
+        uses: $/.github/actions/setup-neat
 
       - name: Read version from deno.json
         id: version
@@ -170,7 +170,7 @@ jobs:
       # verify-wasm: "false" — this job only reads deno.lock; it never loads
       # the WASM bundle, and the publish job has already verified the pin.
       - name: Setup Deno
-        uses: ./.github/actions/setup-neat
+        uses: $/.github/actions/setup-neat
         with:
           verify-wasm: "false"
 
