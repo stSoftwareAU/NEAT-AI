@@ -7,11 +7,10 @@ use std::path::{Path, PathBuf};
 use neat_core::{Creature, JsonValue};
 
 use super::events::Note;
-use super::{Judge, Operators, Setup, evolve};
+use super::{Judge, Setup, evolve};
 use crate::checkpoint;
 use crate::discovery::log::Level;
-use crate::error::{Error, Refusal};
-use crate::mutation::operator;
+use crate::error::Error;
 use crate::options::Value;
 
 #[cfg(test)]
@@ -81,11 +80,7 @@ pub fn run(words: impl Iterator<Item = String>) -> Result<(), Box<dyn AnyError +
     let says = |level: Level| least.is_some_and(|least| level as usize >= least);
 
     let first = creature(&asked.creature)?;
-    let others = list(&options, "creatures")?.iter().map(|other| {
-        Creature::from_json(&other.to_json().to_string())
-            .map_err(|cause| Error::invalid(format!("one of 'creatures' cannot be read: {cause}")))
-    });
-    let mut others = others.collect::<Result<Vec<_>, _>>()?;
+    let mut others = Vec::new();
     let store = Path::new(options.get("creatureStore").as_text().unwrap_or_default());
     if !store.as_os_str().is_empty() && checkpoint::is_saved(store)? {
         let kept = checkpoint::load(store)?;
@@ -94,7 +89,7 @@ pub fn run(words: impl Iterator<Item = String>) -> Result<(), Box<dyn AnyError +
         }
         others.extend(kept.creatures.into_iter().map(|(_, creature)| creature));
     }
-    let setup = setup(options, asked.data)?;
+    let setup = Setup::new(options, Judge::Data(asked.data));
     let ended = evolve(setup, first, others, |note| {
         if let Note::Line(line) = note
             && says(line.level)
@@ -109,39 +104,6 @@ pub fn run(words: impl Iterator<Item = String>) -> Result<(), Box<dyn AnyError +
     }
     println!("{}", serde_json::to_string(&ended.result?)?);
     Ok(())
-}
-
-fn setup(options: Value, data: PathBuf) -> Result<Setup, Box<dyn AnyError + Send + Sync>> {
-    let mut operators = Operators::usual();
-    if options.get("mutation") != &Value::Undefined {
-        let names = list(&options, "mutation")?.iter();
-        let names = names.map(|name| operator(name.as_text().unwrap_or_default()));
-        operators.operators = names.collect::<Result<_, _>>()?;
-    }
-    let budget = options.get("squashBudget");
-    for name in ["allowedSquashes", "squashWeights"] {
-        if budget.get(name) != &Value::Undefined {
-            let why = format!("squashBudget.{name} is not supported by neat_ai evolve yet");
-            return Err(Error::option(Refusal::Other, why).into());
-        }
-    }
-    Ok(Setup {
-        operators,
-        dna: list(&options, "CRISPRs")?.to_vec(),
-        ..Setup::new(options, Judge::Data(data))
-    })
-}
-
-/// The items of the option called `name`: none when it is left out.
-fn list<'a>(options: &'a Value, name: &str) -> Result<&'a [Value], Error> {
-    match options.get(name) {
-        Value::Undefined | Value::Null => Ok(&[]),
-        Value::List(items) => Ok(items),
-        _ => Err(Error::option(
-            Refusal::InvalidType,
-            format!("{name} must be a list"),
-        )),
-    }
 }
 
 fn text(file: &Path) -> Result<String, Error> {

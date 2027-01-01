@@ -199,7 +199,8 @@ early, or scores the creatures itself, uses `Evolution` in place of `evolve`.
 
 The options are JSON with the names that they have in TypeScript:
 `r#"{"seed": 42, "targetError": 0.02}"#.parse()?`. All of them are there, with
-the same defaults and checks.
+the same defaults and checks. `mutation` is a list of names, and `CRISPRs` and
+`creatures` are lists of what the files of those hold.
 
 The names below are still a proposal. The step that adds each one settles its
 exact form.
