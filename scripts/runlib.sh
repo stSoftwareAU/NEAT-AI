@@ -30,6 +30,8 @@
 #     failure reclaims owned scratch and leaves the installed artefacts and their
 #     stamps untouched — every artefact is staged and moved into place only
 #     once all of them are ready;
+#   * re-runs the build once, in the same target directory, when cargo cannot
+#     parse/generate a crate's dep info (NEAT-AI#4674);
 #   * honours the caller's RUSTFLAGS unchanged and sets no flags of its own;
 #   * prints the installed bin path — or the lib path when there is no bin —
 #     on stdout, and nothing else on stdout.
@@ -853,6 +855,37 @@ _runlib_cargo_logged() {
   return "$rc"
 }
 
+# Whether this run has spent its one dep-info retry (NEAT-AI#4674).
+_RUNLIB_DEP_INFO_RETRIED=0
+
+# `_runlib_cargo_logged`, re-run once when cargo fails with "could not
+# parse/generate dep info" (NEAT-AI#4674).
+#
+# The `.d` file cargo names is usually still there. What vanished is a directory
+# cargo resolves beside it — in practice the crate's own source under
+# $CARGO_HOME, deleted by a cache cleanup on the same host while rustc was
+# compiling it. A second run fetches the sources again and, in the same target
+# directory, reuses every crate that had finished. One retry per run; every
+# other failure keeps cargo's own exit status and is not retried here.
+_runlib_cargo_build() {
+  local log="$1" rc=0
+  _runlib_cargo_logged "$@" || rc=$?
+  if [[ $rc -eq 0 || $_RUNLIB_DEP_INFO_RETRIED -ne 0 ]] ||
+    ! grep -qF 'could not parse/generate dep info' "$log"; then
+    return "$rc"
+  fi
+  _RUNLIB_DEP_INFO_RETRIED=1
+  printf 'runlib: cargo could not parse/generate dep info — a crate source under %s was probably deleted during the build; retrying the build once in %s\n' \
+    "$(_runlib_cargo_home)" "${CARGO_TARGET_DIR:-target}" >&2
+  rc=0
+  _runlib_cargo_logged "$@" || rc=$?
+  if [[ $rc -ne 0 ]] && grep -qF 'could not parse/generate dep info' "$log"; then
+    printf 'runlib: the retried build failed the same way — look for a process deleting %s while this build runs\n' \
+      "$(_runlib_cargo_home)" >&2
+  fi
+  return "$rc"
+}
+
 # The build, healed once when it fails because the compiler is too old
 # (Issue #747).
 #
@@ -863,13 +896,15 @@ _runlib_cargo_logged() {
 # run and the build retried exactly once. An exact pin, a toolchain override,
 # or a nightly toolchain is never moved behind the repository's back — those
 # fail loud naming the bump to make. Any other build failure keeps cargo's own
-# exit status, unchanged.
+# exit status, unchanged; lost dep info is first retried once by
+# `_runlib_cargo_build` above.
 _runlib_build_with_e0658_retry() {
   local repo_root="$1" log rc=0 pin channel release
   shift
+  _RUNLIB_DEP_INFO_RETRIED=0
   log="$(mktemp "${TMPDIR:-/tmp}/runlib-build.XXXXXX")" ||
     _runlib_die "could not create a temporary file for the build log"
-  _runlib_cargo_logged "$log" "$@" || rc=$?
+  _runlib_cargo_build "$log" "$@" || rc=$?
   if [[ $rc -eq 0 ]]; then
     rm -f "$log"
     return 0
@@ -901,7 +936,7 @@ _runlib_build_with_e0658_retry() {
   log="$(mktemp "${TMPDIR:-/tmp}/runlib-build.XXXXXX")" ||
     _runlib_die "could not create a temporary file for the build log"
   rc=0
-  _runlib_cargo_logged "$log" "$@" || rc=$?
+  _runlib_cargo_build "$log" "$@" || rc=$?
   if [[ $rc -eq 0 ]]; then
     rm -f "$log"
     _runlib_read_rust_version ""
