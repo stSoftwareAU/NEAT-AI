@@ -24,7 +24,7 @@ workflows:
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
         - 'actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c'
         - 'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a'
-        - 'codecov/codecov-action@e79a6962e0d4c0c17b229090214935d2e33f8354'
+        - 'codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32'
         - 'denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed'
         - 'dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d'
         - 'enricomi/publish-unit-test-result-action@c950f6fb443cb5af20a377fd0dfaa78838901040'
@@ -148,9 +148,9 @@ dependencies:
         repo_id: 496012378
         uses:
             - 'actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f'
-    'codecov/codecov-action@e79a6962e0d4c0c17b229090214935d2e33f8354':
-        ref: 'v6.0.1'
-        commit: 'sha1-e79a6962e0d4c0c17b229090214935d2e33f8354'
+    'codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32':
+        ref: 'v7.2.0'
+        commit: 'sha1-84b928902c8a96b3233d9019a0c1384c2a593d32'
         owner_id: 8226205
         repo_id: 200299178
         uses:
