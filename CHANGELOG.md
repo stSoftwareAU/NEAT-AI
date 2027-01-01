@@ -751,6 +751,10 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4674:** `scripts/runlib.sh` no longer loses a long release build when
+  a crate's source under `$CARGO_HOME` is deleted while it compiles. Cargo
+  reports `could not parse/generate dep info`, and the script now builds once
+  more in the same target directory, keeping the finished crates.
 - **Issue #4508:** a creature with loops no longer takes what it remembers of
   one episode into the next. What it got depended on the episodes that it had
   played before.

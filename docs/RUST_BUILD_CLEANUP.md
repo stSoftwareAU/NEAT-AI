@@ -91,6 +91,14 @@ runs, so recovery does not require another compilation. Quality, benchmark,
 parity, fuzz, soak and nested Wasm entry points keep their lease until all users
 of their build products have finished.
 
+`runlib.sh` retries a build once when cargo reports
+`could not parse/generate dep info`. The reproduced cause is a cache cleanup
+deleting crate sources under `$CARGO_HOME` during the build, even though the
+message names a `.d` file that is usually still there. The rebuild runs in the
+same target directory, so finished crates are kept. No other failure gets this
+retry. See `test/scripts/RunlibDepInfoRetry.ts` and
+[Issue #4674](https://github.com/stSoftwareAU/NEAT-AI/issues/4674).
+
 Snapshot is data-only at `2bef9e543064ef352f58107bff7911797f86d1f1`: no Cargo
 manifest, Rust source or build entry point was found. Its repository now records
 that audit boundary; no deletion mechanism was added.
