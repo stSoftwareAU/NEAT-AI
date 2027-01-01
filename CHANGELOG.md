@@ -751,6 +751,11 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4682:** `neat_ai::evolve::Setup::new` reads the options `mutation`,
+  `CRISPRs` and `creatures`, as `neat_ai evolve` did. Before, a Rust program
+  that gave one of them got a run without it, and no word about it. A run with
+  one that is not right doesn't start.
+
 - **Issue #4674:** `scripts/runlib.sh` no longer loses a long release build when
   a crate's source under `$CARGO_HOME` is deleted while it compiles. Cargo
   reports `could not parse/generate dep info`, and the script now builds once
