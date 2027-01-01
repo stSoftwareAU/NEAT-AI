@@ -1,5 +1,6 @@
 //! What a tuning promises, whatever the creatures and the numbers.
 
+use neat_core::creature_validate::ValidateOptions;
 use neat_core::{Creature, JsonObject, JsonValue};
 
 use super::{Scored, StepSize, Tuner};
@@ -210,6 +211,46 @@ fn a_synapse_that_would_go_backward_is_left_out() {
         // Reading it again checks that every synapse goes forward.
         creature(&candidate.to_json().expect("it can be written"));
     }
+}
+
+#[test]
+fn a_constant_that_hears_again_is_listed_after_the_other_constants() {
+    // Both constants feed the output. In the other creature the first is hidden.
+    let whole = |first: &str, hears: &str| {
+        creature(&format!(
+            r#"{{"semanticVersion": "4.0.0", "forwardOnly": true, "input": 1, "output": 1,
+                "neurons": [
+                    {first},
+                    {{"type": "hidden", "uuid": "middle", "squash": "TANH", "bias": 0.1}},
+                    {{"type": "output", "uuid": "output-0", "squash": "LOGISTIC", "bias": 0}}
+                ],
+                "synapses": [
+                    {hears}
+                    {{"fromUUID": "input-0", "toUUID": "middle", "weight": 1}},
+                    {{"fromUUID": "first", "toUUID": "output-0", "weight": 0.5}},
+                    {{"fromUUID": "second", "toUUID": "output-0", "weight": 0.7}},
+                    {{"fromUUID": "middle", "toUUID": "output-0", "weight": 1}}
+                ]}}"#
+        ))
+    };
+    let fittest = whole(
+        r#"{"type": "constant", "uuid": "first", "bias": 1},
+           {"type": "constant", "uuid": "second", "bias": 1}"#,
+        "",
+    );
+    let previous = whole(
+        r#"{"type": "constant", "uuid": "second", "bias": 1},
+           {"type": "hidden", "uuid": "first", "squash": "TANH", "bias": 0.3}"#,
+        r#"{"fromUUID": "input-0", "toUUID": "first", "weight": 0.9},"#,
+    );
+    let found = tuned((&fittest, -0.4), (&previous, -0.5), 10);
+    let mut hearing = 0;
+    for candidate in found {
+        let refused = candidate.validate(&ValidateOptions::default()).err();
+        assert!(refused.is_none(), "{refused:?}");
+        hearing += usize::from(weight(&candidate, "input-0", "first").is_some());
+    }
+    assert!(hearing > 0, "a candidate hears it again");
 }
 
 /// A creature whose output has one synapse at most, and what it remembers.
