@@ -318,22 +318,24 @@ How much of the population fine-tuning fills.
 
 ## `mcmc`
 
-Accepts some mutations that score worse, fewer as the run cools.
+Undoes some mutations that make weights and biases larger, more as the run
+cools. The score of the creature plays no part: see
+[what it compares](config/MUTATION_ADAPTATION.md#-mcmc-acceptance-criterion).
 
-| Option                 | Default      | Takes                  | What it does                                                                   |
-| ---------------------- | ------------ | ---------------------- | ------------------------------------------------------------------------------ |
-| `enabled`              | `false`      | `true` or `false`      | Whether it does.                                                               |
-| `initialTemperature`   | `1`          | above 0                | Where the temperature starts.                                                  |
-| `minTemperature`       | `0.01`       | above 0                | The lowest temperature.                                                        |
-| `coolingRate`          | `0.995`      | above 0, below 1       | What each generation multiplies the temperature by.                            |
-| `targetAcceptanceRate` | `0.234`      | above 0, below 1       | The fraction of mutations to accept.                                           |
-| `adjustmentRate`       | `0.02`       | above 0, below 1       | How fast the temperature moves to reach that.                                  |
-| `toleranceRate`        | `0.05`       | above 0, below 1       | How far off it may be before the temperature moves.                            |
-| `mcmcAdvantageMode`    | `"absolute"` | one of the three names | What a score is measured against: `absolute`, `groupRelative` or `rankShaped`. |
-| `minCohortSize`        | `4`          | whole, 1 or more       | The fewest scores to compare a mutation with.                                  |
-| `advantageEps`         | `1e-08`      | above 0                | Keeps the comparison from dividing by nothing.                                 |
-| `advantageClip`        | `10`         | above 0                | The largest advantage counted.                                                 |
-| `rankShapingWindow`    | `128`        | whole, 1 or more       | Scores remembered for ranking.                                                 |
+| Option                 | Default      | Takes                  | What it does                                                                                     |
+| ---------------------- | ------------ | ---------------------- | ------------------------------------------------------------------------------------------------ |
+| `enabled`              | `false`      | `true` or `false`      | Whether it does.                                                                                 |
+| `initialTemperature`   | `1`          | above 0                | Where the temperature starts.                                                                    |
+| `minTemperature`       | `0.01`       | above 0                | The lowest temperature.                                                                          |
+| `coolingRate`          | `0.995`      | above 0, below 1       | What each generation multiplies the temperature by.                                              |
+| `targetAcceptanceRate` | `0.234`      | above 0, below 1       | The fraction of mutations to accept.                                                             |
+| `adjustmentRate`       | `0.02`       | above 0, below 1       | How fast the temperature moves to reach that.                                                    |
+| `toleranceRate`        | `0.05`       | above 0, below 1       | How far off it may be before the temperature moves.                                              |
+| `mcmcAdvantageMode`    | `"absolute"` | one of the three names | What the growth of the weights is measured against: `absolute`, `groupRelative` or `rankShaped`. |
+| `minCohortSize`        | `4`          | whole, 1 or more       | The fewest scores to take the spread of.                                                         |
+| `advantageEps`         | `1e-08`      | above 0                | Keeps the spread from dividing by nothing.                                                       |
+| `advantageClip`        | `10`         | above 0                | The most spreads counted.                                                                        |
+| `rankShapingWindow`    | `128`        | whole, 1 or more       | Mutations remembered for ranking.                                                                |
 
 ## `mcmc.diversityAwareMCMC`
 

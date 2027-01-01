@@ -62,8 +62,8 @@ a NEAT-AI extension):
 - **Transfer Learning**: checkpoint export/import with weight freezing for
   fine-tuning on related tasks.
 - **MCMC Mutation Acceptance**: Metropolis-Hastings criterion with adaptive
-  temperature tuning for accepting/rejecting mutations — standard NEAT accepts
-  all mutations unconditionally.
+  temperature tuning that limits how large mutations make the weights and biases
+  — standard NEAT accepts all mutations unconditionally.
 - **Synthetic Synapses**: temporary dense inter-layer connectivity during
   backpropagation, pruned after training.
 - **Advanced Breeding**: input-weight crossover, subgraph transplantation
@@ -116,8 +116,8 @@ of wall-clock time.
 
 NEAT-AI already borrows one piece of that paper. The centred rank transform is
 what `mcmc.mcmcAdvantageMode: "rankShaped"` applies to a proposal before the
-MCMC (Markov Chain Monte Carlo) acceptance test, so one outlier score cannot
-dominate the decision — see
+MCMC (Markov Chain Monte Carlo) acceptance test, so one outlier cannot dominate
+the decision — see
 [rank shaping in the glossary](../GLOSSARY.md#-themed--house-terms) and
 [what the temperature means](../config/MUTATION_ADAPTATION.md#-what-the-temperature-actually-means).
 
