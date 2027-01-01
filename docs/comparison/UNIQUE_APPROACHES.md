@@ -232,22 +232,22 @@ from its own history.
 
 **What it is**: A
 [Metropolis-Hastings](https://en.wikipedia.org/wiki/Metropolis%E2%80%93Hastings_algorithm)
-acceptance criterion applied to creature mutations, replacing unconditional
-acceptance.
+acceptance criterion applied to the mutations that only move weights or biases.
+It limits how large they grow.
 
 **How it works**:
 
-1. After a mutation, the new creature's fitness is compared to its parent.
-2. Improving mutations are always accepted.
-3. Worsening mutations are accepted with probability
-   `exp(−Δfitness / temperature)`, with temperature following an exponential
-   cooling schedule.
+1. After such a mutation, the mean penalty on the size of the weights and biases
+   is compared with the one before it. The creature's error plays no part.
+2. Mutations that don't raise the penalty are always accepted.
+3. Mutations that raise it are accepted with probability
+   `exp(−rise / temperature)`, with temperature following an exponential cooling
+   schedule.
 4. Adaptive temperature tuning targets a ~23.4% acceptance rate.
 
-**Why it's unique**: **Standard NEAT accepts all mutations unconditionally; most
-NEAT derivatives use simple fitness-based filtering.** NEAT-AI's MCMC acceptance
-lets the population explore broadly early (high temperature) and converge later
-(low temperature).
+**Why it's unique**: **Standard NEAT accepts all mutations unconditionally.**
+NEAT-AI can let weights grow freely early (high temperature) and hold them back
+later (low temperature).
 
 > **Prior art:** the accept/reject rule is
 > [Metropolis, Rosenbluth, Rosenbluth, Teller & Teller (1953)](./REFERENCES.md#-markov-chain-monte-carlo-mcmc),
@@ -264,9 +264,10 @@ lets the population explore broadly early (high temperature) and converge later
 > an optimal-scaling result for **random-walk Metropolis on a smooth,
 > high-dimensional target** — not a result about evolutionary-algorithm
 > acceptance rates, where the proposal distribution is a mutation operator and
-> the target is not a probability density at all. The knob stays because it
-> behaves well in our runs; the appeal to theory is withdrawn. Treat ~23.4% as a
-> starting heuristic to tune away from, not a number to converge on.
+> the target is not a probability density at all. The appeal to theory is
+> withdrawn. Nor is the rate ever reached: most mutations don't raise the
+> penalty, and those are always accepted
+> ([measurements](../config/MUTATION_ADAPTATION.md#-what-the-temperature-actually-means)).
 
 **Diversity-aware cooling**: When species count drops below `minSpecies` or mean
 within-species compatibility exceeds `crowdingThreshold`, the temperature is

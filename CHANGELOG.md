@@ -751,6 +751,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4683:** the documents said that the `mcmc` option keeps or undoes a
+  mutation by its effect on the score. It goes by the size of the weights and
+  biases, and always did. The documents and the comments in the code now say so,
+  with measurements: at the default temperatures it undoes next to nothing. What
+  the option does has not changed.
+
 - **Issue #4674:** `scripts/runlib.sh` no longer loses a long release build when
   a crate's source under `$CARGO_HOME` is deleted while it compiles. Cargo
   reports `could not parse/generate dep info`, and the script now builds once

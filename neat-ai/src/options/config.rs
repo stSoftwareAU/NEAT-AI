@@ -339,7 +339,7 @@ options! {
             count("Max Concurrent Discoveries", 1, 1);
         /// Lets a run have as many trainings at once as it has `threads`.
         allow_pool_borrowing: bool = "allowPoolBorrowing", unless_false;
-        /// Accepts some mutations that score worse.
+        /// Undoes some mutations that make weights and biases larger.
         mcmc: Mcmc = "mcmc", Mcmc::read;
         /// How creatures are scored side by side.
         parallel_evaluation: ParallelEvaluation = "parallelEvaluation", ParallelEvaluation::read;
@@ -596,7 +596,7 @@ options! {
 }
 
 options! {
-    /// Accepts some mutations that score worse, fewer as the run cools.
+    /// Undoes some mutations that make weights and biases larger, more as the run cools.
     pub struct Mcmc {
         /// Whether it does.
         enabled: bool = "enabled", switch(false);
@@ -619,16 +619,16 @@ options! {
             number("MCMC toleranceRate", 0.05).above(0.0).below(1.0);
         /// Warms up again when creatures become too alike.
         diversity_aware_mcmc: DiversityAwareMcmc = "diversityAwareMCMC", DiversityAwareMcmc::read;
-        /// What a score is measured against: `absolute`, `groupRelative` or
-        /// `rankShaped`.
+        /// What the growth of the weights is measured against: `absolute`,
+        /// `groupRelative` or `rankShaped`.
         mcmc_advantage_mode: String = "mcmcAdvantageMode", advantage_mode;
-        /// The fewest scores to compare a mutation with.
+        /// The fewest scores to take the spread of.
         min_cohort_size: u64 = "minCohortSize", count("MCMC minCohortSize", 4, 1);
-        /// Keeps the comparison from dividing by nothing.
+        /// Keeps the spread from dividing by nothing.
         advantage_eps: f64 = "advantageEps", number("MCMC advantageEps", 1e-8).above(0.0);
-        /// The largest advantage counted.
+        /// The most spreads counted.
         advantage_clip: f64 = "advantageClip", number("MCMC advantageClip", 10.0).above(0.0);
-        /// Scores remembered for ranking.
+        /// Mutations remembered for ranking.
         rank_shaping_window: u64 = "rankShapingWindow", count("MCMC rankShapingWindow", 128, 1);
     }
 }

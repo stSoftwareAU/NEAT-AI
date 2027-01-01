@@ -217,9 +217,9 @@ defaults are applied.
 ### `mcmc` — MCMCConfig
 
 Issue #2199: Markov Chain Monte Carlo (MCMC) temperature-based acceptance for
-the Metropolis-Hastings criterion. Worse-fitness moves are accepted with a
-probability that decreases as temperature cools, helping the population escape
-local optima early and converge later.
+the Metropolis-Hastings criterion. It limits how large weights and biases grow:
+a mutation that makes them larger on average is accepted with a probability that
+decreases as temperature cools. The creature's error plays no part.
 
 ```typescript
 import type { MCMCConfig, RequiredMCMCConfig } from "@stsoftware/neat-ai";
@@ -255,9 +255,10 @@ Give only the fields to change: each one left out takes its default.
 
 **Acceptance behaviour:**
 
-- **Improving mutations** (lower cost) are always accepted.
-- **Worsening mutations** are accepted with probability
-  `exp(-deltaCost / temperature)`.
+- **Mutations that don't raise the mean penalty** on the size of the weights and
+  biases are always accepted. A weight or bias between -1 and 1 costs nothing.
+- **Mutations that raise it** are accepted with probability
+  `exp(-deltaPenalty / temperature)`.
 - **Topology mutations** (add/remove node or connection, swap nodes, change
   squash) are always accepted unconditionally.
 - **Adaptive tuning** (Issue #2201): temperature automatically adjusts toward

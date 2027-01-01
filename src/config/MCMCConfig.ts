@@ -2,13 +2,15 @@
  * Configuration for Markov Chain Monte Carlo (MCMC) acceptance criterion.
  *
  * Issue #2199: MCMC provides temperature-based acceptance for the
- * Metropolis-Hastings criterion. Instead of unconditionally accepting
- * all mutations, MCMC acceptance allows worse-fitness moves with a
- * probability that decreases as temperature cools, enabling the
- * population to escape local optima early and converge later.
+ * Metropolis-Hastings criterion. It limits how large weights and biases
+ * grow: a mutation that only moves them, and makes them larger on average,
+ * is accepted with a probability that decreases as temperature cools. The
+ * creature's error plays no part, and every other mutation is accepted.
  *
  * Acceptance probability:
- *   P(accept) = min(1, exp(-deltaFitness / temperature))
+ *   P(accept) = min(1, exp(-deltaPenalty / temperature))
+ * where the penalty is the mean magnitude penalty of the weights and biases,
+ * 0 for one between -1 and 1.
  *
  * Temperature follows an exponential cooling schedule:
  *   T(g) = max(minTemperature, initialTemperature * coolingRate^g)
@@ -113,16 +115,18 @@ export interface MCMCConfig {
    * Acceptance signal mode, which also decides what the temperature is
    * measured in:
    *
-   * - `"absolute"` (default) compares the raw cost delta against the
-   *   temperature, so the temperature is in **cost-function units**.
+   * - `"absolute"` (default) compares the raw penalty delta against the
+   * temperature, so the temperature is in **penalty units**. One mutation
+   * moves the penalty by far less than `minTemperature`, so with the
+   * default temperatures nearly every mutation is accepted.
    * - `"groupRelative"` (Issue #2527) divides the delta by the cohort's
    *   standard deviation, so the temperature is in **cohort standard
    *   deviations**, mirroring DeepSeek V4 GRPO.
    * - `"rankShaped"` (Issue #3909) replaces the delta with the proposal's
-   *   quantile among recent worsening proposals — the Salimans et al. 2017
+   * quantile among recent proposals that raised the penalty — the Salimans et al. 2017
    *   rank transform — so the temperature is in **quantile units** and means
-   *   the same thing at every stage of a run, whatever the cost function's
-   *   scale.
+   *   the same thing at every stage of a run, whatever the size of the
+   * network.
    *
    * Default: `"absolute"` so existing behaviour is unchanged.
    */
@@ -148,7 +152,7 @@ export interface MCMCConfig {
   advantageClip?: number;
 
   /**
-   * Issue #3909: Number of recent raw M-H cost deltas retained as the
+   * Issue #3909: Number of recent raw penalty deltas retained as the
    * reference cohort in `"rankShaped"` mode. A single generation only
    * proposes `populationSize * mutationRate` weight/bias mutations, so the
    * window spans generations to keep the ranking cohort meaningful. Ignored
