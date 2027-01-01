@@ -15,9 +15,10 @@ The purge itself is not fixed here. It belongs to that repository, which has two
 issues open for this failure.
 
 `scripts/runlib.sh` is copied from NEAT-AI-core, the file's one home, where the
-same change is stSoftwareAU/NEAT-AI-core#1157. Two lines differ until that PR
-takes them: `_runlib_version_ge` now sets `IFS` on each `read` instead of with
-`local IFS`, which Semgrep's `ifs-tampering` rule flagged here.
+retry is stSoftwareAU/NEAT-AI-core#1157, still open. The two files are not
+identical: `_runlib_version_ge` here sets `IFS` on each `read` instead of with
+`local IFS`, which Semgrep's `ifs-tampering` rule flagged. That difference stays
+until the core PR takes the same lines.
 
 Part of #4674
 
@@ -51,16 +52,21 @@ Part of #4674
 - The issue rules out GRQ's `worker/cleanup_cache.sh`. That is wrong: at
   `c8db0c60`, line 225 calls `purge_toolchain_caches`, which removes
   `registry/cache`, `registry/src`, `git/checkouts` and `git/db`.
-- The failed run's log shows that purge being detached at the start. That it
-  reached its Rust step at 11:39 is inferred, not observed.
+- The failed run's log shows that purge being detached at 10:34. It also shows
+  Deno downloading `@std/cli` again straight after the failure at 11:39, though
+  the previous run on that host had used the same version. The purge clears
+  Deno's cache immediately before Cargo's, so it had very likely reached that
+  step. The deletion of `registry/src` itself is inferred, not observed.
 - `rust_scorer` at `e6c804d3` has no build script and does not depend on arrow
   or parquet, so no scorer fix or new pin is needed.
 
 ## Evidence
 
-Command-line change only, so there is no screenshot. The reproducer and the full
-findings are in
-[this comment on the issue](https://github.com/stSoftwareAU/NEAT-AI/issues/4674#issuecomment-8272909487).
+Command-line change only, so there is no screenshot. Two comments on the issue
+carry the findings:
+[the reproducer](https://github.com/stSoftwareAU/NEAT-AI/issues/4674#issuecomment-8272909487)
+and
+[what the failed run's log shows](https://github.com/stSoftwareAU/NEAT-AI/issues/4674#issuecomment-8273126242).
 
 Both versions of `runlib.sh` built a crate that uses `arrow-cast` and `parquet`
 60.3.0 with real cargo 1.99.1, while GRQ's `purge_rust_cache` emptied a
@@ -100,16 +106,14 @@ flowchart LR
 
 <!-- vibe-spec-review inputs="diff+issue-body" -->
 
-- **partial** — Find what removes files under `run-*/target/release/deps/`
-  during a live build, and quote the evidence (a reproducer, or an
-  `fs_usage`/`opensnoop` capture on the Mac) in this issue. If it is
-  rust_scorer's build script, fix it at NEAT-AI-scorer and pin the fixed rev
-  here. — evidence: `docs/RUST_BUILD_CLEANUP.md` and the reproducer quoted in
-  the issue comment linked under Evidence — reviewer: missing — reason:
-  external: someone with access to Mac-Ultra-M2 must check
-  `/Volumes/GRQ-data/Portfolio/logs/cleanup_cache_background.log` to confirm the
-  purge reached `registry/src` at 11:39; the reviewer saw only the diff, not the
-  reproducer posted on the issue
+- **met** — Find what removes files under `run-*/target/release/deps/` during a
+  live build, and quote the evidence (a reproducer, or an `fs_usage`/`opensnoop`
+  capture on the Mac) in this issue. If it is rust_scorer's build script, fix it
+  at NEAT-AI-scorer and pin the fixed rev here. — evidence: the reproducer and
+  the log lines quoted in the two issue comments linked under Evidence; nothing
+  removes the `.d` files, the crate sources go instead — reviewer: met (it
+  repeated the reproducer, and notes that the purge causing the failure on the
+  Mac is a strong inference, not observed)
 - **met** — Until then, runlib retries the build **once** when cargo fails with
   `could not parse/generate dep info`, in the same scratch target so finished
   crates are reused. It logs one line naming the retry. Any other build failure
@@ -125,21 +129,27 @@ flowchart LR
   — reviewer: met
 - **missing** — Because this is a capability outage on a host, closing needs a
   quoted line from a later portfolio@Mac-Ultra-M2 sampler run where the neat-ai
-  runlib build finished (`Finished \`release\` profile
-  …`followed by the install path), not inspection. — reviewer: missing — reason: external: needs a later sampler run on portfolio@Mac-Ultra-M2 after this merges; quote the`Finished`line and install path from`Mac-Ultra-M2-portfolio.log`
-  in the downstream log repository
+  runlib build finished (``Finished `release` profile …`` followed by the
+  install path), not inspection. — reviewer: missing — reason: external: needs a
+  sampler run on that host after this merges; at 04:33 UTC on 1 January 2027 its
+  newest published log was still the failed run
 - **unrequested** — one extra stderr line when the retry fails the same way —
   reviewer: unrequested — reason: it tells the operator to look for a process
   deleting `$CARGO_HOME`, which cargo's own message hides
+- **unrequested** — `_runlib_version_ge` sets `IFS` on each `read` — reviewer:
+  unrequested — reason: Semgrep blocks the old line in a changed file
+- **unrequested** — entries in `CHANGELOG.md` and `docs/RUST_BUILD_CLEANUP.md` —
+  reviewer: unrequested — reason: they document the retry
 
 ## Standards Review
 
 <!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
 
-- **violation** — canonical file edited downstream only — evidence:
-  `scripts/runlib.sh:870` — reason: fixed in this diff; the reviewer saw only
-  this repository, and the file is now a byte-for-byte copy of the change pushed
-  to NEAT-AI-core
+- **violation** — canonical file edited downstream — evidence:
+  `scripts/runlib.sh:311` — reason: still open. The retry is the same as in
+  NEAT-AI-core#1157, but the two `IFS` lines in `_runlib_version_ge` are changed
+  only here. Reverting them brings back a blocking Semgrep finding, so the core
+  PR must take them
 - **violation** — the second call site and the one-retry limit had no test here
   — evidence: `scripts/runlib.sh:939` — reason: fixed in this diff; two tests
   added to `test/scripts/RunlibDepInfoRetry.ts`
@@ -160,5 +170,7 @@ flowchart LR
 - No existing test was changed. `test/scripts/RustBuildCleanup.ts` and
   `test/scripts/BashScriptSyntax.ts` still pass.
 - Not checked: a macOS run, and NEAT-AI-core's full gate.
+- Remaining risk: until NEAT-AI-core#1157 merges with the two `IFS` lines,
+  copying `runlib.sh` from core again would undo changes made here.
 - Remaining risk: GRQ's purge can still delete sources mid-build. If it is still
   deleting when the retry runs, the build fails as before.
