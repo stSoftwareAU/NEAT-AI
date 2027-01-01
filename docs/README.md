@@ -320,8 +320,9 @@ Project-level policies, audits, and release plumbing.
   offers first, and how TypeScript calls it while both exist (Issue #4451), with
   the [use of every `mod.ts` export](evidence/mod-exports-4451.md) and
   [where the tests of the old evolution loop went](evidence/evolution-tests-4506.md),
-  [those of the old mutator](evidence/evolution-tests-4507.md) and
-  [those of learning by playing](evidence/evolution-tests-4509.md).
+  [those of the old mutator](evidence/evolution-tests-4507.md),
+  [those of learning by playing](evidence/evolution-tests-4509.md) and
+  [those of making a first creature](evidence/first-creature-tests-4653.md).
 - **[RUST_EXTENSION_WRITE_PATH_AUDIT.md](RUST_EXTENSION_WRITE_PATH_AUDIT.md)** —
   per-extension verdict on which Rust extensions write creature JSON, pinned to
   commit SHAs so the greps can be re-run (Issue #3751).

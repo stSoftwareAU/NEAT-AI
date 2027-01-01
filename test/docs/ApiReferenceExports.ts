@@ -18,10 +18,8 @@ import {
   type CostTopology,
   Creature,
   creatureForProblem,
-  DEAD_FEATURE_VARIANCE_THRESHOLD,
   DISCOVERY_FOCUSED_PRESET,
   FAST_CONVERGENCE_PRESET,
-  HIGH_DIMENSIONAL_INPUT_THRESHOLD,
   LARGE_NETWORK_PRESET,
   MEMORY_CONSTRAINED_PRESET,
   OTHER_COST_NAME,
@@ -29,7 +27,6 @@ import {
   type ProblemSpec,
   QUICK_START_PRESET,
   type RequiredSelectionPressureConfig,
-  scanTrainingData,
   type TaskDescriptor,
 } from "../../mod.ts";
 
@@ -39,21 +36,6 @@ Deno.test("CreatureFactory: creatureForProblem builds a creature from a ProblemS
   assert(creature instanceof Creature);
   assertEquals(creature.input, 4);
   assertEquals(creature.output, 2);
-});
-
-Deno.test("CreatureFactory: scanTrainingData summarises a dataset", () => {
-  const scan = scanTrainingData([
-    { input: new Float32Array([0, 0]), output: new Float32Array([0]) },
-    { input: new Float32Array([1, 1]), output: new Float32Array([1]) },
-  ]);
-  assertEquals(scan.sampleCount, 2);
-  assertEquals(scan.inputMean.length, 2);
-  assertEquals(scan.outputMean.length, 1);
-});
-
-Deno.test("CreatureFactory: documented constants carry their published values", () => {
-  assertEquals(DEAD_FEATURE_VARIANCE_THRESHOLD, 1e-8);
-  assertEquals(HIGH_DIMENSIONAL_INPUT_THRESHOLD, 100);
 });
 
 Deno.test("SelectionPressureConfig defaults match the documented table", () => {

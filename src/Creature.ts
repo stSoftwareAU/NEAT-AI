@@ -21,12 +21,7 @@ import type {
 import { CreatureState } from "@architecture/CreatureState.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
-import { Neuron } from "@architecture/Neuron.ts";
-import {
-  inputNeuronId,
-  nextNeuronId,
-  outputNeuronId,
-} from "@architecture/NeuronId.ts";
+import type { Neuron } from "@architecture/Neuron.ts";
 import { Synapse } from "@architecture/Synapse.ts";
 import type { SynapseInternal } from "@architecture/SynapseInterfaces.ts";
 import {
@@ -45,9 +40,9 @@ import type { CompactVariants } from "@compact/CompactVariants.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import type { CostInterface } from "@costs/CostInterface.ts";
 import { Activations } from "@methods/activations/Activations.ts";
-import { wasmCostOutputSquash } from "@wasm/WasmStandaloneFunctions.ts";
+import { callNeatAiForCreatures } from "@utils/NeatAiLibrary.ts";
 import type { WasmCreatureActivation } from "@wasm/mod.ts";
-import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
+import { seedForElsewhere } from "@utils/RandomNumberGenerator.ts";
 import { ActivationError } from "@errors/ActivationError.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
 import { rejectRecurrentSynapseIfForwardOnlyCreature } from "@architecture/ForwardOnlySynapseGuard.ts";
@@ -77,7 +72,6 @@ import type {
   DiscoveryReplayDirResult,
   DiscoveryReplayRunnerLike,
 } from "@discovery/DiscoveryReplayRunner.ts";
-import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { logNeatAiVersionOnce } from "@utils/Version.ts";
 
 interface CreatureOptions {
@@ -423,142 +417,20 @@ export class Creature implements CreatureInternal {
 
   // ── Initialisation (private) ───────────────────────────────────────────
 
-  private initialize(options: {
-    layers?: { squash?: string; count: number }[];
-    outputLayer?: { squash?: string };
-    costName?: string;
-  }) {
-    let fixNeeded = false;
-    // Issue #2793: Default the output squash from the configured cost when
-    // the caller has not specified one explicitly. SOFTMAX/LOGISTIC/TANH
-    // pair naturally with classification / margin losses; regression
-    // costs return undefined and the historical random-per-output path
-    // below is preserved.
-    const costDefaultOutputSquash = options.outputLayer?.squash
-      ? undefined
-      : wasmCostOutputSquash(options.costName, this.output);
-    for (let i = this.input; i--;) {
-      const type = "input";
-      const neuron = new Neuron(
-        inputNeuronId(this.input - i - 1),
-        type,
-        0,
-        this,
-      );
-      neuron.index = this.neurons.length;
-      this.neurons.push(neuron);
-    }
-
-    if (options.layers) {
-      let lastStartIndx = 0;
-      let lastEndIndx = this.neurons.length - 1;
-
-      for (let i = 0; i < options.layers.length; i++) {
-        const layer = options.layers[i];
-        for (let j = 0; j < layer.count; j++) {
-          let tmpSquash = layer.squash ?? "*";
-          if (tmpSquash === "*") {
-            tmpSquash = Activations.pickRandomSquash();
-            fixNeeded = true;
-          }
-          const neuron = new Neuron(
-            nextNeuronId(),
-            "hidden",
-            getRandomNumberGenerator().random() * 0.2 - 0.1,
-            this,
-            tmpSquash,
-          );
-          neuron.index = this.neurons.length;
-          this.neurons.push(neuron);
-        }
-
-        // Issue #1643: Push synapses directly instead of using connect()
-        // to avoid per-connection O(n) insertion scan and cache invalidation.
-        // Connections are added in sorted order (ascending from, then to).
-        const tmpOutput = this.output;
-        this.output = 0;
-        for (let k = lastStartIndx; k <= lastEndIndx; k++) {
-          for (let l = lastEndIndx + 1; l < this.neurons.length; l++) {
-            this.synapses.push(new Synapse(k, l, Synapse.randomWeight()));
-          }
-        }
-        this.output = tmpOutput;
-        lastStartIndx = lastEndIndx + 1;
-        lastEndIndx = this.neurons.length - 1;
-      }
-
-      for (let indx = 0; indx < this.output; indx++) {
-        const type = "output";
-        let squash = Activations.pickRandomSquash();
-        if (options.outputLayer?.squash) {
-          squash = options.outputLayer.squash;
-        } else if (costDefaultOutputSquash) {
-          // Issue #2793: cost-aware output activation default.
-          squash = costDefaultOutputSquash;
-        } else {
-          fixNeeded = true;
-        }
-        const neuron = new Neuron(
-          outputNeuronId(indx),
-          type,
-          getRandomNumberGenerator().random() * 0.2 - 0.1,
-          this,
-          squash,
-        );
-        neuron.index = this.neurons.length;
-        this.neurons.push(neuron);
-      }
-
-      for (let k = lastStartIndx; k <= lastEndIndx; k++) {
-        for (let l = lastEndIndx + 1; l < this.neurons.length; l++) {
-          this.synapses.push(new Synapse(k, l, Synapse.randomWeight()));
-        }
-      }
-    } else {
-      for (let indx = 0; indx < this.output; indx++) {
-        const type = "output";
-        // Issue #2793: prefer the cost-aware default if the caller has
-        // declared `costName` and not overridden the output squash; fall
-        // back to the historical random-per-output behaviour otherwise.
-        const squash = costDefaultOutputSquash ??
-          Activations.pickRandomSquash();
-        const neuron = new Neuron(
-          outputNeuronId(indx),
-          type,
-          getRandomNumberGenerator().random() * 0.2 - 0.1,
-          this,
-          squash,
-        );
-        neuron.index = this.neurons.length;
-        this.neurons.push(neuron);
-        if (!costDefaultOutputSquash) {
-          fixNeeded = true;
-        }
-      }
-
-      for (let i = 0; i < this.input; i++) {
-        for (let j = this.input; j < this.output + this.input; j++) {
-          const weight = getRandomNumberGenerator().random() * this.input *
-            Math.sqrt(2 / this.input);
-          this.synapses.push(new Synapse(i, j, weight));
-        }
-      }
-    }
-
-    // Issue #1643: Sort synapses once after bulk insertion instead of
-    // maintaining sorted order per-connection via connect().
-    this.synapses.sort(compareSynapses);
-
-    if (fixNeeded) {
-      // Issue #1643: Fresh construction has no duplicate synapses and no
-      // disconnected neurons, so the full fix() (which calls makeUUID() +
-      // exportJSON() twice) is unnecessary overhead. Only neuron.fix()
-      // is needed to initialise squash-related state, plus a single
-      // makeUUID() call to establish the creature's identity.
-      for (const neuron of this.neurons) {
-        neuron.fix();
-      }
-      CreatureUtil.makeUUID(this);
+  /** Has Rust draw the neurons and the synapses (Issue #4653). */
+  private initialize(options: CreatureOptions) {
+    const { creatures } = callNeatAiForCreatures("creature.new", {
+      inputs: this.input,
+      outputs: this.output,
+      layers: options.layers,
+      outputSquash: Activations.getFixedOutputSquash() ??
+        options.outputLayer?.squash,
+      costName: options.costName,
+      seed: seedForElsewhere(),
+    });
+    const { semanticVersion, forwardOnly } = this;
+    for (const creature of creatures) {
+      this.loadFrom({ ...creature, semanticVersion, forwardOnly }, false);
     }
   }
 

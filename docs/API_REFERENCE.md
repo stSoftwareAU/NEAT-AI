@@ -61,8 +61,8 @@ const clone = Creature.fromJSON(json);
 ```
 
 See [`api/EVOLUTION.md`](api/EVOLUTION.md) for a full `evolveDir()` run and
-[`api/CREATURE.md`](api/CREATURE.md) for the `CreatureFactory` warm-start
-helpers.
+[`api/CREATURE.md`](api/CREATURE.md) for `creatureForProblem` and
+`creatureForDataset`, which make a better first creature.
 
 ## 📚 Further reading
 

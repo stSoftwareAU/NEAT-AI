@@ -163,11 +163,11 @@ pruning or rewiring happens. The lock suppresses:
 - inline **Discovery** scheduling,
 - cached-discovery **replay**.
 
-The single source of truth is
-`isSeedWarmupStructuralLockActive(warmupGenerations, currentGeneration)` in
-`CreatureFactory.ts` (Issue #2828). It is **conservative**: if a seed declares
-`warmupGenerations > 0` but its `currentGeneration` is not yet known, the lock
-stays active so nothing prunes before the warm-up window can be proven elapsed.
+The single source of truth is `is_locked` in
+[`neat-ai/src/checkpoint.rs`](../neat-ai/src/checkpoint.rs). It is
+**conservative**: if a seed declares `warmupGenerations > 0` but its
+`currentGeneration` is not yet known, the lock stays active so nothing prunes
+before the warm-up window can be proven elapsed.
 
 ```mermaid
 flowchart TD
