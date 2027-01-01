@@ -290,3 +290,97 @@ fn a_signal_counts_as_in_a_shell() {
     assert_eq!(exit_code(ExitStatus::from_raw(11)), Some(139));
     assert_eq!(exit_code(ExitStatus::from_raw(2 << 8)), Some(2));
 }
+
+/// What the stand-in answers about `count` creatures that are nearly the same.
+fn score_cohort(env: &[(&str, &str)], count: usize) -> Result<Option<Batch>, Error> {
+    let task = task(CostKind::Mse);
+    let program = Program::find(&options(env), task).expect("a program");
+    let creatures = (0..count).map(|_| "{}".to_string());
+    program.score_cohort(creatures, task, &temp_dir(), &|| true)
+}
+
+const COHORT_HELP: (&str, &str) = ("FAKE_HELP", "--cost <NAME> --cohort");
+
+#[test]
+fn a_cohort_keeps_its_order_and_says_how_it_went() {
+    let (_folder, log) = log();
+    let env = [
+        COHORT_HELP,
+        ("FAKE_ERRORS", "10=0.25 2=3"),
+        ("FAKE_LOG", log.to_str().expect("text")),
+        ("FAKE_COHORT", "hosted 12 creatures"),
+    ];
+    let batch = score_cohort(&env, 12).expect("an answer");
+    let Some(Batch::Scored(results, Cohort::Hosted)) = batch else {
+        panic!("{batch:?}");
+    };
+    let errors: Vec<_> = results
+        .into_iter()
+        .map(|result| result.expect("a result").error)
+        .collect();
+    let mut expected = [0.5; 12];
+    (expected[10], expected[2]) = (0.25, 3.0);
+    assert_eq!(errors, expected);
+    let said = fs::read_to_string(log).expect("a log");
+    assert!(said.starts_with("--cost MSE --cohort /"), "{said}");
+}
+
+#[test]
+fn a_cohort_says_why_it_fell_back() {
+    let env = [
+        COHORT_HELP,
+        ("FAKE_COHORT", "fallback to directory mode: too few"),
+    ];
+    let batch = score_cohort(&env, 1).expect("an answer");
+    let Some(Batch::Scored(_, Cohort::FellBack(why))) = batch else {
+        panic!("{batch:?}");
+    };
+    assert_eq!(why, "too few");
+
+    // An older program is not asked for what it does not know.
+    let env = [("FAKE_COHORT", "hosted 1 creature")];
+    let batch = score_cohort(&env, 1).expect("an answer");
+    assert!(
+        matches!(batch, Some(Batch::Scored(_, Cohort::Unreported))),
+        "{batch:?}"
+    );
+}
+
+#[test]
+fn a_refused_creature_leaves_the_others_their_results() {
+    let batch = score_cohort(&[("FAKE_REFUSED", "1")], 3).expect("an answer");
+    let Some(Batch::Scored(results, _)) = batch else {
+        panic!("{batch:?}");
+    };
+    assert!(results[0].is_ok() && results[2].is_ok());
+    assert_eq!(results[1], Err("compile: it is broken".to_string()));
+
+    // That is an end with the same status, but without an answer.
+    let crashed = score_cohort(&[("FAKE_CRASH", "no data")], 3);
+    let Err(Error::Scorer { complaint, .. }) = crashed else {
+        panic!("{crashed:?}");
+    };
+    assert!(complaint.contains("no data"), "{complaint}");
+}
+
+#[test]
+fn a_cohort_that_takes_too_long_has_no_results() {
+    let mut options = options(&[("FAKE_PAUSE", "30")]);
+    options.timeout_ms = 100;
+    let task = task(CostKind::Mse);
+    let program = Program::find(&options, task).expect("a program");
+    let one = || std::iter::once("{}".to_string());
+    let late = program.score_cohort(one(), task, &temp_dir(), &|| true);
+    assert!(matches!(late, Ok(Some(Batch::Late))), "{late:?}");
+    let stopped = program.score_cohort(one(), task, &temp_dir(), &|| false);
+    assert!(matches!(stopped, Ok(None)), "{stopped:?}");
+}
+
+#[test]
+fn no_creatures_need_no_call() {
+    let batch = score_cohort(&[("FAKE_CRASH", "it was called")], 0);
+    assert!(
+        matches!(&batch, Ok(Some(Batch::Scored(none, _))) if none.is_empty()),
+        "{batch:?}"
+    );
+}

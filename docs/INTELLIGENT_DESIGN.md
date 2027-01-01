@@ -195,24 +195,69 @@ console.log(
 A scan tries one neuron per CPU core at a time, on threads of its own, so the
 event loop stays free. `cpuCount` sets another number.
 
+### 📦 Scoring many in a call
+
+Each of those neurons reads all the training data again. With a lot of data,
+`scorer: "program"` hands the work to the `rust_scorer` program instead, which
+reads the data once for all the creatures of a call:
+
+```typescript
+const result = await scanForSquashImprovements({
+  creature: creatureExport,
+  targetSquash: "GELU",
+  outputDir: "./creatures",
+  dataDir: "./training-data",
+  bestScore: currentScore,
+  scorer: "program",
+  batchSize: 64,
+  includeOutputs: true,
+  timeoutMs: 30 * 60 * 1000,
+  enoughAfterMs: 10 * 60 * 1000,
+  options: { rustScorer: { timeoutMs: 5 * 60 * 1000 } },
+});
+```
+
+- `rustScorer`, and the `NEAT_AI_RUST_SCORER_*` environment variables behind it,
+  say where the program is and how long a call may take. Asking for the program
+  is enough: `rustScorer.enabled` counts for nothing here. Nothing else scores
+  in its place, so a program that is missing or fails ends the scan with an
+  error.
+- Every neuron gets its turn, and the best `maxImprovements` of them all stay.
+  The alternatives are tried on those after that.
+- The creature as it is goes into the first call, so that a change has to beat
+  it by the same measure, as well as `bestScore`.
+- The program gets `--cohort` when it knows that option. `scorerCalls` in the
+  result says in how many calls it worked out only once what the creatures have
+  in common, and why it did not in the others.
+- The time of the slowest call so far sets how many creatures go into the next
+  one, so that it takes at most half of what it may. No call starts that would
+  not end before `timeoutMs`. One that takes longer than it may all the same
+  ends the scan: its creatures count as `unscored`, and what was found stays.
+
+`combineImprovements` takes the same `"program"` as its last argument.
+
 ## ⚙️ Configuration Options
 
 ### 📊 Squash Improvement Options
 
-| Option            | Type        | Default       | Description                                     |
-| ----------------- | ----------- | ------------- | ----------------------------------------------- |
-| `creature`        | Object      | Required      | The creature export to improve                  |
-| `targetSquash`    | string      | Required      | The squash function to try substituting         |
-| `outputDir`       | string      | Required      | Directory to write improved creatures           |
-| `dataDir`         | string      | Required      | Directory containing scoring data               |
-| `bestScore`       | number      | Required      | Current best score of the creature              |
-| `options`         | NeatOptions | `{}`          | NEAT-AI options (e.g. `costName`)               |
-| `maxImprovements` | number      | 12            | Stop after finding this many improvements       |
-| `cpuCount`        | number      | CPU cores     | How many neurons to try at a time               |
-| `maxPending`      | number      | `cpuCount`    | The same, when that is less                     |
-| `timeoutMs`       | number      | 3600000 (1hr) | Timeout in milliseconds                         |
-| `epsilon`         | number      | 1e-8          | Epsilon for score comparison                    |
-| `onProgress`      | function    | undefined     | Told how many neurons are done, and of how many |
+| Option            | Type        | Default       | Description                                                                   |
+| ----------------- | ----------- | ------------- | ----------------------------------------------------------------------------- |
+| `creature`        | Object      | Required      | The creature export to improve                                                |
+| `targetSquash`    | string      | Required      | The squash function to try substituting                                       |
+| `outputDir`       | string      | Required      | Directory to write improved creatures                                         |
+| `dataDir`         | string      | Required      | Directory containing scoring data                                             |
+| `bestScore`       | number      | Required      | Current best score of the creature                                            |
+| `options`         | NeatOptions | `{}`          | NEAT-AI options (e.g. `costName`)                                             |
+| `maxImprovements` | number      | 12            | Stop after finding this many improvements; the program keeps the best so many |
+| `includeOutputs`  | boolean     | `false`       | Try the output neurons too                                                    |
+| `enoughAfterMs`   | number      | undefined     | After this time, stop once there is an improvement                            |
+| `scorer`          | string      | `"library"`   | `"program"` scores many creatures in a call of `rust_scorer`                  |
+| `batchSize`       | number      | 64            | How many creatures the program gets at most                                   |
+| `cpuCount`        | number      | CPU cores     | How many neurons to try at a time                                             |
+| `maxPending`      | number      | `cpuCount`    | The same, when that is less                                                   |
+| `timeoutMs`       | number      | 3600000 (1hr) | Timeout in milliseconds                                                       |
+| `epsilon`         | number      | 1e-8          | Epsilon for score comparison                                                  |
+| `onProgress`      | function    | undefined     | Told how many neurons are done, and of how many                               |
 
 > [!WARNING]
 > The default `timeoutMs` of 3,600,000 ms (1 hour) may not be sufficient for
