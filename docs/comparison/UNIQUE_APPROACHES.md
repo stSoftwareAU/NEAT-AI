@@ -265,8 +265,8 @@ later (low temperature).
 > high-dimensional target** — not a result about evolutionary-algorithm
 > acceptance rates, where the proposal distribution is a mutation operator and
 > the target is not a probability density at all. The appeal to theory is
-> withdrawn. Nor is the rate ever reached: most mutations don't raise the
-> penalty, and those are always accepted
+> withdrawn: ~23.4% is a borrowed heuristic. Nor is the rate ever reached: most
+> mutations don't raise the penalty, and those are always accepted
 > ([measurements](../config/MUTATION_ADAPTATION.md#-what-the-temperature-actually-means)).
 
 **Diversity-aware cooling**: When species count drops below `minSpecies` or mean
