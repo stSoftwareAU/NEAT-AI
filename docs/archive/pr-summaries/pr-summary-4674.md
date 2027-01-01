@@ -1,3 +1,5 @@
+<!-- cspell:ignore opensnoop -->
+
 ## Summary
 
 `scripts/runlib.sh` now retries a release build once when cargo fails with
