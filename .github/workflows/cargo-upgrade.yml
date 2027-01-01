@@ -1,0 +1,87 @@
+# Cargo Dependency Updates (Issue #4670)
+#
+# Each week, moves the crates.io packages in Cargo.lock to the newest versions
+# that neat-ai/Cargo.toml allows and opens a pull request, so that rust.yml
+# judges them before they merge. It is the Cargo counterpart of
+# deno-outdated.yml.
+#
+# The family's engines are pinned to a commit or a tag and do not move here:
+# they must all take one NEAT-AI-core, so they move together
+# (docs/RUST_LIBRARY.md).
+name: Cargo Dependency Updates
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  upgrade:
+    name: Update Cargo packages and raise PR
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        # actions/checkout@v6.0.2
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          # create-pull-request pushes with its own token.
+          persist-credentials: false
+
+      - name: Verify Ubuntu advisory package floors
+        id: ubuntu_security_floors
+        timeout-minutes: 4
+        shell: bash
+        run: bash .github/scripts/ensure-ubuntu-security-floors.sh
+
+      # For the family's 24-hour hold on new crates.io versions, which lives in
+      # core's scripts/family-pins.sh. Run from a pinned release, so this
+      # repository keeps no copy.
+      - name: Checkout NEAT-AI-core v0.51.1
+        # actions/checkout@v6.0.2
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          repository: stSoftwareAU/NEAT-AI-core
+          ref: ec5e9e9832084e98d9a6fc9463d366418091b389
+          persist-credentials: false
+          path: neat-ai-core
+
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+
+      - name: Update the packages
+        run: |
+          set -euo pipefail
+          cp Cargo.lock "$RUNNER_TEMP/Cargo.lock.before"
+          cargo update
+          # A crates.io version under 24 hours old may be pulled before anyone
+          # else has looked at it, so it goes back to the newest older one.
+          bash neat-ai-core/scripts/family-pins.sh --hold-fresh "$RUNNER_TEMP/Cargo.lock.before"
+          git diff --stat -- Cargo.lock
+
+      - name: Create Pull Request
+        # peter-evans/create-pull-request@v8.1.1
+        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1
+        with:
+          # A pull request opened with GITHUB_TOKEN starts no checks, so use the
+          # organisation's token where it is set.
+          token: ${{ secrets.ACTIONS_PUSH || secrets.GITHUB_TOKEN }}
+          commit-message: "chore: update Cargo dependencies"
+          title: "chore: update Cargo dependencies"
+          branch: chore/cargo-upgrade
+          delete-branch: true
+          add-paths: Cargo.lock
+          body: |
+            Weekly update of the `neat-ai` crate's crates.io packages to their
+            newest compatible versions. Versions under 24 hours old are held
+            back. `rust.yml` decides.
+
+            Raised by `.github/workflows/cargo-upgrade.yml` (Issue #4670).

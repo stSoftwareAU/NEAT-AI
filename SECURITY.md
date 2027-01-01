@@ -21,7 +21,16 @@ opening a PR (see the secure-coding principles section of
   the full dependency tree into a lockfile for the scan. The committed
   `deno.lock` (Issue #2865) pins the exact transitive-dependency versions
   consumed at build time, so a CVE disclosed against any pinned dependency is
-  caught even between bumps.
+  caught even between bumps. Its `track` job keeps one open issue per advisory
+  and npm package, and closes it once the advisory no longer applies. No
+  advisory feed covers JSR packages.
+- **Rust advisories** — `.github/workflows/rust.yml` runs `cargo deny` on every
+  pull request. Each week `.github/workflows/cargo-advisory-tracking.yml` keeps
+  one open issue per RustSec advisory and crate in `Cargo.lock`.
+- **Runner packages** — jobs that hold a write token on a schedule first run
+  `.github/scripts/ensure-ubuntu-security-floors.sh`, which brings the Ubuntu
+  runner's packages up to their security fixes. It is stSoftwareAU/VibeCoder's
+  script, copied unchanged.
 - **Static analysis (SAST)** — Semgrep runs on each PR via
   `.github/workflows/semgrep.yml`, through NEAT-AI-core's shared action. A
   scanner failure (such as an invalid rule or a rule pack that cannot be
@@ -38,6 +47,8 @@ opening a PR (see the secure-coding principles section of
 - **Dependency bumps** — the weekly `deno outdated` job in
   `.github/workflows/deno-outdated.yml` raises automated _freshness_ bump PRs
   (whatever is newest, honouring the 24h quarantine).
+  `.github/workflows/cargo-upgrade.yml` does the same for the `neat-ai` crate's
+  crates.io packages, to their newest compatible versions.
 - **Advisory-driven security updates** — `renovate.json` enables Renovate's
   OSV-backed vulnerability-alert channel (`vulnerabilityAlerts` +
   `osvVulnerabilityAlerts`). Where the weekly scan above _detects_ a disclosed

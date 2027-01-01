@@ -11,6 +11,11 @@ workflows:
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
         - 'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a'
         - 'denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282'
+    '.github/workflows/cargo-advisory-tracking.yml':
+        - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
+    '.github/workflows/cargo-upgrade.yml':
+        - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
+        - 'peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1'
     '.github/workflows/codeql.yml':
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
         - 'github/codeql-action@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2'

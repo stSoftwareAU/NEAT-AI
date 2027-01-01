@@ -36,6 +36,12 @@ jobs:
           # (Issue #3683).
           persist-credentials: false
 
+      - name: Verify Ubuntu advisory package floors
+        id: ubuntu_security_floors
+        timeout-minutes: 4
+        shell: bash
+        run: bash .github/scripts/ensure-ubuntu-security-floors.sh
+
       - name: Setup Deno
         # denoland/setup-deno@v2.0.4
         uses: denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282
