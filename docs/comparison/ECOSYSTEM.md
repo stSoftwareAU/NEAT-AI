@@ -37,7 +37,7 @@ everything else is a NEAT-AI extension):
 - **Distributed evolution**: multi-machine evolution with centralised
   combination.
 - **Unique activations**: IF, MAX, MIN and other non-standard functions.
-- **MCMC acceptance**: Metropolis-Hastings mutation acceptance with adaptive
+- **MCMC acceptance**: Metropolis-Hastings limit on weight growth with adaptive
   temperature.
 - **Synthetic synapses**: temporary dense connectivity for gradient descent.
 - **Advanced breeding**: multiple strategies for incompatible parent crossover.

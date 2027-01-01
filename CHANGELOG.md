@@ -751,6 +751,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4683:** the documents said that the `mcmc` option keeps or undoes a
+  mutation by its effect on the score. It goes by the size of the weights and
+  biases, and always did. The documents and the comments in the code now say so,
+  with measurements: at the default temperatures it undoes next to nothing. What
+  the option does has not changed.
+
 - **Issue #4682:** `neat_ai::evolve::Setup::new` reads the options `mutation`,
   `CRISPRs` and `creatures`, as `neat_ai evolve` did. Before, a Rust program
   that gave one of them got a run without it, and no word about it. A run with
