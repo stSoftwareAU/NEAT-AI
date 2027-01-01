@@ -42,17 +42,9 @@ export { exportSnapshotJSON } from "@creature/CreatureSerialization.ts";
 export {
   creatureForDataset,
   creatureForProblem,
-  DEAD_FEATURE_VARIANCE_THRESHOLD,
-  HIGH_DIMENSIONAL_INPUT_THRESHOLD,
-  pickHiddenCapacity,
-  pickOutputSquashForProblem,
-  rescaleWeightsForInit,
-  scanTrainingData,
-  targetInitStddev,
 } from "@architecture/CreatureFactory.ts";
 export type {
   DatasetFactoryOptions,
-  DatasetScan,
   NumericRange,
   ProblemSpec,
 } from "@architecture/CreatureFactory.ts";

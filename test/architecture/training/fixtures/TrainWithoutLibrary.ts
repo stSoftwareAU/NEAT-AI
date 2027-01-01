@@ -55,6 +55,18 @@ function replaceLibrary(): void {
   });
 }
 
+/** Read and not made, because making one needs the library too. */
+const CREATURE = Creature.fromJSON({
+  input: 2,
+  output: 1,
+  neurons: [{ type: "output", uuid: "output-0", bias: 0, squash: "IDENTITY" }],
+  synapses: [0, 1].map((i) => ({
+    fromUUID: `input-${i}`,
+    toUUID: "output-0",
+    weight: 1,
+  })),
+});
+
 async function start(entry: string): Promise<void> {
   const dir = makeDataDir(
     [0, 1].map((x) => ({
@@ -65,11 +77,11 @@ async function start(entry: string): Promise<void> {
   );
   try {
     if (entry === "evolveDir") {
-      await evolveDir(new Creature(2, 1), dir, { iterations: 1 });
+      await evolveDir(CREATURE, dir, { iterations: 1 });
       return;
     }
     await (entry === "trainDir" ? trainDir : trainDirAsync)(
-      new Creature(2, 1),
+      CREATURE,
       dir,
       { iterations: 1, disableRandomSamples: true },
       Costs.find("MSE"),

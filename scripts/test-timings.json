@@ -149,7 +149,6 @@
     "test/architecture/BatchCreatureEvaluation.ts": 0.02,
     "test/architecture/BehaviourGuard.ts": 0.031,
     "test/architecture/CreatureFactory.ts": 0.729,
-    "test/architecture/CreatureFactorySeedIfRoles.ts": 0.016,
     "test/architecture/CreatureState.ts": 0.006,
     "test/architecture/CreatureStateConnectionFor.ts": 0.016,
     "test/architecture/CreatureStateFlatArray.ts": 0.004,

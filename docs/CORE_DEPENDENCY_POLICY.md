@@ -295,8 +295,8 @@ at the expected release URL.
 - `wasm_activation/pkg` may change whenever a maintainer (or worker) runs
   `./build.sh` and commits the result.
 - No `wasm-pack` step runs in this repo, and Cargo builds only its own
-  [`neat-ai` crate](RUST_LIBRARY.md), which pins `neat-core` by immutable commit
-  in `neat-ai/Cargo.toml`.
+  [`neat-ai` crate](RUST_LIBRARY.md), which pins `neat-core` by release tag in
+  `neat-ai/Cargo.toml`, with the exact commit in `Cargo.lock`.
 
 ## Semver and Approvals
 

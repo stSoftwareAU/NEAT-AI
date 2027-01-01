@@ -102,6 +102,13 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4653:** Rust makes every new creature. `new Creature()`,
+  `creatureForProblem` and `creatureForDataset` ask it, and the TypeScript that
+  did so is deleted. Making a creature now needs the native library. A run with
+  a seed starts with other creatures than before. What cannot be made is refused
+  with a `TopologyError`, where some of it was a `RangeError`.
+  `outputLayer.squash` now also counts for a creature without `layers`.
+
 - **Issue #4509:** the tests of learning by playing are now Rust tests, listed
   in `docs/evidence/evolution-tests-4509.md`. Those of TypeScript adapters stay.
 
@@ -1006,6 +1013,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   existing neuron's identity.
 
 ### Removed
+
+- **Issue #4653 (breaking):** the inner steps of the creature factory are no
+  longer exported: `scanTrainingData`, `pickHiddenCapacity`,
+  `pickOutputSquashForProblem`, `rescaleWeightsForInit`, `targetInitStddev`,
+  `DEAD_FEATURE_VARIANCE_THRESHOLD`, `HIGH_DIMENSIONAL_INPUT_THRESHOLD` and the
+  type `DatasetScan`. Use `creatureForProblem` or `creatureForDataset`.
 
 - **Issue #3863 (breaking):** the option `outputRanges` of an evolution run. Its
   penalty had only ever been in the TypeScript scorer, which a run no longer

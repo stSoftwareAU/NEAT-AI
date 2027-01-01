@@ -10,11 +10,8 @@ Creature lifecycle, hand-edited gene modification, and serialisation types.
 ## 📦 Exports documented here
 
 - `Creature`, `CURRENT_CREATURE_SEMANTIC_VERSION`
-- Creature factory: `creatureForProblem`, `creatureForDataset`,
-  `scanTrainingData`, `pickHiddenCapacity`, `pickOutputSquashForProblem`,
-  `rescaleWeightsForInit`, `targetInitStddev`,
-  `DEAD_FEATURE_VARIANCE_THRESHOLD`, `HIGH_DIMENSIONAL_INPUT_THRESHOLD`,
-  `ProblemSpec`, `DatasetFactoryOptions`, `DatasetScan`, `NumericRange`
+- Creature factory: `creatureForProblem`, `creatureForDataset`, `ProblemSpec`,
+  `DatasetFactoryOptions`, `NumericRange`
 - `CreatureUtil`
 - `CRISPR`, `CRISPR_DEFAULT_FIRST_DNA_OUTPUT_INDEX`,
   `FROM_RELATIVE_DEMOTED_OUTPUT`, `validateDNA`, `CrisprInterface`
@@ -154,21 +151,15 @@ freshly-exported creatures.
 
 ## 🏭 Creature factory
 
-Issue #2794: build a smarter _initial_ creature from problem metadata or a
-training-set scan, then hand it to `Creature.evolveDir()`. Evolution is
-unchanged — the factory just provides a better starting point (sensible hidden
-capacity, output squash matched to the cost, weight scaling, dead-feature
-pruning, and output-bias warm-start).
+A first creature that suits the problem saves the early generations. Rust makes
+it, as it makes every new creature
+([`first_creature.rs`](https://github.com/stSoftwareAU/NEAT-AI-core/blob/Develop/neat-core/src/first_creature.rs)
+in NEAT-AI-core).
 
 ```typescript
-import {
-  creatureForDataset,
-  creatureForProblem,
-  scanTrainingData,
-} from "@stsoftware/neat-ai";
+import { creatureForDataset, creatureForProblem } from "@stsoftware/neat-ai";
 import type {
   DatasetFactoryOptions,
-  DatasetScan,
   NumericRange,
   ProblemSpec,
 } from "@stsoftware/neat-ai";
@@ -176,91 +167,51 @@ import type {
 
 ### `creatureForProblem(spec)`
 
-Builds an initial creature from declared problem metadata.
+Makes a creature with one hidden layer for what `spec` says.
 
 ```typescript
 const creature = creatureForProblem({
   inputs: 8,
   outputs: 3,
   cost: "CROSS_ENTROPY",
-  outputRange: { min: 0, max: 1 },
 });
 ```
 
 `ProblemSpec` fields (only `inputs` and `outputs` are required):
 
-| Field               | Type           | Description                                          |
-| ------------------- | -------------- | ---------------------------------------------------- |
-| `inputs`            | `number`       | Number of input neurons                              |
-| `outputs`           | `number`       | Number of output neurons                             |
-| `cost`              | `string`       | Cost name used to pick the output squash family      |
-| `inputRange`        | `NumericRange` | Expected input value range (`{ min, max }`)          |
-| `outputRange`       | `NumericRange` | Expected output value range (`{ min, max }`)         |
-| `hiddenCapacity`    | `number`       | Override the auto-chosen hidden-neuron count         |
-| `hiddenSquash`      | `string`       | Override the hidden-layer activation function        |
-| `feedbackEnabled`   | `boolean`      | Allow recurrent connections                          |
-| `warmupGenerations` | `number`       | Suggested warm-up generations recorded on the genome |
+| Field               | Type           | Description                                                    |
+| ------------------- | -------------- | -------------------------------------------------------------- |
+| `inputs`            | `number`       | Number of inputs                                               |
+| `outputs`           | `number`       | Number of outputs                                              |
+| `cost`              | `string`       | Name of the cost, which the squash of the outputs suits        |
+| `inputRange`        | `NumericRange` | Range that the inputs are in. Nothing depends on it yet        |
+| `outputRange`       | `NumericRange` | Range that the outputs should be in, where the cost names none |
+| `hiddenCapacity`    | `number`       | Hidden neurons, where the size of the problem should not say   |
+| `hiddenSquash`      | `string`       | Squash of the hidden neurons (default `RELU`)                  |
+| `feedbackEnabled`   | `boolean`      | Whether mutation may add connections that loop back            |
+| `warmupGenerations` | `number`       | Generations in which the structure only grows                  |
 
-#### Structurally-constrained hidden squashes (`IF`)
+An `IF` as `hiddenSquash` needs at least three inputs, because each `IF` hears a
+condition and two values. The connections get those roles in turn.
 
-`IF` is valid only when the neuron has at least three inward synapses carrying
-all three roles — `condition`, `positive` and `negative`. When `hiddenSquash`
-selects it (for example because a caller's activation allow-list forces `IF`),
-the factory wires those roles itself: it walks each `IF` neuron's inward
-synapses ordered by source and assigns `condition` / `positive` / `negative`
-round-robin, so the seed passes `validate()` with no repair pass (Issue #3851).
-
-If the seed topology cannot satisfy the rule — fewer than three sources per `IF`
-neuron, e.g. `inputs: 2` — the factory throws a `TopologyError`
-(`reason: "INVALID_SQUASH"`) naming the squash and the spec field that chose it,
-rather than emitting a node that only survives because something later rewires
-it.
-
-```mermaid
-flowchart LR
-    A[ProblemSpec<br/>hiddenSquash: IF] --> B[Creature constructor]
-    B --> C{≥ 3 inward per IF neuron?}
-    C -- Yes --> D[Assign condition / positive / negative<br/>round-robin by source]
-    C -- No --> E[Throw TopologyError<br/>naming 'IF' and hiddenSquash]
-    D --> F[Seed passes validate&#40;&#41; — no repair]
-```
+What cannot be made is refused with a `TopologyError` that says why.
 
 ### `creatureForDataset(records, options?)`
 
-Scans a dataset first (adding dead-feature pruning and output-bias warm-start),
-then builds the creature. `DatasetFactoryOptions` carries the same optional
-fields as `ProblemSpec` minus `inputs` / `outputs` (those are inferred).
+The same after a look at the records, with these two differences:
+
+- An output that is an `IDENTITY` starts with the mean of what is wanted of it
+  as its bias.
+- An input that is the same in every record gets no connections. With
+  `warmupGenerations`, it gets ones that weigh nothing.
 
 ```typescript
 const creature = creatureForDataset(records, { cost: "MSE" });
 ```
 
-### `scanTrainingData(records)`
-
-Returns a `DatasetScan` summary used by the factory and available to callers:
-
-```typescript
-interface DatasetScan {
-  sampleCount: number;
-  inputMean: Float32Array;
-  inputVariance: Float32Array;
-  deadInputIndices: number[];
-  outputMean: Float32Array;
-  outputVariance: Float32Array;
-}
-```
-
-### Lower-level helpers and constants
-
-- `pickHiddenCapacity(spec)` — the heuristic hidden-neuron count for a spec.
-- `pickOutputSquashForProblem(spec)` — output squash name matched to the cost.
-- `targetInitStddev(squash, fanIn, fanOut)` — initialisation standard deviation.
-- `rescaleWeightsForInit(creature)` — rescales weights in place for a fresh
-  creature.
-- `DEAD_FEATURE_VARIANCE_THRESHOLD` (`1e-8`) — variance at or below which an
-  input feature is treated as dead and pruned.
-- `HIGH_DIMENSIONAL_INPUT_THRESHOLD` (`100`) — input count above which
-  high-dimensional heuristics apply.
+`DatasetFactoryOptions` has the fields of `ProblemSpec` other than `inputs` and
+`outputs`. No record, or one of another size than the first, is refused with a
+`ValidationError`.
 
 ---
 
