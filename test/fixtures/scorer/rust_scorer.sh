@@ -9,6 +9,8 @@
 #   FAKE_CRASH    a complaint to fail with
 #   FAKE_ANSWER   an answer to give in place of the scores
 #   FAKE_PAUSE    the seconds to wait first
+#   FAKE_COHORT   what to say of the creatures of a call with --cohort
+#   FAKE_REFUSED  the creatures to refuse, as in "first second"
 set -eu
 
 if [ "${1-}" = --help ]; then
@@ -30,6 +32,9 @@ for argument in "$@"; do
   folder=$argument
 done
 log "$@"
+case " $* " in
+  *" --cohort "*) [ -z "${FAKE_COHORT-}" ] || printf '[cohort] %s\n' "$FAKE_COHORT" >&2 ;;
+esac
 
 [ -z "${FAKE_PAUSE-}" ] || exec sleep "$FAKE_PAUSE"
 if [ -n "${FAKE_CRASH-}" ]; then
@@ -73,8 +78,17 @@ given_up=${verdict##*\[}
 given_up=,${given_up%%\]*},
 answer=
 index=0
+status=0
 for file in "$creatures"/*.json; do
   name=$(basename "$file" .json)
+  case " ${FAKE_REFUSED-} " in
+    *" $name "*)
+      answer="$answer,\"$name\":{\"failed\":true,\"reason\":\"compile\",\"message\":\"it is broken\"}"
+      index=$((index + 1))
+      status=3
+      continue
+      ;;
+  esac
   count=$records
   case $given_up in
     *",$index,"*) count=$half ;;
@@ -83,3 +97,4 @@ for file in "$creatures"/*.json; do
   index=$((index + 1))
 done
 printf '{%s}\n' "${answer#,}"
+exit "$status"

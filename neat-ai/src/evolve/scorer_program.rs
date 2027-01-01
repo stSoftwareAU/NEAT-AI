@@ -4,7 +4,9 @@
 //! It takes the folder of creatures and the folder of training data, and prints a
 //! JSON object with a result for each creature. With `--race-stdio` it also prints
 //! a line after each part of the records with every creature's error so far, and
-//! waits for a line that says which creatures to give up.
+//! waits for a line that says which creatures to give up. With `--cohort` it works out
+//! only once what creatures that are nearly the same have in common, and says on a line
+//! of its own whether it could.
 
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
@@ -19,6 +21,7 @@ use std::time::{Duration, Instant};
 
 use neat_core::{JsonObject, JsonValue};
 use rust_scorer::cost::CostKind;
+use tempfile::TempDir;
 
 use super::racing::{Partial, Race};
 use crate::Error;
@@ -32,6 +35,12 @@ const PATIENCE: Duration = Duration::from_millis(20);
 /// The name of a folder with creatures for the program starts with this.
 const FOLDER: &str = "neat-rust-scorer-batch-";
 
+/// How the program ends when it scored the creatures but for some that it names.
+const SOME_REFUSED: i32 = 3;
+
+/// The line about a cohort starts with this.
+const COHORT: &str = "[cohort] ";
+
 /// The options that a program knows, or why it cannot be used.
 type Options = Result<Known, String>;
 
@@ -41,6 +50,7 @@ struct Known {
     cost: bool,
     output_weights: bool,
     racing: bool,
+    cohort: bool,
 }
 
 /// What each program is known to be able to do, by its path and environment.
@@ -79,6 +89,35 @@ pub struct Measured {
     pub error: f64,
     /// The records it was scored on.
     pub records: u64,
+}
+
+/// What came of creatures that are nearly the same.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Cohort {
+    /// What they have in common was worked out only once.
+    Hosted,
+    /// They were scored like any others, for this reason.
+    FellBack(String),
+    /// The program did not say.
+    Unreported,
+}
+
+/// What a call came to that puts up with creatures that cannot be scored.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Batch {
+    /// The result of each creature, or why it has none, in the order they were given.
+    Scored(Vec<Result<Measured, String>>, Cohort),
+    /// It took longer than the options allow. None of the creatures has a result.
+    Late,
+}
+
+/// How a call came to its end.
+enum Way {
+    Ended(Ended),
+    /// It took longer than it may.
+    Late(Duration),
+    /// The caller stopped it.
+    Stopped,
 }
 
 /// How a call ended by itself.
@@ -149,27 +188,9 @@ impl Program {
         temporary: &Path,
         go_on: &dyn Fn() -> bool,
     ) -> Result<Option<Vec<Measured>>, Error> {
-        let failed = |doing: &str, cause: std::io::Error| {
-            let folder = temporary.display();
-            fault(format!("cannot {doing} in {folder}: {cause}"))
-        };
-        let folder = tempfile::Builder::new()
-            .prefix(FOLDER)
-            .tempdir_in(temporary);
-        let folder = folder.map_err(|cause| failed("make a folder for the creatures", cause))?;
-        for (name, creature) in creatures {
-            let file = folder.path().join(format!("{name}.json"));
-            fs::write(file, creature).map_err(|cause| failed("write a creature", cause))?;
-        }
-
-        let mut arguments: Vec<OsString> = Vec::new();
-        if self.known.cost {
-            arguments.extend(["--cost".into(), task.cost.as_str().into()]);
-        }
-        if let Some(weights) = task.output_weights {
-            let weights: Vec<_> = weights.iter().map(|&weight| weight.to_string()).collect();
-            arguments.extend(["--output-weights".into(), weights.join(",").into()]);
-        }
+        let named = creatures.iter().map(|(name, creature)| (*name, creature));
+        let folder = folder_of(named, temporary)?;
+        let mut arguments = self.arguments(task);
         if race.is_some() {
             arguments.push("--race-stdio".into());
         }
@@ -177,22 +198,13 @@ impl Program {
 
         let mut verdict = race.map(|race| |line: &str| verdict(race, line));
         let reply = verdict.as_mut().map(|verdict| verdict as Reply);
-        let ended = run(&self.setup, &arguments, self.limit, reply, go_on)?;
-        let Some(ended) = ended else {
-            return Ok(None);
+        let ended = match run(&self.setup, &arguments, self.limit, reply, go_on)? {
+            Way::Ended(ended) => ended,
+            Way::Late(limit) => return Err(late(&self.setup, limit)),
+            Way::Stopped => return Ok(None),
         };
         if !ended.status.success() {
-            return Err(Error::Scorer {
-                why: ScorerFault::Failed,
-                message: format!(
-                    "the scorer failed ({}) for {} creature(s) with the training data in {}",
-                    ended.status,
-                    creatures.len(),
-                    task.data.display()
-                ),
-                exit_code: exit_code(ended.status),
-                complaint: ended.complaint,
-            });
+            return Err(failed(ended, creatures.len(), task));
         }
         let names: Vec<_> = creatures.iter().map(|(name, _)| *name).collect();
         let results = results(&ended.out, &names);
@@ -203,6 +215,132 @@ impl Program {
             complaint: ended.complaint,
         })
     }
+
+    /// The longest that one call may take.
+    pub fn limit(&self) -> Option<Duration> {
+        self.limit
+    }
+
+    /// Scores `creatures` that are nearly the same. A creature that the program refuses
+    /// has no result, and the others have theirs. `creatures` are given one at a time,
+    /// so that they need not all be in memory. It answers `None` once `go_on` answered
+    /// `false`.
+    ///
+    /// # Errors
+    /// [`Error::Scorer`] when the program fails as a whole.
+    pub fn score_cohort(
+        &self,
+        creatures: impl Iterator<Item = String>,
+        task: Task,
+        temporary: &Path,
+        go_on: &dyn Fn() -> bool,
+    ) -> Result<Option<Batch>, Error> {
+        let mut names = Vec::new();
+        let named = creatures.enumerate().map(|(at, creature)| {
+            names.push(at.to_string());
+            (at.to_string(), creature)
+        });
+        let folder = folder_of(named, temporary)?;
+        if names.is_empty() {
+            return Ok(Some(Batch::Scored(Vec::new(), Cohort::Unreported)));
+        }
+        let mut arguments = self.arguments(task);
+        if self.known.cohort {
+            arguments.push("--cohort".into());
+        }
+        arguments.extend([absolute(folder.path()).into(), absolute(task.data).into()]);
+        let ended = match run(&self.setup, &arguments, self.limit, None, go_on)? {
+            Way::Ended(ended) => ended,
+            Way::Late(_) => return Ok(Some(Batch::Late)),
+            Way::Stopped => return Ok(None),
+        };
+        let some_refused = ended.status.code() == Some(SOME_REFUSED);
+        // Without an answer it was not about some of the creatures, but all of them.
+        if !ended.status.success() && !(some_refused && !ended.out.trim().is_empty()) {
+            return Err(failed(ended, names.len(), task));
+        }
+        let cohort = cohort(&ended.complaint);
+        let names: Vec<_> = names.iter().map(String::as_str).collect();
+        match each_result(&ended.out, &names) {
+            Ok(results) => Ok(Some(Batch::Scored(results, cohort))),
+            Err(message) => Err(Error::Scorer {
+                why: ScorerFault::Answer,
+                message,
+                exit_code: None,
+                complaint: ended.complaint,
+            }),
+        }
+    }
+
+    /// The words that tell the program about `task`, but for the folders.
+    fn arguments(&self, task: Task) -> Vec<OsString> {
+        let mut arguments: Vec<OsString> = Vec::new();
+        if self.known.cost {
+            arguments.extend(["--cost".into(), task.cost.as_str().into()]);
+        }
+        if let Some(weights) = task.output_weights {
+            let weights: Vec<_> = weights.iter().map(|&weight| weight.to_string()).collect();
+            arguments.extend(["--output-weights".into(), weights.join(",").into()]);
+        }
+        arguments
+    }
+}
+
+/// A folder in `temporary` with the JSON of each of the `creatures` under its name. It
+/// goes when it is dropped.
+fn folder_of<N: AsRef<str>, C: AsRef<str>>(
+    creatures: impl Iterator<Item = (N, C)>,
+    temporary: &Path,
+) -> Result<TempDir, Error> {
+    let failed = |doing: &str, cause: std::io::Error| {
+        let folder = temporary.display();
+        fault(format!("cannot {doing} in {folder}: {cause}"))
+    };
+    let folder = tempfile::Builder::new()
+        .prefix(FOLDER)
+        .tempdir_in(temporary);
+    let folder = folder.map_err(|cause| failed("make a folder for the creatures", cause))?;
+    for (name, creature) in creatures {
+        let file = folder.path().join(format!("{}.json", name.as_ref()));
+        let written = fs::write(file, creature.as_ref());
+        written.map_err(|cause| failed("write a creature", cause))?;
+    }
+    Ok(folder)
+}
+
+/// What the program said about the cohort.
+fn cohort(complaint: &str) -> Cohort {
+    let about = complaint.lines().find_map(|line| line.strip_prefix(COHORT));
+    match about {
+        Some(about) if about.starts_with("hosted ") => Cohort::Hosted,
+        Some(about) => {
+            let why = about.strip_prefix("fallback to directory mode: ");
+            Cohort::FellBack(why.unwrap_or(about).trim().to_string())
+        }
+        None => Cohort::Unreported,
+    }
+}
+
+/// A call about `creatures` that failed.
+fn failed(ended: Ended, creatures: usize, task: Task) -> Error {
+    Error::Scorer {
+        why: ScorerFault::Failed,
+        message: format!(
+            "the scorer failed ({}) for {creatures} creature(s) with the training data in {}",
+            ended.status,
+            task.data.display()
+        ),
+        exit_code: exit_code(ended.status),
+        complaint: ended.complaint,
+    }
+}
+
+fn late(setup: &Setup, limit: Duration) -> Error {
+    fault(format!(
+        "the scorer {} took longer than {} ms",
+        setup.path,
+        limit.as_millis()
+    ))
 }
 
 /// The folder's whole path, so that it can't be taken for an option.
@@ -242,7 +380,11 @@ fn known(setup: &Setup, limit: Option<Duration>) -> Options {
 fn ask(setup: &Setup, limit: Option<Duration>) -> Options {
     let ended = run(setup, &["--help".into()], limit, None, &|| true);
     let ended = ended.map_err(|cause| cause.to_string())?;
-    let ended = ended.expect("nothing stops it");
+    let ended = match ended {
+        Way::Ended(ended) => ended,
+        Way::Late(limit) => return Err(late(setup, limit).to_string()),
+        Way::Stopped => unreachable!("nothing stops it"),
+    };
     // Some programs count a call for help as a mistake.
     if !matches!(ended.status.code(), Some(0 | 1)) {
         return Err(format!(
@@ -259,6 +401,7 @@ fn ask(setup: &Setup, limit: Option<Duration>) -> Options {
         cost: has("--cost"),
         output_weights: has("--output-weights"),
         racing: has("--race-stdio"),
+        cohort: has("--cohort"),
     })
 }
 
@@ -274,14 +417,15 @@ impl Drop for Running {
 }
 
 /// Calls the program and waits until it ends. `reply` hears each line it prints, if
-/// it listens to any. This answers `None` once `go_on` answered `false`.
+/// it listens to any. The program is stopped once `go_on` answered `false`, and when it
+/// takes longer than `limit`.
 fn run(
     setup: &Setup,
     arguments: &[OsString],
     limit: Option<Duration>,
     mut reply: Option<Reply>,
     go_on: &dyn Fn() -> bool,
-) -> Result<Option<Ended>, Error> {
+) -> Result<Way, Error> {
     let from = Instant::now();
     let input = match reply {
         Some(_) => Stdio::piped(),
@@ -300,14 +444,10 @@ fn run(
     let mut replies = running.0.stdin.take();
     let said = listen(&mut running.0);
 
-    let may_go_on = || match limit {
-        _ if !go_on() => Ok(false),
-        Some(limit) if from.elapsed() >= limit => Err(fault(format!(
-            "the scorer {} took longer than {} ms",
-            setup.path,
-            limit.as_millis()
-        ))),
-        _ => Ok(true),
+    let given_up = || match limit {
+        _ if !go_on() => Some(Way::Stopped),
+        Some(limit) if from.elapsed() >= limit => Some(Way::Late(limit)),
+        _ => None,
     };
     let mut out = String::new();
     let mut complaint = String::new();
@@ -329,8 +469,8 @@ fn run(
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
         }
-        if !may_go_on()? {
-            return Ok(None);
+        if let Some(way) = given_up() {
+            return Ok(way);
         }
     }
     loop {
@@ -338,14 +478,14 @@ fn run(
         let status =
             status.map_err(|cause| fault(format!("cannot wait for the scorer: {cause}")))?;
         if let Some(status) = status {
-            return Ok(Some(Ended {
+            return Ok(Way::Ended(Ended {
                 status,
                 out,
                 complaint,
             }));
         }
-        if !may_go_on()? {
-            return Ok(None);
+        if let Some(way) = given_up() {
+            return Ok(way);
         }
         thread::sleep(Duration::from_millis(1));
     }
@@ -446,6 +586,15 @@ fn whole(value: &JsonValue) -> Option<u64> {
 /// The results in `answer`, in the order of `names`, or what is wrong with it. It has
 /// to be about each creature and no other.
 fn results(answer: &str, names: &[&str]) -> Result<Vec<Measured>, String> {
+    let results = each_result(answer, names)?.into_iter().zip(names);
+    let results = results.map(|(result, name)| {
+        result.map_err(|why| format!("the scorer's result for {name} cannot be used: {why}"))
+    });
+    results.collect()
+}
+
+/// The same, with what is wrong with each creature that has no result of its own.
+fn each_result(answer: &str, names: &[&str]) -> Result<Vec<Result<Measured, String>>, String> {
     let answer = JsonValue::parse(answer)
         .map_err(|cause| format!("the scorer's answer is not JSON: {cause}"))?;
     let answer = answer
@@ -467,12 +616,19 @@ fn results(answer: &str, names: &[&str]) -> Result<Vec<Measured>, String> {
     }
     let results = names.iter().map(|name| {
         let result = answer.get(name).expect("none is missing");
-        read(result).ok_or_else(|| {
-            let result = compact(result);
-            format!("the scorer's result for {name} cannot be used: {result}")
-        })
+        read(result).ok_or_else(|| complaint_in(result).unwrap_or_else(|| compact(result)))
     });
-    results.collect()
+    Ok(results.collect())
+}
+
+/// What the program says of a creature that it refused.
+fn complaint_in(result: &JsonValue) -> Option<String> {
+    let result = result.as_object()?;
+    if result.get("failed") != Some(&JsonValue::Bool(true)) {
+        return None;
+    }
+    let (reason, message) = (result.get("reason")?, result.get("message")?);
+    Some(format!("{}: {}", reason.as_str()?, message.as_str()?))
 }
 
 fn read(result: &JsonValue) -> Option<Measured> {

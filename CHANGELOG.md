@@ -26,6 +26,14 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `scanForSquashImprovements` can have the `rust_scorer` program score many
+  changed creatures in a call (`scorer: "program"`, `batchSize`), which reads
+  the training data once for all of them. It can also try output neurons
+  (`includeOutputs`) and end once there is an improvement after a given time
+  (`enoughAfterMs`). The result says so in `hadEnough`, `unscored` and
+  `scorerCalls`. Without these options a scan does what it did.
+  `combineImprovements` takes `"program"` too.
+
 - **Issue #4653:** a small Rust program needs nothing but the `neat-ai` crate.
   `neat_ai::evolve::evolve` runs to the end and gives the best creature with its
   result. `Judge::Records` takes training data that is in memory, options are

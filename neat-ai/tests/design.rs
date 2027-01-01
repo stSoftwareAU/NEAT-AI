@@ -2,6 +2,7 @@
 
 mod common;
 
+use std::cell::{Cell, RefCell};
 use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -10,9 +11,10 @@ use std::time::Duration;
 use common::{fields, fixture, given, number, sorted, text};
 use neat_ai::Error;
 use neat_ai::design::knowledge::{clean, hidden_neurons, to_test};
-use neat_ai::design::{Design, Found, Scan};
+use neat_ai::design::{Design, EvaluateTogether, Found, Scan};
 use neat_ai::discovery::scoring::{Evaluate, Scorer};
 use neat_ai::discovery::search::Control;
+use neat_ai::evolve::scorer_program::{Batch, Cohort, Measured};
 use neat_core::{Creature, JsonObject, JsonValue};
 use rust_scorer::cost::CostKind;
 use tempfile::TempDir;
@@ -147,6 +149,7 @@ fn scan(case: &JsonObject, folder: &Path, threads: usize) -> Scan {
     Scan {
         creature: creature(case.get("creature")),
         target: text(case, "target").to_string(),
+        outputs: false,
         alternatives: match given(case, "alternatives") {
             Some(_) => names(items(case, "alternatives")),
             None => ALTERNATIVES.map(str::to_string).to_vec(),
@@ -156,6 +159,7 @@ fn scan(case: &JsonObject, folder: &Path, threads: usize) -> Scan {
         most: given(case, "maxImprovements").map_or(12, |value| number(Some(value)) as usize),
         threads,
         time: Duration::from_secs(600),
+        enough_after: None,
         seed: Some(number(case.get("seed")) as u32),
     }
 }
@@ -322,12 +326,14 @@ fn simple(creature: Creature, folder: &Path) -> Scan {
     Scan {
         creature,
         target: "GELU".to_string(),
+        outputs: false,
         alternatives: vec![],
         folder: folder.to_path_buf(),
         epsilon: 1e-8,
         most: 12,
         threads: 1,
         time: Duration::from_secs(60),
+        enough_after: None,
         seed: Some(1),
     }
 }
@@ -582,6 +588,403 @@ fn an_unknown_squash_is_refused_before_any_work() {
         let refused = judged(&scan, &Control::default(), |_, _| panic!("no work"));
         assert!(matches!(refused, Err(Error::Invalid(_))), "{refused:?}");
     }
+}
+
+/// Scores a call at a time with the function in it, which gets what each creature has
+/// for a squash at each neuron. `limit` is the longest that a call may take.
+struct Together<F> {
+    limit: Option<Duration>,
+    judge: F,
+}
+
+impl<F> EvaluateTogether for Together<F>
+where
+    F: Fn(&[Vec<String>]) -> Result<Option<Batch>, Error>,
+{
+    fn limit(&self) -> Option<Duration> {
+        self.limit
+    }
+
+    fn measure(
+        &self,
+        creatures: &mut dyn Iterator<Item = String>,
+        _: &dyn Fn() -> bool,
+    ) -> Result<Option<Batch>, Error> {
+        let squashes = creatures.map(|text| {
+            let creature = Creature::from_json(&text).expect("the creature is valid");
+            let neurons = creature.structure().neurons.iter();
+            neurons
+                .map(|neuron| neuron.squash.clone().unwrap_or_default())
+                .collect()
+        });
+        (self.judge)(&squashes.collect::<Vec<_>>())
+    }
+}
+
+/// Runs `scan` with so many creatures in a call of `judge`. The best score is -1.
+fn judged_together<F>(
+    scan: &Scan,
+    control: &Control,
+    size: usize,
+    limit: Option<Duration>,
+    judge: F,
+) -> Result<Found, Error>
+where
+    F: Fn(&[Vec<String>]) -> Result<Option<Batch>, Error>,
+{
+    let design = Design {
+        evaluator: &Judge(|_: &Creature, _: &mut dyn FnMut() -> bool| {
+            panic!("the other scorer has the work")
+        }),
+        control,
+        cost_of_growth: 0.0,
+        best_score: -1.0,
+    };
+    scan.run_together(&design, &Together { limit, judge }, size)
+}
+
+/// An answer with an error for each creature.
+fn errors(errors: impl IntoIterator<Item = f64>) -> Result<Option<Batch>, Error> {
+    let results = errors.into_iter();
+    let results = results.map(|error| Ok(Measured { error, records: 1 }));
+    Ok(Some(Batch::Scored(results.collect(), Cohort::Hosted)))
+}
+
+/// The neuron of a row that has the squash, if one does.
+fn place_of(squashes: &[String], squash: &str) -> Option<usize> {
+    squashes.iter().position(|name| name == squash)
+}
+
+#[test]
+fn many_in_a_call_keep_the_best_of_the_whole_scan() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let scan = Scan {
+        most: 2,
+        ..simple(row_of(7), folder.path())
+    };
+    let control = Control::default();
+    let (sizes, most_files) = (RefCell::new(vec![]), Cell::new(0));
+    let found = judged_together(&scan, &control, 3, None, |creatures| {
+        sizes.borrow_mut().push(creatures.len());
+        most_files.set(most_files.get().max(count_files(folder.path())));
+        // The later the neuron, the better. The last creature of all is the worst.
+        errors(
+            creatures
+                .iter()
+                .map(|squashes| match place_of(squashes, "GELU") {
+                    Some(at) => 0.5 - at as f64 / 100.0,
+                    None => 1.0,
+                }),
+        )
+    });
+    let found = found.expect("the scan works");
+    // The creature as it is comes with the first call.
+    assert_eq!(sizes.into_inner(), [4, 3, 1]);
+    assert_eq!((found.tested, found.failed, found.unscored), (7, 0, 0));
+    assert!(!found.timed_out && !found.had_enough);
+    let best: Vec<_> = found.improvements.iter().map(|one| &*one.uuid).collect();
+    assert_eq!(best, ["hidden-6", "hidden-5"]);
+    assert!(most_files.get() <= 2);
+    assert_eq!(count_files(folder.path()), 2);
+    for improvement in &found.improvements {
+        let text = fs::read_to_string(&improvement.path).expect("the file is there");
+        let written = Creature::from_json(&text).expect("it is valid");
+        let score: f64 = (written.tags().get("score").expect("a score"))
+            .parse()
+            .expect("a number");
+        assert!((score - improvement.score).abs() < 1e-12);
+        assert_eq!(
+            hidden_neurons(&written)
+                .iter()
+                .filter(|(_, name)| name == "GELU")
+                .count(),
+            1
+        );
+    }
+    assert_eq!(found.calls.made, 3);
+    assert_eq!(found.calls.hosted, 3);
+    assert!(found.calls.fell_back.is_empty());
+    assert_eq!(control.take_progress(), Some((7, 7)));
+}
+
+#[test]
+fn many_in_a_call_find_what_one_at_a_time_does() {
+    let [one, many] = [(); 2].map(|()| tempfile::tempdir().expect("a folder"));
+    let error_of = |squashes: &[String]| {
+        let error = |(at, name): (usize, &String)| match name.as_str() {
+            "GELU" => 0.1 * (at as f64 - 1.5),
+            "Swish" => 0.07 * (at as f64 - 3.0),
+            _ => 0.0,
+        };
+        1.0 + squashes.iter().enumerate().map(error).sum::<f64>()
+    };
+    let scan = |folder: &TempDir| Scan {
+        alternatives: vec!["Swish".to_string(), "TANH".to_string(), "Mish".to_string()],
+        outputs: true,
+        ..simple(row_of(4), folder.path())
+    };
+    let alone = judged(&scan(&one), &Control::default(), |creature, _| {
+        let squashes = creature.structure().neurons.iter();
+        let squashes = squashes.map(|neuron| neuron.squash.clone().unwrap_or_default());
+        Ok(Some(error_of(&squashes.collect::<Vec<_>>())))
+    });
+    let together = judged_together(&scan(&many), &Control::default(), 3, None, |creatures| {
+        errors(creatures.iter().map(|squashes| error_of(squashes)))
+    });
+    let [alone, together] = [alone, together].map(|found| found.expect("the scan works"));
+    assert_eq!(
+        (alone.tested, alone.failed),
+        (together.tested, together.failed)
+    );
+    let named = |found: &Found| {
+        let named = found.improvements.iter();
+        let mut named: Vec<_> = named
+            .map(|one| (one.uuid.clone(), one.squash.clone(), one.score.to_bits()))
+            .collect();
+        named.sort_unstable();
+        named
+    };
+    assert!(!named(&alone).is_empty());
+    assert!(named(&alone).iter().any(|(_, squash, _)| squash == "Swish"));
+    assert_eq!(named(&alone), named(&together));
+    let files = |folder: &TempDir| {
+        let files = fs::read_dir(folder.path()).expect("the folder is there");
+        let mut files: Vec<_> = files
+            .map(|file| {
+                let path = file.expect("a file").path();
+                (
+                    path.file_name().map(ToOwned::to_owned),
+                    fs::read(&path).expect("it can be read"),
+                )
+            })
+            .collect();
+        files.sort_unstable();
+        files
+    };
+    assert_eq!(files(&one), files(&many));
+}
+
+#[test]
+fn output_neurons_get_their_turn_when_asked() {
+    for outputs in [false, true] {
+        let folder = tempfile::tempdir().expect("a folder");
+        let scan = Scan {
+            outputs,
+            ..simple(row_of(2), folder.path())
+        };
+        let found = judged_together(&scan, &Control::default(), 8, None, |creatures| {
+            errors(
+                creatures
+                    .iter()
+                    .map(|squashes| match place_of(squashes, "GELU") {
+                        Some(2) => 0.5,
+                        _ => 1.0,
+                    }),
+            )
+        });
+        let found = found.expect("the scan works");
+        assert_eq!(found.tested, if outputs { 3 } else { 2 });
+        let better: Vec<_> = found.improvements.iter().map(|one| &*one.uuid).collect();
+        assert_eq!(better, if outputs { vec!["output-0"] } else { vec![] });
+    }
+}
+
+#[test]
+fn a_change_has_to_beat_the_same_creature_by_the_same_measure() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let scan = simple(row_of(3), folder.path());
+    // The caller's score is from another measure, which finds all of them worse.
+    let found = judged_together(&scan, &Control::default(), 2, None, |creatures| {
+        errors(
+            creatures
+                .iter()
+                .map(|squashes| match place_of(squashes, "GELU") {
+                    Some(1) => 0.5,
+                    _ => 0.75,
+                }),
+        )
+    });
+    let found = found.expect("the scan works");
+    assert_eq!(found.improvements.len(), 1);
+    assert_eq!(found.improvements[0].uuid, "hidden-1");
+}
+
+#[test]
+fn enough_time_and_an_improvement_end_the_scan() {
+    for (enough_after, helps, turns) in [
+        (Some(Duration::ZERO), true, 2),
+        (Some(Duration::ZERO), false, 6),
+        (Some(Duration::from_secs(60)), true, 6),
+        (None, true, 6),
+    ] {
+        let folder = tempfile::tempdir().expect("a folder");
+        let scan = Scan {
+            enough_after,
+            alternatives: vec!["Swish".to_string()],
+            ..simple(row_of(6), folder.path())
+        };
+        let error = if helps { 0.5 } else { 1.0 };
+        let (control, tried) = (Control::default(), Cell::new(0));
+        let found = judged_together(&scan, &control, 2, None, |creatures| {
+            errors(creatures.iter().map(|squashes| {
+                if place_of(squashes, "GELU").is_some() {
+                    tried.set(tried.get() + 1);
+                    return error;
+                }
+                1.0
+            }))
+        });
+        let found = found.expect("the scan works");
+        assert_eq!(tried.get(), turns, "{enough_after:?} {helps}");
+        assert_eq!(found.had_enough, turns < 6);
+        assert!(!found.timed_out);
+        // Those that were found still get their alternatives.
+        let alternatives = if helps { turns } else { 0 };
+        assert_eq!(found.tested, turns + alternatives);
+
+        // One at a time it is the same, and each neuron has its alternatives at once.
+        let folder = tempfile::tempdir().expect("a folder");
+        let scan = Scan {
+            folder: folder.path().to_path_buf(),
+            ..scan
+        };
+        let found = judged(&scan, &Control::default(), |creature, _| {
+            let squash = hidden_neurons(creature);
+            let helps = helps && squash.iter().any(|(_, name)| name == "GELU");
+            Ok(Some(if helps { 0.5 } else { 1.0 }))
+        });
+        let found = found.expect("the scan works");
+        assert_eq!(found.had_enough, turns < 6);
+        assert_eq!(found.improvements.is_empty(), !helps);
+    }
+}
+
+#[test]
+fn a_call_that_takes_too_long_ends_the_scan_and_keeps_what_is_found() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let (control, calls) = (Control::default(), Cell::new(0));
+    let scan = simple(row_of(6), folder.path());
+    let limit = Some(Duration::from_secs(60));
+    let found = judged_together(&scan, &control, 2, limit, |creatures| {
+        calls.set(calls.get() + 1);
+        if calls.get() == 2 {
+            return Ok(Some(Batch::Late));
+        }
+        let of = |squashes: &Vec<String>| place_of(squashes, "GELU").map_or(1.0, |_| 0.5);
+        errors(creatures.iter().map(of))
+    });
+    let found = found.expect("that is no mistake");
+    assert_eq!((found.tested, found.failed, found.unscored), (2, 0, 2));
+    assert!(found.timed_out);
+    assert_eq!(found.improvements.len(), 2);
+    assert_eq!(count_files(folder.path()), 2);
+    assert_eq!(calls.get(), 2, "nothing starts after that");
+    assert_eq!(found.calls.made, 2);
+}
+
+#[test]
+fn no_call_starts_that_would_end_too_late() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let scan = Scan {
+        time: Duration::from_millis(250),
+        ..simple(row_of(6), folder.path())
+    };
+    let control = Control::default();
+    let slow = |creatures: &[Vec<String>]| {
+        std::thread::sleep(Duration::from_millis(150));
+        let of = |squashes: &Vec<String>| place_of(squashes, "GELU").map_or(1.0, |_| 0.5);
+        errors(creatures.iter().map(of))
+    };
+    let found = judged_together(&scan, &control, 3, None, slow).expect("the scan works");
+    assert!(found.timed_out);
+    assert_eq!((found.calls.made, found.tested), (1, 3));
+    assert_eq!(found.improvements.len(), 3);
+
+    // The first call is made whatever there is of time, for nothing is known of it.
+    let scan = Scan {
+        time: Duration::from_millis(50),
+        folder: folder.path().join("other"),
+        ..scan
+    };
+    let found = judged_together(&scan, &control, 6, None, slow).expect("the scan works");
+    assert_eq!((found.calls.made, found.tested), (1, 6));
+    assert!(!found.timed_out, "every neuron had its turn");
+}
+
+#[test]
+fn a_refused_creature_is_counted_and_a_broken_scorer_ends_the_scan() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let scan = simple(row_of(4), folder.path());
+    let found = judged_together(&scan, &Control::default(), 9, None, |creatures| {
+        let results = creatures
+            .iter()
+            .map(|squashes| match place_of(squashes, "GELU") {
+                Some(1) => Err("compile: it is broken".to_string()),
+                Some(2) => Ok(Measured {
+                    error: f64::NAN,
+                    records: 1,
+                }),
+                Some(_) => Ok(Measured {
+                    error: 0.5,
+                    records: 1,
+                }),
+                None => Err("the creature as it is, too".to_string()),
+            });
+        let fell_back = Cohort::FellBack("too few".to_string());
+        Ok(Some(Batch::Scored(results.collect(), fell_back)))
+    });
+    let found = found.expect("the scan goes on");
+    assert_eq!((found.tested, found.failed), (3, 1));
+    assert_eq!(found.failures[0].uuid, "hidden-1");
+    let cause = found.failures[0].cause.to_string();
+    assert!(cause.contains("it is broken"), "{cause}");
+    assert_eq!(found.improvements.len(), 2);
+    assert_eq!(found.calls.hosted, 0);
+    assert_eq!(found.calls.fell_back, [("too few".to_string(), 1)]);
+
+    let broken = judged_together(&scan, &Control::default(), 2, None, |_| {
+        Err(Error::Analysis("no data".to_string()))
+    });
+    let cause = broken.expect_err("nothing can be scored").to_string();
+    assert_eq!(cause, "no data");
+}
+
+#[test]
+fn a_stop_ends_a_scan_with_many_in_a_call() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let (control, calls) = (Control::default(), Cell::new(0));
+    let scan = simple(row_of(4), folder.path());
+    let stopped = judged_together(&scan, &control, 2, None, |creatures| {
+        calls.set(calls.get() + 1);
+        if calls.get() == 2 {
+            control.stop("the test is over");
+            return Ok(None);
+        }
+        let of = |squashes: &Vec<String>| place_of(squashes, "GELU").map_or(1.0, |_| 0.5);
+        errors(creatures.iter().map(of))
+    });
+    let cause = stopped.expect_err("a stop is an error").to_string();
+    assert!(cause.contains("the test is over"), "{cause}");
+    assert_eq!(count_files(folder.path()), 2, "the files stay");
+}
+
+#[test]
+fn neurons_that_may_not_change_are_not_in_a_call() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut creature = row_of(3);
+    creature
+        .set_neuron_frozen("hidden-1", true)
+        .expect("there is such a neuron");
+    let control = Control::default();
+    let scan = simple(creature, folder.path());
+    let found = judged_together(&scan, &control, 1, None, |creatures| {
+        let of = |squashes: &Vec<String>| place_of(squashes, "GELU").map_or(1.0, |_| 0.5);
+        errors(creatures.iter().map(of))
+    });
+    let found = found.expect("the scan works");
+    assert_eq!((found.tested, found.calls.made), (2, 2), "no call is empty");
+    let about = "Neuron hidden-1 cannot adopt GELU: ";
+    assert!(said(&control).iter().any(|line| line.starts_with(about)));
 }
 
 fn known(squashes: &[(&str, &str)]) -> Vec<(String, String)> {

@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 use neat_core::Creature;
-use neat_core::score::{ScoreError, calculate_score, compute_score_components};
+use neat_core::score::{ScoreComponents, ScoreError, calculate_score, compute_score_components};
 use rust_scorer::cost::CostKind;
 use rust_scorer::one_creature::{Memory, mean_error};
 
@@ -16,7 +16,7 @@ use crate::Error;
 use crate::js_text::number;
 
 /// The error of a creature whose outputs are not finite.
-const WORST_ERROR: f64 = 9_007_199_254_740_991.0;
+pub(crate) const WORST_ERROR: f64 = 9_007_199_254_740_991.0;
 
 /// Says how well a creature does.
 pub trait Evaluate: Sync {
@@ -153,10 +153,34 @@ impl Scoring<'_> {
 /// The score of `creature` with this mean `error`, less `cost_of_growth` for each
 /// neuron and synapse.
 pub(crate) fn score_of(creature: &Creature, error: f64, cost_of_growth: f64) -> Result<f64, Error> {
-    let refused =
-        |cause: ScoreError| Error::Analysis(format!("a creature cannot be given a score: {cause}"));
-    let structure = creature.structure();
-    let components = compute_score_components(structure).map_err(refused)?;
-    let version = structure.semantic_version.as_deref();
-    calculate_score(error, &components, cost_of_growth, version).map_err(refused)
+    Extent::of(creature)?.score(error, cost_of_growth)
+}
+
+/// What a creature loses score for besides its error. It is small, where a creature is
+/// not.
+pub(crate) struct Extent {
+    components: ScoreComponents,
+    version: Option<String>,
+}
+
+impl Extent {
+    pub(crate) fn of(creature: &Creature) -> Result<Self, Error> {
+        let structure = creature.structure();
+        Ok(Self {
+            components: compute_score_components(structure).map_err(no_score)?,
+            version: structure.semantic_version.clone(),
+        })
+    }
+
+    /// The score of that creature with this mean `error`, less `cost_of_growth` for each
+    /// neuron and synapse.
+    pub(crate) fn score(&self, error: f64, cost_of_growth: f64) -> Result<f64, Error> {
+        let version = self.version.as_deref();
+        calculate_score(error, &self.components, cost_of_growth, version).map_err(no_score)
+    }
+}
+
+#[expect(clippy::needless_pass_by_value, reason = "it is for `map_err`")]
+fn no_score(cause: ScoreError) -> Error {
+    Error::Analysis(format!("a creature cannot be given a score: {cause}"))
 }

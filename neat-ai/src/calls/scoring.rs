@@ -8,16 +8,18 @@
 
 use std::path::Path;
 
-use neat_core::JsonValue;
+use neat_core::{Creature, JsonValue};
 use rust_scorer::cost::CostKind;
 
 use super::cycle::output_weights;
 use super::design::score;
 use super::{Answer, Request, lines, object};
 use crate::Error;
+use crate::design::ProgramScorer;
 use crate::discovery::log::Log;
 use crate::evolve::cost;
 use crate::evolve::fitness::{Entrant, Fitness, Scored};
+use crate::evolve::scorer_program::Task;
 use crate::options::{Environment, Racing, RustScorer, Value};
 
 /// Answers with the mean `error` of the creature over the records. It is text, for
@@ -89,8 +91,8 @@ pub(super) fn generation(request: &Request, go_on: &dyn Fn() -> bool) -> Answer 
     ])
 }
 
-/// The rules that both calls share.
-struct Rules<'a> {
+/// What the calls that may use the scorer that is a program of its own share.
+pub(super) struct Rules<'a> {
     data: &'a Path,
     cost: CostKind,
     output_weights: Option<Vec<f32>>,
@@ -101,7 +103,7 @@ struct Rules<'a> {
 }
 
 impl<'a> Rules<'a> {
-    fn read(request: &Request<'a>) -> Result<Self, Error> {
+    pub(super) fn read(request: &Request<'a>) -> Result<Self, Error> {
         let options = |name| {
             let options = request.optional(name);
             options.map_or(Value::Undefined, Value::from_json)
@@ -119,6 +121,17 @@ impl<'a> Rules<'a> {
             temporary: request.optional_text("temporary")?.map_or(data, Path::new),
             racing: Racing::read(&options("racing"))?,
         })
+    }
+
+    /// The scorer that is a program of its own, for creatures like `creature`.
+    pub(super) fn program(&self, creature: &Creature) -> Result<ProgramScorer<'_>, Error> {
+        let task = Task {
+            data: self.data,
+            cost: self.cost,
+            output_weights: self.output_weights.as_deref(),
+        };
+        let (program, folder) = (&self.program, self.temporary);
+        ProgramScorer::find(program, task, folder, creature, self.feedback_loop)
     }
 
     /// How to score one creature.
@@ -152,7 +165,7 @@ fn one(scored: &Scored) -> JsonValue {
     ])
 }
 
-fn count(count: usize) -> JsonValue {
+pub(super) fn count(count: usize) -> JsonValue {
     JsonValue::Number(count as f64)
 }
 

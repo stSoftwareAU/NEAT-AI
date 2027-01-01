@@ -1,7 +1,8 @@
 //! Intelligent design: gives neurons another squash and keeps what helps.
 //!
 //! - [`Scan`] tries one squash on every hidden neuron, one neuron at a time, and
-//!   writes each creature that scores better to a file.
+//!   writes each creature that scores better to a file. [`Scan::run_together`] scores
+//!   many of them in one call of a scorer that is a program of its own.
 //! - [`Design::combine`] puts all that a scan found into one creature.
 //! - [`Design::change`] gives neurons the squashes that are already known to suit
 //!   them, and [`knowledge`] says which those are.
@@ -12,7 +13,9 @@
 mod combine;
 pub mod knowledge;
 mod output;
+mod program;
 mod scan;
+mod together;
 
 use neat_core::{Creature, SquashTrialError, ValidateOptions};
 
@@ -21,7 +24,9 @@ use crate::discovery::scoring::{Evaluate, Score, Scoring};
 use crate::discovery::search::Control;
 use crate::js_text::{number, to_precision};
 
-pub use scan::{Failure, Found, Improvement, Scan};
+pub use program::ProgramScorer;
+pub use scan::{Calls, Failure, Found, Improvement, Scan};
+pub use together::EvaluateTogether;
 
 /// The tag that says what became of a neuron or a creature here.
 const TAG: &str = "intelligentDesign";
@@ -47,13 +52,7 @@ impl Design<'_> {
         creature: &mut Creature,
         go_on: &mut dyn FnMut() -> bool,
     ) -> Result<Option<Score>, Error> {
-        let options = ValidateOptions {
-            forward_only: creature.structure().forward_only,
-            ..ValidateOptions::default()
-        };
-        creature
-            .validate(&options)
-            .map_err(|cause| Error::Analysis(format!("a changed creature is broken: {cause}")))?;
+        check(creature)?;
         let scoring = Scoring {
             name: "Intelligent design",
             evaluator: self.evaluator,
@@ -62,9 +61,8 @@ impl Design<'_> {
             cost_of_growth: self.cost_of_growth,
         };
         let found = scoring.score(creature, go_on)?;
-        if let Some(Score { error, score }) = found {
-            creature.tags_mut().set("score", &number(score));
-            creature.tags_mut().set("error", &number(error));
+        if let Some(score) = found {
+            tag(creature, score);
         }
         Ok(found)
     }
@@ -95,6 +93,24 @@ impl Design<'_> {
         let better = to_precision(score - self.best_score, 3);
         format!("score: {} improved by {better}", to_precision(score, 6))
     }
+}
+
+/// Says whether a changed creature still works.
+fn check(creature: &Creature) -> Result<(), Error> {
+    let options = ValidateOptions {
+        forward_only: creature.structure().forward_only,
+        ..ValidateOptions::default()
+    };
+    creature
+        .validate(&options)
+        .map(drop)
+        .map_err(|cause| Error::Analysis(format!("a changed creature is broken: {cause}")))
+}
+
+/// Says in the tags of `creature` how well it does.
+fn tag(creature: &mut Creature, Score { error, score }: Score) {
+    creature.tags_mut().set("score", &number(score));
+    creature.tags_mut().set("error", &number(error));
 }
 
 /// Whether `cause` says that a neuron has its squash already, or may not lose it. Then

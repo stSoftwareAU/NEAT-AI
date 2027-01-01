@@ -91,4 +91,5 @@ export {
 export type {
   ImproveSquashOptions,
   ImproveSquashResult,
+  SquashScorer,
 } from "@intelligentDesign/ImproveSquash.ts";

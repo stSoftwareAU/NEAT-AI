@@ -7,6 +7,10 @@
 
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
+import {
+  rustScorerFolder,
+  rustScorerVariables,
+} from "@config/RustScorerConfig.ts";
 import { longCall } from "@discovery/LongCall.ts";
 import { callNeatAiAboutAsync } from "@utils/NeatAiLibrary.ts";
 import { alternativeSquashes } from "@intelligentDesign/AlternativeSquashes.ts";
@@ -20,6 +24,13 @@ interface Improvement extends Omit<BestNeuronSquash, "score"> {
   /** Text, because JSON has no infinity. */
   score: string;
 }
+
+/**
+ * What scores the changed creatures: the Rust library, each on a thread of its own, or
+ * the `rust_scorer` program, many in a call. `rustScorer` in the NEAT options and its
+ * environment variables say where the program is and how long a call may take.
+ */
+export type SquashScorer = "library" | "program";
 
 /**
  * Options for squash improvement scanning.
@@ -37,7 +48,10 @@ export interface ImproveSquashOptions {
   bestScore: number;
   /** NEAT options for scoring */
   options?: NeatOptions;
-  /** Maximum number of improvements to find before stopping (default: 12) */
+  /**
+   * Maximum number of improvements to find before stopping (default: 12). With
+   * `scorer: "program"` every neuron gets its turn, and the best so many stay.
+   */
   maxImprovements?: number;
   /** Maximum neurons to try at a time, when that is less than `cpuCount` */
   maxPending?: number;
@@ -56,6 +70,25 @@ export interface ImproveSquashOptions {
 
   /** How many neurons to try at a time (default: one per CPU core) */
   cpuCount?: number;
+
+  /** Whether to try the output neurons too, and not only the hidden ones (default: false) */
+  includeOutputs?: boolean;
+
+  /**
+   * After so many milliseconds, no other neuron gets its turn once there is an
+   * improvement (default: every neuron gets its turn)
+   */
+  enoughAfterMs?: number;
+
+  /**
+   * What scores the changed creatures (default: "library"). With a lot of training
+   * data the "program" reads it less often. `cpuCount` and `maxPending` then count for
+   * nothing.
+   */
+  scorer?: SquashScorer;
+
+  /** How many creatures the program gets in a call at most (default: 64) */
+  batchSize?: number;
 }
 
 /**
@@ -86,6 +119,34 @@ export interface ImproveSquashResult {
   duration: number;
   /** Whether the scan was terminated early due to timeout */
   timedOut: boolean;
+  /** Whether it ended early because of `enoughAfterMs` */
+  hadEnough: boolean;
+  /**
+   * Number of changed creatures in a call of the program that took longer than it may.
+   * They are not in `attempted`.
+   */
+  unscored: number;
+  /** The calls of the program */
+  scorerCalls: {
+    /** How many there were */
+    made: number;
+    /** The time they took together in milliseconds */
+    ms: number;
+    /** In how many of them it worked out only once what the creatures have in common */
+    hosted: number;
+    /** Why it did not in others, and in how many */
+    fallbacks: { reason: string; calls: number }[];
+  };
+}
+
+/** What the Rust library needs to have the program score. */
+function programFields(options: NeatOptions = {}) {
+  return {
+    // `strict` was once one of the settings, and saying no to it is refused.
+    rustScorer: { ...options.rustScorer, strict: undefined },
+    env: rustScorerVariables(),
+    temporary: rustScorerFolder(),
+  };
 }
 
 /**
@@ -96,8 +157,12 @@ export interface ImproveSquashResult {
  * A file is there whole or not at all, and what is found stays when the time runs
  * out. A creature that cannot be scored is counted in `failed`.
  *
+ * With `scorer: "program"` no call starts that would not end in time, by the slowest so
+ * far, and a call that takes longer than it may ends the scan.
+ *
  * @throws DiscoveryError when a file cannot be written or there is no training
- *   data, and TopologyError when a squash does not exist.
+ *   data, TopologyError when a squash does not exist, and ScorerStrictError when the
+ *   program fails.
  */
 export async function scanForSquashImprovements(
   options: ImproveSquashOptions,
@@ -106,7 +171,10 @@ export async function scanForSquashImprovements(
   const start = Date.now();
   const scan = (run: string) =>
     callNeatAiAboutAsync<
-      & Pick<ImproveSquashResult, "tested" | "failed" | "errors" | "timedOut">
+      & Omit<
+        ImproveSquashResult,
+        "improvements" | "attempted" | "improved" | "duration"
+      >
       & { improvements: Improvement[] }
     >("design.scan", options.creature, {
       run,
@@ -120,6 +188,11 @@ export async function scanForSquashImprovements(
       most: Math.min(options.maxImprovements ?? 12, Number.MAX_SAFE_INTEGER),
       threads: Math.min(cpuCount, options.maxPending ?? cpuCount),
       time: options.timeoutMs ?? 60 * 60 * 1000,
+      outputs: options.includeOutputs,
+      enoughAfter: options.enoughAfterMs,
+      ...(options.scorer === "program"
+        ? { ...programFields(options.options), batch: options.batchSize ?? 64 }
+        : {}),
       seed: seedForElsewhere(),
     });
   const { answer: found } = await longCall(scan, {
@@ -149,6 +222,7 @@ export async function scanForSquashImprovements(
  * @param dataDir - Directory containing scoring data
  * @param bestScore - The score of the original creature
  * @param options - NEAT options for scoring
+ * @param scorer - What scores the combined creature
  */
 export async function combineImprovements(
   originalCreature: CreatureExport,
@@ -156,6 +230,7 @@ export async function combineImprovements(
   dataDir: string,
   bestScore: number,
   options: NeatOptions = {},
+  scorer: SquashScorer = "library",
 ): Promise<{ creature: CreatureExport; message: string }> {
   const combine = (run: string) =>
     callNeatAiAboutAsync<{ message: string }>(
@@ -173,6 +248,7 @@ export async function combineImprovements(
           }),
         ),
         bestScore: `${bestScore}`,
+        ...(scorer === "program" ? programFields(options) : {}),
       },
     );
   const { answer: { message }, creatures } = await longCall(combine);

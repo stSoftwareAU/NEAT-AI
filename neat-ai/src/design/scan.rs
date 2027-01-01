@@ -1,7 +1,7 @@
 //! Looking for the neurons that do better with another squash.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::thread;
@@ -18,13 +18,15 @@ use crate::random::{Numbers, shuffle};
 /// How many failures a scan says more of than that they happened.
 const MOST_FAILURES: usize = 25;
 
-/// Tries a squash on the hidden neurons of a creature that have another one.
+/// Tries a squash on the neurons of a creature that have another one.
 #[derive(Debug, Clone)]
 pub struct Scan {
     /// The creature to improve.
     pub creature: Creature,
     /// The squash to try.
     pub target: String,
+    /// Whether the output neurons get their turn too, and not only the hidden ones.
+    pub outputs: bool,
     /// The squashes to try next on a neuron that does better with the target.
     pub alternatives: Vec<String>,
     /// Where the improved creatures go.
@@ -38,6 +40,9 @@ pub struct Scan {
     pub threads: usize,
     /// How long to look.
     pub time: Duration,
+    /// How long to look when there is an improvement by then. No other neuron gets its
+    /// turn after that.
+    pub enough_after: Option<Duration>,
     /// Where the random order starts from. Without it every scan has its own.
     pub seed: Option<u32>,
 }
@@ -83,16 +88,39 @@ pub struct Found {
     pub failures: Vec<Failure>,
     /// Whether time ran out before every neuron had its turn.
     pub timed_out: bool,
+    /// Whether it ended before that because it had looked for [`Scan::enough_after`] and
+    /// had found something.
+    pub had_enough: bool,
+    /// How many changed creatures were in a call of the scorer that took too long. They
+    /// are not among those that failed, for nothing is known of them.
+    pub unscored: usize,
+    /// The calls of the scorer that is a program of its own.
+    pub calls: Calls,
+}
+
+/// The calls of a scorer that is a program of its own.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Calls {
+    /// How many there were.
+    pub made: usize,
+    /// How long they took together.
+    pub time: Duration,
+    /// In how many of them the scorer worked out only once what the creatures have in
+    /// common.
+    pub hosted: usize,
+    /// Why it could not in others, and in how many.
+    pub fell_back: Vec<(String, usize)>,
 }
 
 /// One scan while it runs.
 struct Run<'a> {
     scan: &'a Scan,
     design: &'a Design<'a>,
-    deadline: Option<Instant>,
+    from: Instant,
     /// The neurons to try, by their place in the creature.
     neurons: Vec<usize>,
     timed_out: AtomicBool,
+    had_enough: AtomicBool,
     improved: AtomicUsize,
     /// The score of the creature as it is. See [`Run::beats_the_creature`].
     unchanged: OnceLock<f64>,
@@ -116,34 +144,58 @@ impl Scan {
     /// scored is counted. Each improvement is in its file before the scan goes on, so
     /// it is there whatever happens next. A file that cannot be written ends the scan.
     pub fn run(&self, design: &Design) -> Result<Found, Error> {
-        for squash in std::iter::once(&self.target).chain(&self.alternatives) {
-            parse_squash_name(squash).map_err(|cause| Error::invalid(cause.to_string()))?;
-        }
-        let listed = self.creature.structure().neurons.iter().enumerate();
-        let listed = listed.filter(|(_, neuron)| {
-            neuron.neuron_type == "hidden" && neuron.squash.as_deref() != Some(&self.target)
-        });
-        let mut neurons: Vec<_> = listed.map(|(place, _)| place).collect();
+        let neurons = self.neurons(design)?;
         if neurons.is_empty() {
-            design.control.say(
-                "Intelligent design skipped — no hidden neurons to scan for squash improvements",
-            );
             return Ok(Found::default());
         }
-        let numbers = Numbers::new(self.seed);
-        shuffle(&mut neurons, &mut || numbers.next());
         let run = Run {
             scan: self,
             design,
-            deadline: Instant::now().checked_add(self.time),
+            from: Instant::now(),
             neurons,
             timed_out: AtomicBool::new(false),
+            had_enough: AtomicBool::new(false),
             improved: AtomicUsize::new(0),
             unchanged: OnceLock::new(),
             broken: OnceLock::new(),
             tally: Mutex::default(),
         };
         run.all()
+    }
+
+    /// The neurons to try, by their place in the creature and in a random order.
+    pub(super) fn neurons(&self, design: &Design) -> Result<Vec<usize>, Error> {
+        for squash in std::iter::once(&self.target).chain(&self.alternatives) {
+            parse_squash_name(squash).map_err(|cause| Error::invalid(cause.to_string()))?;
+        }
+        let listed = self.creature.structure().neurons.iter().enumerate();
+        let listed = listed.filter(|(_, neuron)| {
+            let has_turn = match neuron.neuron_type.as_str() {
+                "hidden" => true,
+                "output" => self.outputs,
+                _ => false,
+            };
+            has_turn && neuron.squash.as_deref() != Some(&self.target)
+        });
+        let mut neurons: Vec<_> = listed.map(|(place, _)| place).collect();
+        if neurons.is_empty() {
+            let kind = if self.outputs { "" } else { "hidden " };
+            design.control.say(format!(
+                "Intelligent design skipped — no {kind}neurons to scan for squash improvements"
+            ));
+        }
+        let numbers = Numbers::new(self.seed);
+        shuffle(&mut neurons, &mut || numbers.next());
+        Ok(neurons)
+    }
+
+    /// Whether it has looked long enough, now that there is an improvement.
+    pub(super) fn is_enough(&self, looked: Duration) -> bool {
+        self.enough_after.is_some_and(|enough| looked >= enough)
+    }
+
+    pub(super) fn is_better(&self, score: f64, best: f64) -> bool {
+        score - best > self.epsilon
     }
 }
 
@@ -156,6 +208,7 @@ impl Run<'_> {
                 && let at = next.fetch_add(1, Ordering::Relaxed)
                 && let Some(&place) = self.neurons.get(at)
                 && self.go_on()
+                && !self.has_enough()
             {
                 match self.neuron(place) {
                     Ok(Some(better)) => results[at].set(better).expect("each has one turn"),
@@ -188,11 +241,22 @@ impl Run<'_> {
             failed: tally.failed,
             failures: tally.failures,
             timed_out,
+            had_enough: self.had_enough.into_inner(),
+            ..Found::default()
         })
     }
 
+    fn has_enough(&self) -> bool {
+        let enough =
+            self.improved.load(Ordering::Relaxed) > 0 && self.scan.is_enough(self.from.elapsed());
+        if enough {
+            self.had_enough.store(true, Ordering::Relaxed);
+        }
+        enough
+    }
+
     fn go_on(&self) -> bool {
-        if self.deadline.is_some_and(|end| Instant::now() >= end) {
+        if self.from.elapsed() >= self.scan.time {
             self.timed_out.store(true, Ordering::Relaxed);
         }
         !self.timed_out.load(Ordering::Relaxed)
@@ -213,7 +277,10 @@ impl Run<'_> {
         if !self.is_better(score, self.design.best_score) || !self.beats_the_creature(score) {
             return Ok(None);
         }
-        let mut best = self.keep(&creature, uuid, &previous, &scan.target, score)?;
+        let keep = |creature: &Creature, previous: &str, squash: &str, score: Score| {
+            (self.design).keep(&scan.folder, creature, uuid, previous, squash, score.score)
+        };
+        let mut best = keep(&creature, &previous, &scan.target, score)?;
         self.improved.fetch_add(1, Ordering::Relaxed);
         for squash in &scan.alternatives {
             if *squash == scan.target || Some(squash) == neuron.squash.as_ref() {
@@ -227,12 +294,10 @@ impl Run<'_> {
                 continue;
             };
             if self.is_better(score, best.score) {
-                let better = self.keep(&creature, uuid, &previous, squash, score)?;
+                let better = keep(&creature, &previous, squash, score)?;
                 let old = std::mem::replace(&mut best, better).path;
                 if old != best.path {
-                    let fail =
-                        |cause| Error::file(&old, "remove a creature that was beaten", cause);
-                    fs::remove_file(&old).map_err(fail)?;
+                    remove(&old)?;
                 }
             }
         }
@@ -240,7 +305,7 @@ impl Run<'_> {
     }
 
     fn is_better(&self, score: Score, best: f64) -> bool {
-        score.score - best > self.scan.epsilon
+        self.scan.is_better(score.score, best)
     }
 
     /// Whether `score` is better than that of the creature as it is, by the same
@@ -271,7 +336,7 @@ impl Run<'_> {
         let previous = match substitute(&mut creature, uuid, squash) {
             Ok(previous) => previous,
             Err(cause) => {
-                self.refused(uuid, squash, &cause);
+                self.design.refused(uuid, squash, &cause);
                 return None;
             }
         };
@@ -303,35 +368,55 @@ impl Run<'_> {
             }
         }
     }
+}
 
-    fn refused(&self, uuid: &str, squash: &str, cause: &SquashTrialError) {
+impl Design<'_> {
+    /// Says that the neuron `uuid` keeps its squash.
+    pub(super) fn refused(&self, uuid: &str, squash: &str, cause: &SquashTrialError) {
         let text = format!("Neuron {uuid} cannot adopt {squash}: {cause}, skipping.");
-        self.design.control.say(text);
+        self.control.say(text);
     }
 
     /// Writes an improved creature to its file.
-    fn keep(
+    pub(super) fn keep(
         &self,
+        folder: &Path,
         creature: &Creature,
         uuid: &str,
         previous: &str,
         squash: &str,
-        score: Score,
+        score: f64,
     ) -> Result<Improvement, Error> {
         let message = format!(
             "Neuron {} {previous} -> {squash}, {}",
             output::short(uuid),
-            self.design.improved(score.score)
+            self.improved(score)
         );
-        self.design.control.say(message.as_str());
-        let path = output::path(&self.scan.folder, squash, uuid);
+        self.control.say(message.as_str());
+        let path = output::path(folder, squash, uuid);
         output::write(&path, creature)?;
         Ok(Improvement {
             uuid: uuid.to_string(),
             squash: squash.to_string(),
-            score: score.score,
+            score,
             path,
             message,
         })
+    }
+}
+
+/// Removes the file of a creature that did not stay among the best.
+pub(super) fn remove(path: &Path) -> Result<(), Error> {
+    let fail = |cause| Error::file(path, "remove a creature that was beaten", cause);
+    fs::remove_file(path).map_err(fail)
+}
+
+impl Found {
+    /// Counts a changed creature that has no score.
+    pub(super) fn fail(&mut self, failure: impl FnOnce() -> Failure) {
+        self.failed += 1;
+        if self.failures.len() < MOST_FAILURES {
+            self.failures.push(failure());
+        }
     }
 }
