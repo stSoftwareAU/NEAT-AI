@@ -198,11 +198,11 @@ synapses — are extensions beyond the standard NEAT algorithm. See
 
 16. **Markov Chain Monte Carlo (MCMC) Mutation Acceptance**: Uses the
     [Metropolis-Hastings](https://en.wikipedia.org/wiki/Metropolis%E2%80%93Hastings_algorithm)
-    criterion for mutation acceptance. Instead of unconditionally accepting all
-    mutations, worse-fitness moves are accepted with a probability that
-    decreases as temperature cools — enabling the population to escape local
-    optima early and converge later. The ancestor of temperature-scaled
-    acceptance _in a search algorithm_ is
+    criterion to keep weights and biases small. A mutation that only moves
+    weights or biases and makes them larger on average is undone by chance, more
+    often as the temperature cools. The creature's error plays no part. Every
+    other mutation is kept. The ancestor of temperature-scaled acceptance _in a
+    search algorithm_ is
     [Kirkpatrick, Gelatt & Vecchi 1983, simulated annealing](./docs/comparison/REFERENCES.md#-markov-chain-monte-carlo-mcmc).
     Includes adaptive temperature tuning toward a ~23.4% acceptance rate — a
     heuristic borrowed from Roberts et al. 1997, whose optimal-scaling result is
