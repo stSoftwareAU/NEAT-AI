@@ -30,8 +30,8 @@ networks.
    mapping and weight freezing.
 10. **Comprehensive regularisation**: dropout, L1/L2 weight & bias decay, sparse
     training, neuron pruning, and cost-of-growth penalty.
-11. **MCMC exploration/exploitation**: Metropolis-Hastings acceptance with
-    adaptive temperature tuning.
+11. **MCMC limit on weight growth**: Metropolis-Hastings acceptance of larger
+    weights, with adaptive temperature tuning.
 12. **Resilient long-running training**: graceful WASM panic recovery and
     forward-only topology enforcement enable robust multi-day runs.
 13. **Advanced inter-species breeding**: input-weight crossover, subgraph
@@ -97,11 +97,10 @@ networks.
    the mitigation is future work, not present — see
    [A holdout no optimiser can see](./FUTURE_WORK.md#2--a-holdout-no-optimiser-can-see).
 9. **Diversity loss from accept-only optimisation**: NEAT-AI itself hedges
-   against this — MCMC acceptance occasionally takes a worse creature,
-   speciation and fitness sharing keep sub-populations alive, and reheating is
-   diversity-aware. The sibling Rust optimisers (Forests, Ockham, Lamarck,
-   Rebase) do not: each is greedy hill-climbing on a single incumbent and only
-   ever accepts an improvement.
+   against this — speciation and fitness sharing keep sub-populations alive. The
+   sibling Rust optimisers (Forests, Ockham, Lamarck, Rebase) do not: each is
+   greedy hill-climbing on a single incumbent and only ever accepts an
+   improvement.
    [Whitley, Gordon & Mathias (1994)](./REFERENCES.md#-lamarckian-and-baldwinian-evolution)
    measured exactly this trade-off for Lamarckian search — faster convergence,
    earlier loss of diversity — so it is a known property of the deployment

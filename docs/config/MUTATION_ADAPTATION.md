@@ -65,16 +65,27 @@ Pass as `plateauDetection` in options.
 
 Issue #2199: Markov Chain Monte Carlo (MCMC) acceptance applies the
 [Metropolis–Hastings](https://en.wikipedia.org/wiki/Metropolis%E2%80%93Hastings_algorithm)
-criterion to mutation acceptance. Instead of unconditionally accepting all
-mutations, worse-fitness moves are accepted with a probability that decreases as
-temperature cools. This enables the population to escape local optima early in
-evolution and converge to precise solutions later.
+criterion to how large weights and biases grow. A mutation that only moves them,
+and makes them larger on average, is accepted with a probability that decreases
+as temperature cools. Every other mutation is accepted.
+
+> [!IMPORTANT]
+> **The creature's error plays no part**
+> ([#4683](https://github.com/stSoftwareAU/NEAT-AI/issues/4683)). A mutation
+> that halves the error can be undone because it raised a weight, and one that
+> ruins the creature is kept when it lowered one. Scoring happens later, for the
+> whole generation.
 
 The acceptance probability follows:
 
 ```
-P(accept) = min(1, exp(-deltaCost / temperature))
+P(accept) = min(1, exp(-deltaPenalty / temperature))
 ```
+
+`deltaPenalty` is the change in the mean penalty of all weights and biases. One
+between -1 and 1 costs nothing. Above that it costs `log10(size) / 12`, so a
+weight that grows from 1 to 10 in a creature with 50 weights and biases adds
+0.0017 to the mean.
 
 Temperature follows an exponential cooling schedule with adaptive tuning (Issue
 #2201) that adjusts temperature toward the theoretically optimal acceptance rate
@@ -99,20 +110,19 @@ Pass as `mcmc` in options.
 
 **How it works:**
 
-- **Improving mutations** (lower cost) are always accepted.
-- **Worsening mutations** are accepted with probability
-  `exp(-deltaCost / temperature)`.
+- **Mutations that don't raise the penalty** are always accepted.
+- **Mutations that raise it** are accepted with probability
+  `exp(-deltaPenalty / temperature)`.
 - **Topology mutations** (add/remove nodes or connections) are always accepted
-  unconditionally, since discrete structural changes do not lend themselves to
-  continuous cost comparison.
+  unconditionally.
 - **Adaptive tuning** (Issue #2201): after each generation, the smoothed
   acceptance rate is compared to the target. If acceptance is too high the
   temperature decreases; if too low it increases.
 
 > [!TIP]
 > MCMC works well alongside plateau detection. Plateau detection adjusts _how
-> much_ mutation happens, while MCMC temperature adjusts _which_ mutations
-> stick. Enable both for a robust exploration/exploitation balance.
+> much_ mutation happens, while MCMC temperature adjusts _how large_ the weights
+> may grow.
 
 ### 🌡️ What the temperature actually means
 
@@ -122,33 +132,32 @@ what unit the temperature is measured in. The cooling schedule
 in all three modes, so **a temperature tuned under one mode does not carry over
 to another**.
 
-| Mode              | Value fed to `exp(-δ / T)`                                           | Temperature is measured in | Fixed `T` still means the same thing when…                                |
-| ----------------- | -------------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------- |
-| `"absolute"`      | the raw `post − pre` weight/bias penalty delta                       | cost-function units        | never — the corpus, the cost function and convergence all move it         |
-| `"groupRelative"` | `delta / (cohortStd + eps)`, clipped to `±advantageClip`             | cohort standard deviations | the cost function is rescaled, but not when the cohort's spread collapses |
-| `"rankShaped"`    | the proposal's quantile in `(0, 1)` among recent worsening proposals | quantile units             | always — only the ordering of proposals is used                           |
+| Mode              | Value fed to `exp(-δ / T)`                                                         | Temperature is measured in                 | Fixed `T` still means the same thing when…                                          |
+| ----------------- | ---------------------------------------------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `"absolute"`      | the raw `post − pre` weight/bias penalty delta                                     | penalty units                              | the creature has as many weights and biases: with more of them, one counts for less |
+| `"groupRelative"` | `delta / (cohortStd + eps)`, clipped to `±advantageClip`                           | standard deviations of the cohort's scores | never — the delta is a penalty and the spread is one of scores                      |
+| `"rankShaped"`    | the proposal's quantile in `(0, 1)` among recent proposals that raised the penalty | quantile units                             | always — only the ordering of proposals is used                                     |
 
 `"rankShaped"` (Issue #3909) is the
 [Salimans et al. 2017](https://arxiv.org/abs/1703.03864) rank transform: raw
 magnitudes are replaced by ranks within the cohort before they are used. Because
 only the ordering survives, one freak proposal cannot dominate and the schedule
 means the same thing at every stage of a run. The same argument underpins
-CMA-ES's rank-μ update (Hansen & Ostermeier 2001), so this is well-trodden
-ground in the evolutionary-algorithm literature.
+CMA-ES's rank-μ update (Hansen & Ostermeier 2001).
 
 Practical notes for `"rankShaped"`:
 
-- **Improving proposals are still accepted unconditionally.** Only worsening
-  proposals are ranked, and only against other worsening proposals — otherwise
-  every worsening move would sit at the top of a mostly-improving distribution.
-- **`T` is now readable.** A proposal at the median of recent damage (`q ≈ 0.5`)
-  is accepted with probability `exp(-0.5 / T)`: about 61% at `T = 1.0`, 8% at
-  `T = 0.2`, effectively never at `T = 0.01`. `reheatFactor` moves the schedule
-  by the same interpretable amount whatever the corpus is doing.
+- **Proposals that don't raise the penalty are still accepted unconditionally.**
+  Only the others are ranked, and only against each other.
+- **`T` is now readable.** A proposal of middling growth (`q ≈ 0.5`) is accepted
+  with probability `exp(-0.5 / T)`: about 61% at `T = 1.0`, 8% at `T = 0.2`,
+  effectively never at `T = 0.01`. `reheatFactor` moves the schedule by the same
+  interpretable amount whatever the corpus is doing.
 - **The ranking cohort spans generations.** One generation only proposes
   `populationSize × mutationRate` weight/bias mutations, so the window
   (`rankShapingWindow`, default 128) is carried on the run's MCMC state. Until
-  it fills, a worsening proposal shapes to the no-information value `0.5`.
+  it fills, a proposal that raises the penalty shapes to the no-information
+  value `0.5`.
 - **Parent selection follows the mode.** As with `"groupRelative"`, the
   cohort-relative ranking replaces raw fitness for mother selection —
   `"rankShaped"` uses centred ranks in `[-0.5, +0.5]` instead of the z-score.
@@ -158,9 +167,9 @@ Practical notes for `"rankShaped"`:
 ```mermaid
 flowchart LR
     P["Proposal<br/>post − pre penalty"] --> S{"mcmcAdvantageMode"}
-    S -- "absolute" --> A["δ = raw delta<br/>(cost units)"]
+    S -- "absolute" --> A["δ = raw delta<br/>(penalty units)"]
     S -- "groupRelative" --> G["δ = delta / cohortStd<br/>(std units)"]
-    S -- "rankShaped" --> R["δ = rank among recent<br/>worsening proposals<br/>(quantile units)"]
+    S -- "rankShaped" --> R["δ = rank among recent<br/>raised penalties<br/>(quantile units)"]
     A --> MH["exp(−δ / T)"]
     G --> MH
     R --> MH
@@ -171,20 +180,27 @@ flowchart LR
     W -.->|"reference cohort"| R
 ```
 
-**Measured** on a synthetic convergence harness, since removed (population 32,
-500 iterations, 12 seeded trials). Higher mean score is better; the cost-scale
-sweep multiplies the whole objective while holding the temperature curriculum
-fixed:
+**Measured** with six seeds each: 200 records with twelve inputs, 60 creatures,
+300 generations, no training. The temperature goes from the first number down to
+a hundredth of it.
 
-| Mode              | mean score | acceptance | mean score at ×1 / ×1 000 / ×1 000 000 |
-| ----------------- | ---------- | ---------- | -------------------------------------- |
-| `"absolute"`      | −0.151315  | 0.832      | −0.151315 / −0.089692 / −0.089687      |
-| `"groupRelative"` | −0.111894  | 0.709      | −0.111894 / −0.111894 / −0.111894      |
-| `"rankShaped"`    | −0.093585  | 0.501      | −0.093585 / −0.093585 / −0.093585      |
+| Mode              | Temperature | Mutations put to the rule | Undone | Median error |
+| ----------------- | ----------- | ------------------------- | ------ | ------------ |
+| off               |             |                           |        | 0.0449       |
+| `"absolute"`      | 1           | 19,693                    | 1      | 0.0433       |
+| `"absolute"`      | 0.001       | 19,549                    | 942    | 0.0457       |
+| `"groupRelative"` | 1           | 19,291                    | 149    | 0.0476       |
+| `"groupRelative"` | 0.001       | 19,475                    | 1,364  | 0.0452       |
+| `"rankShaped"`    | 1           | 19,289                    | 1,469  | 0.0543       |
+| `"rankShaped"`    | 0.001       | 19,574                    | 1,429  | 0.0576       |
 
-The `"absolute"` row moves when the objective is rescaled — its acceptance rate
-falls from 83% to 41% for the same schedule — which is exactly the coupling rank
-shaping removes.
+- **With the default mode and temperatures the option does next to nothing.**
+  For an effect, choose `"rankShaped"`, or start `"absolute"` at 0.001 or less.
+- **No setting lowered the error here.** The differences are smaller than those
+  between seeds. The largest weight of the best creature didn't get smaller
+  either: most mutations cost nothing, and those are always kept.
+- **The target acceptance rate of 23.4% is out of reach** for the same reason.
+  So the tuning only pushes the temperature down to `minTemperature`.
 
 ## 🧬 Identity-initialised structural mutation
 
