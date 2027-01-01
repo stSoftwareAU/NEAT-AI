@@ -54,8 +54,7 @@ jobs:
       # for the rest of the job, where PR-controlled code could read it.
       - name: Check out the submitted PR revision
         if: github.event_name == 'pull_request'
-        # actions/checkout@v6.0.2
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha }}
@@ -64,8 +63,7 @@ jobs:
       # Manual runs use the dispatch revision without any PR input.
       - name: Check out the dispatched revision
         if: github.event_name == 'workflow_dispatch'
-        # actions/checkout@v6.0.2
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -235,8 +233,7 @@ jobs:
 
       - name: Upload Fix Patch
         if: steps.check_changes.outputs.has_changes == 'true'
-        # actions/upload-artifact@v7.0.1
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: quality-fix-patch
           path: ${{ runner.temp }}/change.patch
@@ -263,8 +260,7 @@ jobs:
 
     steps:
       - name: Checkout Code
-        # actions/checkout@v6.0.2
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.ref || github.ref }}

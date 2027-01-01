@@ -7,10 +7,10 @@
  * auto-raised PR.
  *
  * The window is deno.json's `minimumDependencyAge`, which `deno outdated`
- * reads by itself and which exempts @stsoftware/* (test/ci/RenovateQuarantine.ts
- * holds both). The `--minimum-dependency-age` flag replaces that policy,
+ * reads by itself and which exempts @stsoftware/* (Issue #3667). The `--minimum-dependency-age` flag replaces that policy,
  * exemption included, so our own fixes would wait too
- * (NEAT-AI-Backpropagation#261). These tests fail if the workflow passes it.
+ * (NEAT-AI-Backpropagation#261). These tests hold the policy and fail if the
+ * workflow passes the flag.
  */
 
 import { assert, assertEquals } from "@std/assert";
@@ -39,6 +39,29 @@ Deno.test(
         "run: deno outdated --update --latest",
         "a --minimum-dependency-age flag replaces deno.json's policy, 0 lifting " +
           "the external quarantine and any other value holding @stsoftware/* back",
+      );
+    }
+  },
+);
+
+Deno.test(
+  "deno.json declares the native minimumDependencyAge window (Issue #3667)",
+  async () => {
+    const { minimumDependencyAge: window } = JSON.parse(
+      await Deno.readTextFile(join(REPO_ROOT, "deno.json")),
+    ) as { minimumDependencyAge?: { age?: string; exclude?: string[] } };
+    assertEquals(
+      window?.age,
+      "P1D",
+      'minimumDependencyAge.age must be the ISO-8601 one-day window "P1D", so ' +
+        "a bare `deno outdated --update` inherits the quarantine — " +
+        '"24 hours" is rejected by `deno check`',
+    );
+    for (const expected of ["jsr:@stsoftware/*", "npm:@stsoftware/*"]) {
+      assert(
+        window?.exclude?.includes(expected),
+        `minimumDependencyAge.exclude must contain "${expected}" so internal ` +
+          "stSoftwareAU deps update immediately (0h quarantine)",
       );
     }
   },

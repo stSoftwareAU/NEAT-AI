@@ -30,8 +30,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout repository
-        # actions/checkout@v6.0.2
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           # create-pull-request pushes with its own token.
           persist-credentials: false
@@ -46,8 +45,7 @@ jobs:
       # core's scripts/family-pins.sh. Run from a pinned release, so this
       # repository keeps no copy.
       - name: Checkout NEAT-AI-core v0.51.1
-        # actions/checkout@v6.0.2
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           repository: stSoftwareAU/NEAT-AI-core
           ref: ec5e9e9832084e98d9a6fc9463d366418091b389
@@ -68,8 +66,7 @@ jobs:
           git diff --stat -- Cargo.lock
 
       - name: Create Pull Request
-        # peter-evans/create-pull-request@v8.1.1
-        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1
+        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8.1.1
         with:
           # A pull request opened with GITHUB_TOKEN starts no checks, so use the
           # organisation's token where it is set.
