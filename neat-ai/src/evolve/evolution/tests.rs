@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use neat_core::{JsonValue, find_bin_files, read_training_dir};
+use neat_core::{JsonValue, MutationOperator, find_bin_files, read_training_dir};
 use tempfile::TempDir;
 
 use super::*;
@@ -30,6 +30,7 @@ fn asked(data: &Path, more: &str) -> (Setup, Creature) {
         gpu: Gpu::Missing("none in a test".to_owned()),
         start: now(),
         colours: Colours(false),
+        creatures: Ok(Vec::new()),
     };
     (setup, Creature::from_json(&creature).unwrap())
 }
@@ -489,4 +490,46 @@ fn a_run_that_the_caller_scores_has_no_outputs_to_weigh() {
         refused.to_string().contains("Remove outputWeights"),
         "{refused}"
     );
+}
+
+/// A run on the options of a Rust program, as [`Setup::new`] reads them.
+fn from_options(options: &str) -> Setup {
+    Setup::new(options.parse().unwrap(), Judge::Caller)
+}
+
+#[test]
+fn a_rust_program_gives_operators_dna_and_creatures_with_its_options() {
+    let first = Creature::new(2, 1, &mut || 0.25).unwrap();
+    let options = format!(
+        r#"{{"mutation": ["MOD_BIAS"], "CRISPRs": [{{"id": "gene"}}], "creatures": [{}]}}"#,
+        first.to_json().unwrap()
+    );
+    let first = Creature::from_json(&first.to_json().unwrap()).unwrap();
+    let setup = from_options(&options);
+    assert_eq!(setup.operators.operators, [MutationOperator::ModifyBias]);
+    assert_eq!(setup.dna.len(), 1);
+    assert_eq!(setup.dna[0].get("id").as_text(), Some("gene"));
+    assert_eq!(setup.creatures.unwrap(), [first]);
+
+    let usual = from_options("{}");
+    assert_eq!(usual.operators.operators, Operators::usual().operators);
+    assert!(usual.dna.is_empty() && usual.creatures.unwrap().is_empty());
+}
+
+#[test]
+fn a_run_does_not_start_with_a_list_that_is_not_right() {
+    for (options, why) in [
+        (r#"{"mutation": "MOD_BIAS"}"#, "mutation must be a list"),
+        (r#"{"mutation": ["NOISE"]}"#, "no mutation called 'NOISE'"),
+        (r#"{"CRISPRs": {"id": "gene"}}"#, "CRISPRs must be a list"),
+        (r#"{"creatures": [{}]}"#, "one of 'creatures'"),
+        (
+            r#"{"squashBudget": {"squashWeights": {"TANH": 2}}}"#,
+            "squashBudget.squashWeights is not supported",
+        ),
+    ] {
+        let first = Creature::new(2, 1, &mut || 0.25).unwrap();
+        let refused = Evolution::start(from_options(options), first, Vec::new()).unwrap_err();
+        assert!(refused.to_string().contains(why), "{refused}");
+    }
 }
