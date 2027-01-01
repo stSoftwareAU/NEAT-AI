@@ -275,7 +275,8 @@ fn key(synapse: &SynapseExport) -> SynapseKey {
 /// weight of 0. Answers with those synapses.
 ///
 /// With `forward_only` a synapse that would run backwards in `to` stays out. A
-/// constant that gets a synapse becomes the hidden neuron it is in `from`.
+/// constant that gets a synapse becomes the hidden neuron it is in `from`, listed
+/// after the constants that are left.
 fn add_missing(
     from: &CreatureExport,
     to: &mut CreatureExport,
@@ -315,6 +316,10 @@ fn add_missing(
             neuron.neuron_type = "hidden".to_string();
         }
     }
+    // The sort is stable, and a constant hears nothing, so every synapse still
+    // goes the way it did.
+    to.neurons
+        .sort_by_key(|neuron| neuron.neuron_type != "constant");
     added
 }
 
