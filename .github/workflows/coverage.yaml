@@ -101,8 +101,7 @@ jobs:
         uses: ./.github/actions/neat-ai-library
 
       - name: Upload the library
-        # actions/upload-artifact@v7.0.1 — Node 24 runtime (Issue #2767)
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: neat-ai-lib
           path: |
@@ -172,8 +171,7 @@ jobs:
         uses: ./.github/actions/setup-neat
 
       - name: Download libneat_ai
-        # actions/download-artifact@v8.0.1 — Node 24 runtime (Issue #2767)
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: neat-ai-lib
           path: ${{ runner.temp }}/neat-ai-lib
@@ -371,8 +369,7 @@ jobs:
 
       - name: Upload shard artifact
         if: ${{ always() }}
-        # actions/upload-artifact@v7.0.1 — Node 24 runtime (Issue #2767)
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: shard-${{ matrix.shard }}
           path: |
@@ -447,9 +444,7 @@ jobs:
 
       - name: Download shard artifacts
         if: ${{ env.RUN_COVERAGE == 'true' }}
-        # actions/download-artifact@v8.0.1 — Node 24 runtime (clears Node 20
-        # deprecation warning; matches the Node 24 upload-artifact pins above).
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           pattern: shard-*
           merge-multiple: true
@@ -525,8 +520,7 @@ jobs:
 
       - name: Upload test timings
         if: ${{ env.RUN_COVERAGE == 'true' && !cancelled() && steps.merge_junit.outputs.junit_exists == 'true' }}
-        # actions/upload-artifact@v7.0.1 — Node 24 runtime (Issue #2767)
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: test-timings
           path: test-timings.json
@@ -534,8 +528,7 @@ jobs:
 
       - name: Upload consolidated test results
         if: ${{ env.RUN_COVERAGE == 'true' && !cancelled() && steps.merge_junit.outputs.junit_exists == 'true' }}
-        # actions/upload-artifact@v7.0.1 — Node 24 runtime (Issue #2767)
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: test-results
           path: junit.xml
@@ -544,8 +537,7 @@ jobs:
       - name: Publish Test Results
         if: ${{ env.RUN_COVERAGE == 'true' && !cancelled() && steps.merge_junit.outputs.junit_exists == 'true' }}
         continue-on-error: true
-        # EnricoMi/publish-unit-test-result-action@v2.23.0
-        uses: EnricoMi/publish-unit-test-result-action@c950f6fb443cb5af20a377fd0dfaa78838901040
+        uses: EnricoMi/publish-unit-test-result-action@c950f6fb443cb5af20a377fd0dfaa78838901040 # v2.23.0
         with:
           files: junit.xml
           check_name: Test Results
@@ -556,9 +548,7 @@ jobs:
 
       - name: Upload test results to Codecov
         if: ${{ env.RUN_COVERAGE == 'true' && !cancelled() && steps.merge_junit.outputs.junit_exists == 'true' }}
-        # codecov/codecov-action@v6.0.1 — bumps internal actions/github-script
-        # to v8.0.0 which runs on node24 (resolves issue #2768).
-        uses: codecov/codecov-action@e79a6962e0d4c0c17b229090214935d2e33f8354
+        uses: codecov/codecov-action@e79a6962e0d4c0c17b229090214935d2e33f8354 # v6.0.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: junit.xml
@@ -608,9 +598,7 @@ jobs:
 
       - name: Upload coverage to Codecov
         if: ${{ env.RUN_COVERAGE == 'true' && hashFiles('.coverage.lcov') != '' }}
-        # codecov/codecov-action@v6.0.1 — bumps internal actions/github-script
-        # to v8.0.0 which runs on node24 (resolves issue #2768).
-        uses: codecov/codecov-action@e79a6962e0d4c0c17b229090214935d2e33f8354
+        uses: codecov/codecov-action@e79a6962e0d4c0c17b229090214935d2e33f8354 # v6.0.1
         with:
           files: .coverage.lcov
           token: ${{ secrets.CODECOV_TOKEN }}

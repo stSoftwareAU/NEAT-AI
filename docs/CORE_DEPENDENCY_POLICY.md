@@ -236,7 +236,7 @@ The Vibe Coder worker invokes [`./bump-deps.sh`](../bump-deps.sh) before
   passed as `--minimum-dependency-age`, which replaces the policy below,
   exemption included.
 
-Where the 24h window is set (Issue #3667):
+Where each wait is set (Issue #3667):
 
 - `deno.json` `minimumDependencyAge` applies to every `deno outdated --update`,
   in the scripts, the weekly workflow or by hand:
@@ -248,17 +248,15 @@ Where the 24h window is set (Issue #3667):
   }
   ```
 
-- `renovate.json` sets `minimumReleaseAge: "24 hours"` for the ecosystems
-  Renovate manages (GitHub Actions in particular, which `bump-deps.sh` never
-  touches), disables Renovate's `deno` manager so it cannot race the
-  script-gated path, and exempts `stSoftwareAU/*` at 0h. Security bumps are
-  unaffected: Renovate exempts `vulnerabilityAlerts` from `minimumReleaseAge`.
+- `.github/dependabot.yml` `cooldown` applies to GitHub Actions, which
+  `bump-deps.sh` never touches. It holds a new external release for seven days,
+  exempts `stSoftwareAU/*`, and never holds a security update. Gate test:
+  [`test/ci/DependabotConfig.ts`](../test/ci/DependabotConfig.ts).
 
 - A tool installed by a workflow `run:` step (`npm install -g <pkg>`) is not a
-  manifest, so no manager embargoes it — a floating install runs whatever the
-  registry serves that minute. Pin those installs to an **exact** version; the
-  `customManagers` regex entry in `renovate.json` brings them back under the 24h
-  window (Issue #3951). Gate test:
+  manifest, so nothing embargoes or updates it — a floating install runs
+  whatever the registry serves that minute. Pin those installs to an **exact**
+  version and bump them by hand (Issue #3951). Gate test:
   [`test/ci/MarkdownLintInstallPin.ts`](../test/ci/MarkdownLintInstallPin.ts).
 
 After bumping, the script runs a two-phase audit gate (a curated WASM smoke

@@ -36,8 +36,7 @@ jobs:
       # pushes back or fetches private submodules, so the persisted
       # credential is unnecessary and keeping it on disk only widens the
       # blast radius of a compromised step.
-      # actions/checkout@v6.0.2
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           # Issue #4373 — full history and tags, so the version gate can find
           # the commit tagged v<version> and diff the package contents against it.
@@ -164,8 +163,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      # actions/checkout@v6.0.2
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
 
@@ -179,8 +177,8 @@ jobs:
       # Issue #3668: pinned and sandboxed, not `-A npm:@cyclonedx/cdxgen`.
       #
       # The pin makes every upgrade a reviewable diff instead of a silent
-      # `latest` resolution from the npm registry on each run. Renovate does not
-      # manage specifiers inside a `run:` block, so bump this by hand.
+      # `latest` resolution from the npm registry on each run. Dependabot does
+      # not read specifiers inside a `run:` block, so bump this by hand.
       #
       # The permission set is the minimum a `-t deno` run needs, verified
       # locally: read (the repo plus cdxgen's own files in DENO_DIR), write
@@ -205,8 +203,7 @@ jobs:
       # Pinned per github-actions-audit (SCR-ACTIONS-PIN): 40-char commit SHA,
       # not a moving tag. Same release as coverage.yaml's upload-artifact.
       - name: Upload SBOM
-        # actions/upload-artifact@v7.0.1 — Node 24 runtime (Issue #2767)
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: sbom
           path: sbom.cdx.json
@@ -231,8 +228,7 @@ jobs:
       contents: write
     steps:
       - name: Create GitHub Release
-        # softprops/action-gh-release@v3.0.0 (node24 runtime)
-        uses: softprops/action-gh-release@b4309332981a82ec1c5618f44dd2e27cc8bfbfda
+        uses: softprops/action-gh-release@b4309332981a82ec1c5618f44dd2e27cc8bfbfda # v3.0.0
         with:
           tag_name: v${{ needs.publish.outputs.version }}
           name: Release v${{ needs.publish.outputs.version }}

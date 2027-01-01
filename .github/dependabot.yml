@@ -1,36 +1,55 @@
-# Dependabot keeps this repository's pinned NEAT-AI-core actions and workflows
-# current (NEAT-AI-core#1081, Issue #4404).
+# Dependabot raises the updates of every GitHub Action this repository pins.
+# `cargo-upgrade.yml` and `deno-outdated.yml` move the packages, so here `cargo`
+# is registered for security updates only. A security update comes as soon as
+# its advisory does, and every other external release waits out the `cooldown`.
 #
-# `.github/workflows/markdown-lint.yml` and `semgrep.yml` call NEAT-AI-core's
-# Markdown lint and Semgrep actions, and `deno-pin-sync.yml` calls its reusable
-# Deno pin sync workflow. Each is pinned to a core commit SHA, with the core release that
-# SHA is in a trailing comment. The `github-actions` updater rewrites both when
-# core publishes a newer release, so they follow core instead of drifting until
-# someone edits the SHA by hand.
-#
-# Only NEAT-AI-core is allowed here: the other actions keep their existing
-# pins, and this file adds no other update stream.
+# `test/ci/DependabotConfig.ts` holds this file to that policy.
 version: 2
 
 updates:
-  - package-ecosystem: "github-actions"
-    # `/` is where the updater looks for `.github/workflows/`.
+  - package-ecosystem: "cargo"
     directory: "/"
     schedule:
       interval: "weekly"
       day: "monday"
       time: "06:00"
       timezone: "Etc/UTC"
-    allow:
-      - dependency-name: "stSoftwareAU/NEAT-AI-core*"
+    # Zero switches off version updates and leaves security updates on. Two
+    # movers would race over `Cargo.lock`.
+    open-pull-requests-limit: 0
+    cooldown:
+      default-days: 7
+
+  # NEAT-AI-core's shared actions and workflow included (NEAT-AI-core#1081,
+  # Issue #4404). Each pin is a commit SHA, and a comment after it that ends in
+  # the exact release moves with it.
+  - package-ecosystem: "github-actions"
+    directories:
+      # `/` is where the updater looks for `.github/workflows/`.
+      - "/"
+      - "/.github/actions/*"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
     # stSoftwareAU modules have no cooldown: a new release is how a fix reaches
-    # this repository (NEAT-AI-Backpropagation#261). Semgrep's
-    # `dependabot-missing-cooldown` rule needs the block and its seven days,
-    # which bind only an external action, should one ever be allowed above. The
-    # pattern is case-sensitive.
+    # this repository (NEAT-AI-Backpropagation#261). The pattern is
+    # case-sensitive.
     cooldown:
       default-days: 7
       exclude:
         - "stSoftwareAU/*"
+    # Each of these is pinned in more than one place that must move together.
+    groups:
+      actions-cache:
+        patterns:
+          - "actions/cache/*"
+      codeql-action:
+        patterns:
+          - "github/codeql-action/*"
+      setup-deno:
+        patterns:
+          - "denoland/setup-deno"
     commit-message:
       prefix: "ci"

@@ -31,8 +31,7 @@ jobs:
       issues: write
     steps:
       - name: Checkout repository
-        # actions/checkout@v6.0.2
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           # The checkout credential is not needed, so do not leave it in
           # .git/config where a later step could read it.
