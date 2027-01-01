@@ -82,7 +82,7 @@ alternative is modern gradient-free search, scored honestly in
 | Gradient training (backprop)       | ❌ None                | ✅ Extension                      | ✅ Core                 |
 | Memetic evolution                  | ❌                     | ✅ Extension                      | ❌                      |
 | Error-guided structural Discovery  | ❌ Random mutation     | ✅ Extension (GPU)                | ❌                      |
-| MCMC mutation acceptance           | ❌ Accepts all         | ✅ Extension                      | ❌                      |
+| MCMC limit on weight growth        | ❌ Accepts all         | ✅ Extension                      | ❌                      |
 | Synthetic synapses (densification) | ❌                     | ✅ Extension                      | n/a (already dense)     |
 | Extensible inputs (UUID-keyed)     | ❌ Integer innovations | ✅ Extension                      | ❌ Retrain from scratch |
 | Distributed / island evolution     | ❌ Single-machine      | ✅ Extension                      | 🟡 Data/model parallel  |

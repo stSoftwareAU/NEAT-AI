@@ -125,8 +125,9 @@ parenthetical (Creature, Squash) has no literature equivalent to name.
   variant.
 - **MCMC acceptance** — applying the
   [Metropolis–Hastings](https://en.wikipedia.org/wiki/Metropolis%E2%80%93Hastings_algorithm)
-  criterion to mutation acceptance: worsening mutations are accepted with a
-  temperature-dependent probability, helping early escape from local optima.
+  criterion to the size of weights and biases: a mutation that makes them larger
+  on average is kept with a temperature-dependent probability, and every other
+  mutation is always kept. The creature's error plays no part.
 - **Rank shaping** — replacing a raw fitness or cost magnitude with its rank
   within the cohort before that number drives a decision, from
   [Salimans et al. 2017](https://arxiv.org/abs/1703.03864). Only the ordering
