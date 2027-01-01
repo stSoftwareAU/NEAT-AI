@@ -29,7 +29,7 @@ concurrency:
   cancel-in-progress: true
 
 # Least-privilege GITHUB_TOKEN scopes (Issue #2706). The scan only reads the
-# repository and fails the job on findings; it never writes.
+# repository and fails the job on findings. Only `track` writes, and only issues.
 permissions:
   contents: read
 
@@ -64,3 +64,57 @@ jobs:
         # on any known advisory. A registry that fails to answer fails the scan
         # too: --ignore-registry-errors is deliberately not passed.
         run: deno audit
+
+  track:
+    name: Track known advisories
+    # A run by hand from another branch would track that branch's lockfile.
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout repository
+        # actions/checkout@v6.0.2
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+
+      - name: Verify Ubuntu advisory package floors
+        id: ubuntu_security_floors
+        timeout-minutes: 4
+        shell: bash
+        run: bash .github/scripts/ensure-ubuntu-security-floors.sh
+
+      # The fleet's tracker, from one reviewed commit of a public repository.
+      - name: Checkout the advisory tracker
+        # actions/checkout@v6.0.2
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          repository: stSoftwareAU/VibeCoder
+          ref: 127b2f7daa9443a93753da9e7109a63c486cbcec
+          persist-credentials: false
+          path: vibecoder
+
+      - name: Setup Deno
+        # denoland/setup-deno@v2.0.4
+        uses: denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282
+        with:
+          deno-version-file: .deno-version
+
+      # Keeps one open issue per advisory and package in the committed
+      # lockfile, and closes it once the advisory no longer applies
+      # (Issue #4671).
+      - name: Track advisories
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          deno run --frozen --config vibecoder/worker/deno/deno.json \
+            --lock=vibecoder/worker/deno/deno.lock \
+            --allow-net=api.osv.dev,registry.npmjs.org,raw.githubusercontent.com \
+            --allow-run=gh --allow-read --allow-env \
+            vibecoder/worker/deno/mod.ts advisory-track \
+            --repo "$REPO" --locks deno.lock

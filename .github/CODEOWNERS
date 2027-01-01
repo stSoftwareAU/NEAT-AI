@@ -33,4 +33,5 @@
 # covered here.
 /build.sh            @stSoftwareAU/developers
 /scripts/            @stSoftwareAU/developers
+/.github/scripts/    @stSoftwareAU/developers
 /deno.json           @stSoftwareAU/developers
