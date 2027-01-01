@@ -1,5 +1,6 @@
-//! Whether a change of weights and biases is kept: a better one always, a worse one
-//! by chance, and less often as the run cools (Metropolis-Hastings).
+//! Whether a change of weights and biases is kept: one that makes them smaller always,
+//! one that makes them larger by chance, and less often as the run cools
+//! (Metropolis-Hastings). What it does to the score plays no part.
 
 use std::collections::{HashMap, VecDeque};
 
