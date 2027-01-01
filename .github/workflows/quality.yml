@@ -178,10 +178,10 @@ jobs:
       # bundle matches deno.json's neatCore.rev. Shared with coverage.yaml, bench.yaml and
       # publish.yml via the local composite action (Issue #3608), so the
       # setup-deno pin and the `./build.sh --verify-only` policy live in one
-      # file. Its steps run files of the repository, so this must follow the
-      # checkout above.
+      # file. Local `uses: ./…` actions load from the workspace, so this must
+      # follow the checkout above.
       - name: Setup Deno and sync WASM package
-        uses: $/.github/actions/setup-neat
+        uses: ./.github/actions/setup-neat
 
       # Note: dep bumps flow through the scheduled
       # `.github/workflows/deno-outdated.yml` workflow, which raises a

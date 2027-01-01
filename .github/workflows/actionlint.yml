@@ -64,9 +64,8 @@ jobs:
         run: gh extension install github/gh-actions-lock --pin v0.5.1
         env:
           GH_TOKEN: ${{ github.token }}
-      # It follows `$/` references, so the remote steps of this repository's own
-      # composite actions count too.
+      # Include remote steps reached through local composite actions.
       - name: Verify workflow dependency lockfile
-        run: gh actions-lock --verify --no-narrow
+        run: bash scripts/actions-lock.sh --verify --no-narrow
         env:
           GH_TOKEN: ${{ github.token }}

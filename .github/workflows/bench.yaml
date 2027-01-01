@@ -59,7 +59,7 @@ jobs:
 
       # Shared preamble — Deno 2.x plus the WASM pin check (Issue #3608).
       - name: Setup Deno and sync WASM package
-        uses: $/.github/actions/setup-neat
+        uses: ./.github/actions/setup-neat
 
       - name: Run benchmark smoke pass
         run: |
@@ -93,11 +93,11 @@ jobs:
 
       # Shared preamble — Deno 2.x plus the WASM pin check (Issue #3608).
       - name: Setup Deno and sync WASM package
-        uses: $/.github/actions/setup-neat
+        uses: ./.github/actions/setup-neat
 
       # The harness evolves, which needs this repository's own library.
       - name: Build libneat_ai
-        uses: $/.github/actions/neat-ai-library
+        uses: ./.github/actions/neat-ai-library
 
       - name: Run score-per-hour harness against the baseline trajectory
         # Same seeded config as bench/baseline_score_trajectory.json. The gate

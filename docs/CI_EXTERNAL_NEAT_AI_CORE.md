@@ -16,7 +16,7 @@ no mutation — it simply checks that the on-disk `wasm_activation/pkg/**` match
 Since Issue #3608 that call lives in exactly one file — the local composite
 action [`.github/actions/setup-neat`](../.github/actions/setup-neat/action.yml),
 which installs Deno 2.x and then runs the verify step. Jobs reach it via
-`uses: $/.github/actions/setup-neat`:
+`uses: ./.github/actions/setup-neat`:
 
 | Workflow                                                                | Job                         | WASM sync |
 | ----------------------------------------------------------------------- | --------------------------- | --------- |
@@ -53,13 +53,12 @@ rather than re-pinning `denoland/setup-deno` and re-typing the verify command:
     persist-credentials: false
 
 - name: Setup Deno and sync WASM package
-  uses: $/.github/actions/setup-neat
+  uses: ./.github/actions/setup-neat
 ```
 
-`actions/checkout` stays inline: the composite action runs files of the
-repository, so it must already be checked out. Use `$/` and not `./`: Dependabot
-follows only `$/` when it updates
-[`actions.lock`](../CONTRIBUTING.md#github-actions-dependency-lockfile).
+`actions/checkout` stays inline: a local `uses: ./…` action is loaded from
+`$GITHUB_WORKSPACE`, so the repository must already be checked out before the
+composite action can be read.
 
 Place the composite step before any `deno check`, `deno test`, or publish step.
 Bumping `neatCore.rev` is an explicit human (or worker) action, not something CI

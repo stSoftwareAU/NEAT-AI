@@ -192,7 +192,7 @@ function lockVerificationErrors(wf: Workflow): string[] {
   );
   const verify = steps.findIndex((step) =>
     step.run?.trim() ===
-      "gh actions-lock --verify --no-narrow"
+      "bash scripts/actions-lock.sh --verify --no-narrow"
   );
   if (install < 0) errors.push("pinned installation missing");
   if (verify < 0) errors.push("full-directory online verification missing");
@@ -225,7 +225,7 @@ jobs:
       - run: gh extension install github/gh-actions-lock --pin v0.5.1
         env: { GH_TOKEN: "\${{ github.token }}" }
       - run: |
-          gh actions-lock --verify --no-narrow
+          bash scripts/actions-lock.sh --verify --no-narrow
         env: { GH_TOKEN: "\${{ github.token }}" }
 `;
 
@@ -234,8 +234,8 @@ Deno.test("actions lock verification accepts block and folded YAML commands", ()
     const source of [
       LOCK_WORKFLOW,
       LOCK_WORKFLOW.replace("run: |", "run: >-").replace(
-        "gh actions-lock --verify --no-narrow",
-        "gh actions-lock --verify\n          --no-narrow",
+        "bash scripts/actions-lock.sh --verify --no-narrow",
+        "bash scripts/actions-lock.sh --verify\n          --no-narrow",
       ),
     ]
   ) {
@@ -246,7 +246,8 @@ Deno.test("actions lock verification accepts block and folded YAML commands", ()
 Deno.test("actions lock verification rejects missing or weakened protection", () => {
   const cases: [string, (wf: Workflow) => void, string][] = [
     ["SHA preservation policy missing", (wf) => {
-      wf.jobs!.actionlint.steps![1].run = "gh actions-lock --verify";
+      wf.jobs!.actionlint.steps![1].run =
+        "bash scripts/actions-lock.sh --verify";
     }, "full-directory online verification missing"],
     ["bypasses local action coverage", (wf) => {
       wf.jobs!.actionlint.steps![1].run =
@@ -264,7 +265,7 @@ Deno.test("actions lock verification rejects missing or weakened protection", ()
     }, "pinned installation missing"],
     ["offline only", (wf) => {
       wf.jobs!.actionlint.steps![1].run =
-        "gh actions-lock --verify-local --no-narrow";
+        "bash scripts/actions-lock.sh --verify-local --no-narrow";
     }, "full-directory online verification missing"],
     ["scoped verification", (wf) => {
       wf.jobs!.actionlint.steps![1].run += " .github/workflows/actionlint.yml";
@@ -316,9 +317,7 @@ Deno.test("actionlint workflow verifies actions.lock online with a read-only tok
   assertEquals(lockVerificationErrors(await readWorkflow()), []);
 });
 
-// Dependabot rewrites actions.lock with each bump, and follows only `$/`. With
-// `./` it left the pins of a local action's own steps old, or dropped them.
-Deno.test("each workflow calls its local actions as `$/`, and locks their remote steps", () => {
+Deno.test("each workflow locks the remote steps of its local actions", () => {
   const dir = ".github/workflows";
   const lock = parse(
     Deno.readTextFileSync(join(REPO_ROOT, dir, "actions.lock")),
@@ -341,12 +340,8 @@ Deno.test("each workflow calls its local actions as `$/`, and locks their remote
       if (!uses || seen.has(uses)) continue;
       seen.add(uses);
       if (uses.startsWith("./")) {
-        missing.add(`${file.name} calls ${uses} without $/`);
-        continue;
-      }
-      if (uses.startsWith("$/")) {
         const action = parse(
-          Deno.readTextFileSync(join(REPO_ROOT, uses.slice(2), "action.yml")),
+          Deno.readTextFileSync(join(REPO_ROOT, uses, "action.yml")),
         ) as { runs: { steps?: Step[] } };
         steps.push(...action.runs.steps ?? []);
         continue;

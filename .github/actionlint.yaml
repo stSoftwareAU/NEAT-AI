@@ -1,7 +1,0 @@
-# actionlint 1.7.12 does not know GitHub's `$/` references to this repository's
-# own actions, and reports each one (rhysd/actionlint#711). Delete this file
-# once a release does.
-paths:
-  .github/workflows/**/*.{yml,yaml}:
-    ignore:
-      - 'specifying action "\$/\.github/actions/.+" in invalid format because ref is missing'

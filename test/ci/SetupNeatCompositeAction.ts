@@ -9,9 +9,10 @@
  * it was rolled out as five separate issues (#3349, #3350, #3351, #3353,
  * #3355), one per copy.
  *
- * `actions/checkout` deliberately stays inline in each job, where its ref and
- * depth are chosen. The composite action runs files of the repository, so the
- * calling job must have checked it out first.
+ * `actions/checkout` deliberately stays inline in each job. A local
+ * `uses: ./…` action is resolved from `$GITHUB_WORKSPACE`, so the calling job
+ * must already have checked the repository out before the composite action can
+ * be loaded — a checkout *inside* the composite could never run.
  *
  * These are "what" tests: they parse the committed YAML and assert on the
  * resulting topology, not on the wording of any step. SHA-pinning of the
@@ -27,7 +28,7 @@ const REPO_ROOT = fromFileUrl(new URL("../../", import.meta.url));
 const ACTION_DIR = ".github/actions/setup-neat";
 const ACTION_PATH = `${ACTION_DIR}/action.yml`;
 /** How workflows reference the composite action. */
-const ACTION_REF = `$/${ACTION_DIR}`;
+const ACTION_REF = `./${ACTION_DIR}`;
 
 interface Step {
   name?: string;
@@ -213,9 +214,10 @@ Deno.test(
     const checkout = steps.find(isCheckout);
     assert(
       checkout === undefined,
-      `${ACTION_PATH} must not run actions/checkout. Each calling job ` +
-        "chooses the ref and depth of its own checkout, and a second one " +
-        "here would replace it. Keep checkout inline in each job.",
+      `${ACTION_PATH} must not run actions/checkout. A local \`uses: ./…\` ` +
+        "action is loaded from $GITHUB_WORKSPACE, so the calling job must " +
+        "already have checked the repository out — a checkout inside the " +
+        "composite could never run. Keep checkout inline in each job.",
     );
   },
 );
@@ -242,11 +244,11 @@ for (const { workflow, job, verifyWasm } of CALL_SITES) {
       const actionAt = steps.findIndex((s) => s.uses === ACTION_REF);
       assert(
         checkoutAt >= 0,
-        `${workflow} job "${job}" must keep an inline actions/checkout step — the composite action does not check the repository out`,
+        `${workflow} job "${job}" must keep an inline actions/checkout step — a local composite action cannot check the repository out for itself`,
       );
       assert(
         checkoutAt < actionAt,
-        `${workflow} job "${job}" must check out before \`${ACTION_REF}\`; the action runs files of the checkout`,
+        `${workflow} job "${job}" must check out before \`${ACTION_REF}\`; the action is loaded from $GITHUB_WORKSPACE`,
       );
     },
   );

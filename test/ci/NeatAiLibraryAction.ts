@@ -17,8 +17,7 @@ interface Workflow {
   jobs: Record<string, { steps: Step[] }>;
 }
 
-const ACTION_DIR = ".github/actions/neat-ai-library";
-const ACTION = `$/${ACTION_DIR}`;
+const ACTION = "./.github/actions/neat-ai-library";
 
 const JOBS = [
   ["bench.yaml", "score-per-hour-regression"],
@@ -39,7 +38,7 @@ for (const [file, name] of JOBS) {
 Deno.test("Issue #4472: libneat_ai is built for any runner's CPU", async () => {
   // `.cargo/config.toml` builds for the CPU at hand. One runner builds the
   // library for all coverage shards, and theirs can lack its instructions.
-  const text = await Deno.readTextFile(`${ACTION_DIR}/action.yml`);
+  const text = await Deno.readTextFile(`${ACTION}/action.yml`);
   const { runs } = parse(text) as { runs: { steps: Step[] } };
   const builds = runs.steps.filter(({ run }) => run?.includes("cargo build"));
   const flags = builds.map(({ env }) => env?.RUSTFLAGS);

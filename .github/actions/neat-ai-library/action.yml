@@ -5,7 +5,7 @@ description: >-
 
 # Evolution, scoring and discovery all call this library (Issue #4494), so every
 # job that runs one of them needs this step first. The checkout stays in the
-# job: the library is built from it.
+# job: a local action is read from it.
 #
 # `.cargo/config.toml` builds for the CPU at hand, but the coverage shards run the
 # library on other runners, where such a build can die with SIGILL (exit 132). An
