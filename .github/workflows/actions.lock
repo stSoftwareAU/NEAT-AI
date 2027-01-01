@@ -10,7 +10,7 @@ workflows:
         - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
         - 'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a'
-        - 'denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282'
+        - 'denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed'
     '.github/workflows/cargo-advisory-tracking.yml':
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
     '.github/workflows/cargo-upgrade.yml':
@@ -25,12 +25,12 @@ workflows:
         - 'actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c'
         - 'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a'
         - 'codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32'
-        - 'denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282'
+        - 'denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed'
         - 'dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d'
         - 'enricomi/publish-unit-test-result-action@c950f6fb443cb5af20a377fd0dfaa78838901040'
     '.github/workflows/deno-outdated.yml':
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
-        - 'denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282'
+        - 'denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed'
         - 'peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1'
     '.github/workflows/deno-pin-sync.yml': []
     '.github/workflows/dependency-review.yml':
@@ -40,7 +40,7 @@ workflows:
         - 'stsoftwareau/neat-ai-core@925d6e7427fe8ea59a5459f4a9debf388b15ec46'
     '.github/workflows/osv-scan.yml':
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
-        - 'denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282'
+        - 'denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed'
     '.github/workflows/pages.yml':
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
         - 'actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d'
@@ -51,19 +51,19 @@ workflows:
         - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
         - 'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a'
-        - 'denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282'
+        - 'denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed'
         - 'softprops/action-gh-release@b4309332981a82ec1c5618f44dd2e27cc8bfbfda'
     '.github/workflows/quality.yml':
         - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
         - 'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a'
-        - 'denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282'
+        - 'denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed'
         - 'stsoftwareau/neat-ai-core@ae3b771e20b2bc10e54c211732fae5069346362d'
         - 'stsoftwareau/neat-ai-core@b5dda65a4b072547b12a7beb50cd154adf21f489'
     '.github/workflows/rust.yml':
         - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
-        - 'denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282'
+        - 'denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed'
     '.github/workflows/semgrep.yml':
         - 'stsoftwareau/neat-ai-core@925d6e7427fe8ea59a5459f4a9debf388b15ec46'
     '.github/workflows/shellcheck.yml':
@@ -73,7 +73,7 @@ workflows:
         - 'streetsidesoftware/cspell-action@de2a73e963e7443969755b648a1008f77033c5b2'
     '.github/workflows/update-package-version.yml':
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
-        - 'denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282'
+        - 'denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed'
         - 'stsoftwareau/neat-ai-core@ae3b771e20b2bc10e54c211732fae5069346362d'
 dependencies:
     'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9':
@@ -155,9 +155,9 @@ dependencies:
         repo_id: 200299178
         uses:
             - 'actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd'
-    'denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282':
-        ref: 'v2.0.4'
-        commit: 'sha1-667a34cdef165d8d2b2e98dde39547c9daac7282'
+    'denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed':
+        ref: 'v2.0.5'
+        commit: 'sha1-22d081ff2d3a40755e97629de92e3bcbfa7cf2ed'
         owner_id: 42048915
         repo_id: 356423100
     'dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d':
