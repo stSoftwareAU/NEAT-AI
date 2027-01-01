@@ -8,10 +8,11 @@ description: >-
 # workflows, so every pin bump or policy change needed six coordinated edits.
 # Keeping it here makes the next such change a one-file edit.
 #
-# `actions/checkout` deliberately stays inline in each calling job. A local
-# `uses: ./…` action is loaded from $GITHUB_WORKSPACE, so the repository must
-# already be checked out before this file can be read — a checkout step here
-# could never run.
+# `actions/checkout` deliberately stays inline in each calling job, where its
+# ref and depth are chosen. The steps below run files of that checkout.
+#
+# Call it as `$/.github/actions/setup-neat`. Dependabot follows `$/` but not
+# `./`, and would leave this file's pins wrong in `actions.lock`.
 
 inputs:
   verify-wasm:

@@ -102,7 +102,7 @@ function unreadUses(source: string): string[] {
   };
   collect(parse(source));
   return values.filter((value) =>
-    !value.startsWith("./") && !readable.has(value)
+    !/^[.$]\//.test(value) && !readable.has(value)
   );
 }
 
@@ -139,6 +139,7 @@ const READABLE_CASES: [string, string][] = [
   ],
   ["trailing comment", "steps:\n  - uses: foo/bar@abc123 # foo/bar@v1\n"],
   ["local ./ reference", "steps:\n  - uses: ./.github/actions/setup-neat\n"],
+  ["local $/ reference", "steps:\n  - uses: $/.github/actions/setup-neat\n"],
 ];
 
 Deno.test(

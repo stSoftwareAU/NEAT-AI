@@ -265,17 +265,16 @@ From the repository root, generate or update the lockfile after changing a
 workflow or an action reference, then verify it:
 
 ```bash
-bash scripts/actions-lock.sh --no-narrow
-bash scripts/actions-lock.sh --verify --no-narrow
+gh actions-lock --no-narrow
+gh actions-lock --verify --no-narrow
 ```
 
 Review and commit `.github/workflows/actions.lock` with the workflow change.
 `--no-narrow` preserves our existing SHA references rather than converting them
 to tags. To deliberately refresh upstream refs already recorded in the lockfile,
-run `bash scripts/actions-lock.sh --relock --no-narrow`, then review the diff.
-For a quick offline coverage check, use
-`bash scripts/actions-lock.sh --verify-local`; it does not verify upstream
-provenance and does not replace CI's online `--verify` check.
+run `gh actions-lock --relock --no-narrow`, then review the diff. For a quick
+offline coverage check, use `gh actions-lock --verify-local`; it does not verify
+upstream provenance and does not replace CI's online `--verify` check.
 
 The Actionlint workflow verifies the lockfile on its existing PR (including
 milestone branches) and manual triggers. It uses `GH_TOKEN` from the read-only
@@ -283,14 +282,13 @@ job token to read public action metadata; no personal access token is needed for
 this repository's public actions. Private actions in another repository would
 need a token with read access there.
 
-Run the wrapper after changing a local composite action too. The runner requires
-pins for remote steps inside a local action such as `setup-neat` in each calling
-workflow. The CLI follows `$/` references but skips workspace references (`./`).
-The wrapper uses `$/` for those calls in a temporary copy so the CLI includes
-their dependencies. The actual workflows keep loading the checked-out actions
-and remain compatible with actionlint. Only generation copies the lockfile back.
-Running the CLI directly with `--ignore-local-actions` would prune required
-pins.
+Run it after changing a local composite action too. The runner requires pins for
+remote steps inside a local action such as `setup-neat` in each calling
+workflow. Call a local action as `$/.github/actions/<name>`: the CLI, and
+Dependabot when it raises an update, follow `$/` references but skip workspace
+references (`./`). `.github/actionlint.yaml` keeps actionlint from reporting
+`$/`, which it does not know yet. Running the CLI with `--ignore-local-actions`
+would prune required pins.
 
 Reusable-workflow calls remain outside CLI coverage. Keep SHA pins in workflows,
 reusable-workflow calls and composite action files:
