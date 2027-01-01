@@ -28,6 +28,7 @@ interface Step {
 }
 
 interface Workflow {
+  on?: Record<string, unknown>;
   jobs?: Record<string, { steps?: Step[] }>;
 }
 
@@ -61,6 +62,28 @@ Deno.test("no workflow commits or pushes with git itself (NEAT-AI-core#1105)", (
       for (const step of job.steps ?? []) {
         const script = (step.run ?? "").replaceAll(/^\s*#.*$/gm, "");
         if (/\bgit\b[^\n]*\bcommit\b|\bpush\s+origin\b/.test(script)) {
+          offenders.push(`${entry.name}: ${step.name}`);
+        }
+      }
+    }
+  }
+  assertEquals(offenders, []);
+});
+
+// GitHub gives no Actions secret to a run that Dependabot starts, and checkout
+// fails on an empty `token`. Core's push leaves the change out of such a run.
+Deno.test("no pull request checkout needs the PAT, so Dependabot's runs pass", () => {
+  const offenders: string[] = [];
+  for (const entry of Deno.readDirSync(WORKFLOWS_DIR)) {
+    if (!/\.ya?ml$/.test(entry.name)) continue;
+    const workflow = readWorkflow(entry.name);
+    if (!("pull_request" in (workflow.on ?? {}))) continue;
+    for (const job of Object.values(workflow.jobs ?? {})) {
+      for (const step of job.steps ?? []) {
+        if (
+          step.uses?.startsWith("actions/checkout@") &&
+          step.with?.token === PAT
+        ) {
           offenders.push(`${entry.name}: ${step.name}`);
         }
       }
