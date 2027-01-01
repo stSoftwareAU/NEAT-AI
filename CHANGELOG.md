@@ -751,6 +751,11 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4682:** `neat_ai::evolve::Setup::new` reads the options `mutation`,
+  `CRISPRs` and `creatures`, as `neat_ai evolve` did. Before, a Rust program
+  that gave one of them got a run without it, and no word about it. A run with
+  one that is not right doesn't start.
+
 - **A run no longer ends because fine tuning listed a hidden neuron before a
   constant.** When the other creature had a hidden neuron where the fittest had
   a constant, the candidate could list it ahead of the constants that were left.
