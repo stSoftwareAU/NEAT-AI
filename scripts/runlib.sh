@@ -308,9 +308,8 @@ _runlib_lib_basename() {
 _runlib_version_ge() {
   local left="$1" right="$2" i x y
   local -a a b
-  local IFS='.'
-  read -r -a a <<< "${left%%-*}"
-  read -r -a b <<< "${right%%-*}"
+  IFS='.' read -r -a a <<< "${left%%-*}"
+  IFS='.' read -r -a b <<< "${right%%-*}"
   for ((i = 0; i < ${#a[@]} || i < ${#b[@]}; i++)); do
     x="${a[i]:-0}"
     y="${b[i]:-0}"

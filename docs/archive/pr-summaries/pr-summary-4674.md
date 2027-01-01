@@ -5,14 +5,17 @@
 so finished crates are kept. No other failure gets this retry.
 
 The error was reproduced. Cargo names a `.d` file, but what vanished was the
-crate's own source under `$CARGO_HOME/registry/src`. GRQ's background cache
-purge deletes that folder without checking for a running build.
+crate's own source under `$CARGO_HOME/registry/src`. The downstream production
+repository's background cache purge deletes that folder without checking for a
+running build.
 
-The purge itself is not fixed here. It belongs to GRQ, where
-stSoftwareAU/GRQ#6740 and stSoftwareAU/GRQ#6741 are open for this failure.
+The purge itself is not fixed here. It belongs to that repository, which has two
+issues open for this failure.
 
-`scripts/runlib.sh` is a byte-for-byte copy of the same change in NEAT-AI-core
-(branch `neat-ai-4674-runlib-dep-info-retry`), which is the file's one home.
+`scripts/runlib.sh` is copied from NEAT-AI-core, the file's one home, where the
+same change is stSoftwareAU/NEAT-AI-core#1157. Two lines differ until that PR
+takes them: `_runlib_version_ge` now sets `IFS` on each `read` instead of with
+`local IFS`, which Semgrep's `ifs-tampering` rule flagged here.
 
 Part of #4674
 
@@ -122,7 +125,7 @@ flowchart LR
   quoted line from a later portfolio@Mac-Ultra-M2 sampler run where the neat-ai
   runlib build finished (`Finished \`release\` profile
   …`followed by the install path), not inspection. — reviewer: missing — reason: external: needs a later sampler run on portfolio@Mac-Ultra-M2 after this merges; quote the`Finished`line and install path from`Mac-Ultra-M2-portfolio.log`
-  in GRQ-logs
+  in the downstream log repository
 - **unrequested** — one extra stderr line when the retry fails the same way —
   reviewer: unrequested — reason: it tells the operator to look for a process
   deleting `$CARGO_HOME`, which cargo's own message hides
