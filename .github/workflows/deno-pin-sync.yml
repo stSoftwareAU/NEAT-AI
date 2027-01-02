@@ -3,9 +3,12 @@ name: Deno Pin Sync
 # NEAT-AI-core#1059 — the family's Deno pin has one home, NEAT-AI-core's
 # `.deno-version`, checked by NEAT-AI-core's `scripts/check-deno-pin.sh`. This
 # repository carries byte-for-byte copies of both. The reusable workflow
-# called below refreshes them from NEAT-AI-core `Develop` on every PR, commits
-# any change onto the PR branch, and runs the checker, so a Deno upgrade is one
-# change in NEAT-AI-core. Never edit either copy here; change core instead.
+# called below refreshes them from NEAT-AI-core `Develop`, commits any change
+# onto the PR branch, and runs the checker, so a Deno upgrade is one change in
+# NEAT-AI-core. Never edit either copy here; change core instead.
+#
+# The sync runs only after the push App's token has been minted. When it cannot
+# run, `check-pin` checks the committed copies instead (Issue #4679).
 #
 # The workflow is pinned to a core commit SHA because it receives this
 # repository's push credentials: a change to it must be reviewed here first
@@ -26,12 +29,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Without the App this job fails, so core's workflow is never called and
+  # cannot fall back to GITHUB_TOKEN. A fork, a draft or a Dependabot run has no
+  # push to make or no secrets, so this job is skipped, and so is the sync
+  # (Issue #4679).
+  push-credentials:
+    name: Check the push App's token
+    if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      # Core's workflow mints its own token; this one is revoked unused.
+      - name: Mint a push token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ secrets.ACTIONS_PUSH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.ACTIONS_PUSH_APP_PRIVATE_KEY }}
+          repositories: NEAT-AI
+          permission-contents: write
+
   deno-pin-sync:
+    # No `if` here: one could run the sync past a failed or skipped gate.
+    needs: push-credentials
     permissions:
-      # The pinned core workflow asks for `contents: write`, and GitHub refuses
-      # a caller that grants less; it also still falls back to GITHUB_TOKEN when
-      # the App's secrets are missing. NEAT-AI-core#1161 removes both; when the
-      # pin moves past it, lower this to `contents: read` (Issue #4679).
+      # The pinned core workflow still asks for `contents: write`, and GitHub
+      # refuses a caller that grants less. It also still falls back to
+      # GITHUB_TOKEN when the App's secrets are missing, which the gate above
+      # keeps out of reach. When NEAT-AI-core#1161 ships and the pin moves past
+      # it, lower this to `contents: read` and drop the gate (Issue #4679).
       contents: write
     uses: stSoftwareAU/NEAT-AI-core/.github/workflows/deno-pin-sync.yml@925d6e7427fe8ea59a5459f4a9debf388b15ec46 # v0.50.5
     # Only the push App's credentials, never every repository secret (Semgrep
@@ -39,3 +65,21 @@ jobs:
     secrets:
       ACTIONS_PUSH_APP_CLIENT_ID: ${{ secrets.ACTIONS_PUSH_APP_CLIENT_ID }}
       ACTIONS_PUSH_APP_PRIVATE_KEY: ${{ secrets.ACTIONS_PUSH_APP_PRIVATE_KEY }}
+
+  # The committed pin is still checked when the sync cannot run.
+  check-pin:
+    name: Check the committed Deno pin
+    needs: push-credentials
+    if: ${{ !cancelled() && needs.push-credentials.result != 'success' && !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Check the Deno pin
+        run: ./scripts/check-deno-pin.sh

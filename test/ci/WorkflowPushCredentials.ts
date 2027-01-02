@@ -2,9 +2,9 @@
  * Issue #4679: CI writers push only with a short-lived GitHub App token, never
  * the shared `ACTIONS_PUSH` PAT, and never fall back to another credential.
  *
- * One case still does: the core workflow pinned in `deno-pin-sync.yml` falls
- * back to the job's own GITHUB_TOKEN until NEAT-AI-core#1161 ships, which an
- * audit of this repository's files cannot see.
+ * The core workflow pinned in `deno-pin-sync.yml` still has a fallback to
+ * GITHUB_TOKEN until NEAT-AI-core#1161 ships. It is kept out of reach: the sync
+ * needs a job that has already minted the App's token.
  *
  * `auditCredentials` reads a parsed workflow or composite action and lists every
  * way it breaks that rule. The fixtures are the committed workflows with one
@@ -44,6 +44,7 @@ type Permissions = Record<string, string> | string;
 interface Job {
   uses?: string;
   if?: string;
+  needs?: string | string[];
   steps?: Step[];
   secrets?: Record<string, string> | string;
   permissions?: Permissions;
@@ -102,6 +103,9 @@ function holdsWrite(permissions: Permissions | undefined): boolean {
   return Object.values(permissions).includes("write");
 }
 
+const mintsToken = (job: Job | undefined) =>
+  job?.steps?.some((step) => actionOf(step) === APP_TOKEN) ?? false;
+
 /** True when `path` is an input that may take `secret`. */
 function mayTake(wf: Workflow, path: string[], secret: string): boolean {
   const [top, jobId, section, index, block, input] = path;
@@ -117,7 +121,8 @@ function mayTake(wf: Workflow, path: string[], secret: string): boolean {
   return CONSUMERS[actionOf(job.steps![Number(index)])]?.[input] === secret;
 }
 
-function auditStep(step: Step, earlier: Step[], where: string): string[] {
+function auditStep(steps: Step[], index: number, where: string): string[] {
+  const step = steps[index];
   const problems: string[] = [];
   const action = actionOf(step);
   const inputs = step.with ?? {};
@@ -137,13 +142,15 @@ function auditStep(step: Step, earlier: Step[], where: string): string[] {
       .filter(([key]) => key.startsWith("permission-"))
       .map(([key, value]) => `${key}: ${value}`)
       .sort().join(", ");
-    if (
-      asked !== "permission-contents: write, permission-pull-requests: write"
-    ) {
+    const needed = steps.some((s) => actionOf(s) === CREATE_PR)
+      ? "permission-contents: write, permission-pull-requests: write"
+      : "permission-contents: write";
+    if (asked !== needed) {
       problems.push(`${where} asks for the wrong permissions: ${asked}`);
     }
   } else if (action === CREATE_PR) {
-    const minted = earlier.filter((s) => actionOf(s) === APP_TOKEN)
+    const minted = steps.slice(0, index)
+      .filter((s) => actionOf(s) === APP_TOKEN)
       .map((s) => `\${{ steps.${s.id}.outputs.token }}`);
     if (!minted.includes(String(inputs.token))) {
       problems.push(`${where} token is not from an earlier App token step`);
@@ -203,13 +210,20 @@ function auditCredentials(parsed: unknown): string[] {
         Object.fromEntries(APP_SECRETS.map((s) => [s, s])),
         id,
       );
+      if (
+        ![job.needs ?? []].flat().some((need) => mintsToken(wf.jobs![need]))
+      ) {
+        problems.push(`${id} needs no job that mints the App's token`);
+      }
+      // `always()` or `!failure()` would run past a failed gate.
+      if ("if" in job) problems.push(`${id} job has if`);
     }
     const steps = job.steps ?? [];
     let guarded = false;
     for (const [index, step] of steps.entries()) {
       const where = `${id} step "${step.name ?? index}"`;
       const action = actionOf(step);
-      problems.push(...auditStep(step, steps.slice(0, index), where));
+      problems.push(...auditStep(steps, index, where));
       if (CONSUMERS[action]) {
         mustBeGiven(step.with ?? {}, CONSUMERS[action], where);
       }
@@ -267,6 +281,8 @@ const mint = (wf: Workflow) => stepUsing(wf, "open-pull-request", APP_TOKEN);
 const raise = (wf: Workflow) => stepUsing(wf, "open-pull-request", CREATE_PR);
 const opener = (wf: Workflow) => wf.jobs!["open-pull-request"];
 const pinSync = (wf: Workflow) => wf.jobs!["deno-pin-sync"];
+const gate = (wf: Workflow) => wf.jobs!["push-credentials"];
+const gateMint = (wf: Workflow) => stepUsing(wf, "push-credentials", APP_TOKEN);
 
 const BUMP = "update-package-version.yml";
 const DENO = "deno-outdated.yml";
@@ -420,6 +436,27 @@ const BREAKS: [string, string, string, Change][] = [
     delete opener(wf).permissions;
     delete wf.permissions;
   }],
+  ["a sync with no gate", PIN, "needs no job that mints", (wf) => {
+    delete pinSync(wf).needs;
+  }],
+  ["a sync behind another job", PIN, "needs no job that mints", (wf) => {
+    pinSync(wf).needs = ["check-pin"];
+  }],
+  ["a sync run past its gate", PIN, "deno-pin-sync job has if", (wf) => {
+    pinSync(wf).if = "always()";
+  }],
+  ["a gate that cannot fail", PIN, "job has continue-on-error", (wf) => {
+    gate(wf)["continue-on-error"] = true;
+  }],
+  ["a conditional gate token", PIN, "has if", (wf) => {
+    gateMint(wf).if = "false";
+  }],
+  ["a hidden gate token failure", PIN, '" has continue-on-error', (wf) => {
+    gateMint(wf)["continue-on-error"] = true;
+  }],
+  ["a gate that asks for too much", PIN, "wrong permissions", (wf) => {
+    gateMint(wf).with!["permission-pull-requests"] = "write";
+  }],
 ];
 
 for (const [name, file, expected, change] of BREAKS) {
@@ -478,6 +515,42 @@ Deno.test("the weekly updates run on a schedule and on demand only (Issue #4679)
   }
 });
 
+/** True when a job's `if` looks at who pushed. */
+function skipsByPusher(condition: string): boolean {
+  // The push App is a different actor from Dependabot, so this skips no push of ours.
+  const rest = condition.replaceAll("github.actor != 'dependabot[bot]'", "");
+  return /actor|sender|\[bot\]/.test(rest);
+}
+
+Deno.test("only the exact Dependabot condition may name who pushed (Issue #4679)", () => {
+  const dependabot = "github.actor != 'dependabot[bot]'";
+  assertEquals(skipsByPusher(`!github.event.draft && ${dependabot}`), false);
+  for (
+    const condition of [
+      "github.actor != 'neat-push[bot]'",
+      "!endsWith(github.actor, '[bot]')",
+      "github.event.sender.type != 'Bot'",
+      `${dependabot} && github.actor != 'neat-push[bot]'`,
+    ]
+  ) {
+    assert(skipsByPusher(condition), `${condition} must be flagged`);
+  }
+});
+
+Deno.test("the committed pin is still checked when the sync cannot run (Issue #4679)", () => {
+  const job = WORKFLOWS[PIN].jobs!["check-pin"];
+  assertEquals(job.needs, "push-credentials");
+  assertEquals(
+    job.if,
+    "${{ !cancelled() && needs.push-credentials.result != 'success' && !github.event.pull_request.draft }}",
+  );
+  assertEquals(allSecretsRead(job), []);
+  assert(
+    job.steps?.some((s) => s.run?.trim() === "./scripts/check-deno-pin.sh"),
+    "check-pin must run the pin checker",
+  );
+});
+
 Deno.test("a bot's push starts the pull request's workflows again (Issue #4679)", () => {
   const offenders: string[] = [];
   for (const [file, wf] of Object.entries(WORKFLOWS)) {
@@ -490,7 +563,7 @@ Deno.test("a bot's push starts the pull request's workflows again (Issue #4679)"
       offenders.push(`${file}: types ${types}`);
     }
     for (const [id, job] of Object.entries(wf.jobs ?? {})) {
-      if (/actor|sender|\[bot\]/.test(job.if ?? "")) {
+      if (skipsByPusher(job.if ?? "")) {
         offenders.push(`${file}: job ${id} skips by who pushed`);
       }
     }
@@ -501,9 +574,7 @@ Deno.test("a bot's push starts the pull request's workflows again (Issue #4679)"
 Deno.test("the weekly updates run no repository code beside the App's key (Issue #4679)", () => {
   for (const [file] of WEEKLY) {
     const jobs = Object.values(WORKFLOWS[file].jobs!);
-    const minting = jobs.filter((job) =>
-      job.steps?.some((step) => actionOf(step) === APP_TOKEN)
-    );
+    const minting = jobs.filter(mintsToken);
     assertEquals(minting.length, 1, `${file} must mint one token`);
     for (const step of minting[0].steps!) {
       assert(
@@ -565,7 +636,7 @@ const AFTER = "after\r\nno newline at the end";
 /** The two jobs' checkouts of one commit, and a runner temp for each. */
 async function withCheckouts(
   files: string[],
-  test: (checkouts: {
+  body: (checkouts: {
     update: string;
     open: string;
     made: string;
@@ -592,7 +663,7 @@ async function withCheckouts(
     await git(update, "add", "--all");
     await git(update, "commit", "--quiet", "--message", "before");
     await git(root, "clone", "--quiet", update, open);
-    await test({ update, open, made, handed });
+    await body({ update, open, made, handed });
   } finally {
     await Deno.remove(root, { recursive: true });
   }

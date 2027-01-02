@@ -17,7 +17,7 @@ run with secrets beyond the default `GITHUB_TOKEN`:
 | `.github/workflows/quality.yml`                | Push App key (`push-fixes` job only): `contents: write`                           |
 | `.github/workflows/deno-outdated.yml`          | Push App key (`open-pull-request` job only): `contents` and `pull-requests` write |
 | `.github/workflows/cargo-upgrade.yml`          | Push App key (`open-pull-request` job only): `contents` and `pull-requests` write |
-| `.github/workflows/deno-pin-sync.yml`          | Passes the push App key to NEAT-AI-core's reusable workflow; `contents: write`    |
+| `.github/workflows/deno-pin-sync.yml`          | Push App key (`push-credentials` job, and NEAT-AI-core's); `contents: write`      |
 | `.github/workflows/coverage.yaml`              | `secrets.CODECOV_TOKEN`                                                           |
 
 `quality.yml` splits its privileged capability out of the job that runs
@@ -53,10 +53,10 @@ flowchart TD
 ### Bot push authentication
 
 CI jobs that push or open pull requests use a GitHub App token, not a shared,
-long-lived personal access token (Issue #4679). They have no other credential to
-fall back on, with one exception under "Deno pin sync" below. The job mints the
-token, for this repository alone. It expires within the hour and is revoked when
-the job ends. Each run mints its own, so there is nothing to renew.
+long-lived personal access token (Issue #4679). With no App token they push
+nothing and use no other credential. The job mints the token, for this
+repository alone. It expires within the hour and is revoked when the job ends.
+Each run mints its own, so there is nothing to renew.
 
 Two Actions secrets hold the push App's credentials:
 `ACTIONS_PUSH_APP_CLIENT_ID` and `ACTIONS_PUSH_APP_PRIVATE_KEY`.
@@ -70,8 +70,8 @@ flowchart TD
     S -- "no, run started<br/>by Dependabot" --> W["bot-push warns,<br/>job passes"]
 ```
 
-The chart shows the jobs below. `deno-pin-sync.yml` differs, as described after
-them.
+The chart shows the version bump, formatting and weekly jobs.
+`deno-pin-sync.yml` has its own table below.
 
 **Version bump and formatting fixes.** `update-package-version.yml` (job
 `update-version`, a required check on `Develop`) and `quality.yml` (job
@@ -97,14 +97,24 @@ files (`deno.json` and `deno.lock`, or `Cargo.lock`). It mints a token with
 mints every week, even when nothing changed. A missing or revoked App is
 therefore a failed run, and no pull request is opened.
 
-**Deno pin sync.** `deno-pin-sync.yml` passes only the two App secrets to
-NEAT-AI-core's reusable workflow. When the App is missing, the pinned core
-version still falls back to the job's `GITHUB_TOKEN`, with a warning. That push
-starts no checks, so the required checks do not report on that commit until the
-next push.
+**Deno pin sync.** `deno-pin-sync.yml` mints a token first, in its
+`push-credentials` job. NEAT-AI-core's reusable workflow is called only when
+that works, and gets only the two App secrets. This matters because the pinned
+core version would push with the job's `GITHUB_TOKEN` if the App were missing,
+and such a push starts no checks.
+
+| Run                                | `push-credentials` | Core's sync | `check-pin`          |
+| ---------------------------------- | ------------------ | ----------- | -------------------- |
+| App works                          | passes             | runs        | skipped              |
+| App missing or refused             | fails              | skipped     | checks committed pin |
+| Started by Dependabot, or a fork's | skipped            | skipped     | checks committed pin |
+| Draft pull request                 | skipped            | skipped     | skipped              |
+
+The sync job still grants `contents: write`, because the pinned core workflow
+asks for it and GitHub refuses a caller that grants less.
 [NEAT-AI-core#1161](https://github.com/stSoftwareAU/NEAT-AI-core/issues/1161)
-(open) removes the fallback. Then the pin moves and the job's `contents: write`
-can drop to `read`.
+(open) is to remove the fallback and that scope. Then the pin can move, the
+scope can drop to `read` and `push-credentials` can go.
 
 #### Setting up the App
 
@@ -124,6 +134,9 @@ secret names were listed. An administrator does this once:
   of `Cargo.lock` must all be the same next version.
 - For formatting, run `deno fmt` and `deno lint --fix` and push the result.
 - The weekly dependency workflows fail and open nothing.
+- "Deno Pin Sync" fails on each pull request that is not a draft, a fork's or
+  Dependabot's, and a changed Deno pin is not fetched. It is not a required
+  check. `check-pin` still checks the committed pin.
 
 #### Tests and key exposure
 
@@ -132,11 +145,12 @@ repositories. In this repository, `test/ci/WorkflowPushCredentials.ts` checks in
 every workflow which secrets are read, where the App's two secrets may go, what
 the minted token may reach, and that no push or pull request step can fall back
 or hide a failure, with a broken fixture for each. It also runs the weekly
-workflows' patch hand-over scripts in temporary repositories. It does not see
-the fallback inside core's pinned Deno pin sync. `test/ci/BotPushWorkflows.ts`
-holds the two `bot-push` jobs to calling the action, to passing it the right
-branch, files and patch, and to the step that names the two secrets when the
-push fails.
+workflows' patch hand-over scripts in temporary repositories. It cannot see
+inside core's pinned Deno pin sync, so it checks that the sync needs a job that
+mints the token, and has no `if` that could run it past a failed one.
+`test/ci/BotPushWorkflows.ts` holds the two `bot-push` jobs to calling the
+action, to passing it the right branch, files and patch, and to the step that
+names the two secrets when the push fails.
 
 This repository no longer reads `ACTIONS_PUSH`. The code-path review for Issues
 #4400 and #4401 confirmed no exposure of it; historical Actions logs and

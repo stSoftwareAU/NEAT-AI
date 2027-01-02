@@ -169,12 +169,14 @@ for (
 }
 
 // Core's reusable workflow asks for this until NEAT-AI-core#1161 ships.
-Deno.test("deno-pin-sync.yml grants only contents: write (Issue #4679)", async () => {
+Deno.test("deno-pin-sync.yml: only the sync job holds contents: write (Issue #4679)", async () => {
   const wf = await readWorkflow(".github/workflows/deno-pin-sync.yml");
   assertEquals(jobsHoldingWrite(wf), ["deno-pin-sync"]);
   assertEquals(effectivePermissions(wf, "deno-pin-sync"), {
     contents: "write",
   });
+  assertEquals(effectivePermissions(wf, "push-credentials"), {});
+  assertEquals(effectivePermissions(wf, "check-pin"), { contents: "read" });
 });
 
 Deno.test("jobsHoldingWrite reports inherited, write-all and unknown permissions (Issue #4405)", () => {
