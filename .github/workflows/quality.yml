@@ -22,8 +22,8 @@ concurrency:
   cancel-in-progress: true
 
 # Least-privilege GITHUB_TOKEN scopes (Issue #2706). The push back to the PR
-# branch uses secrets.ACTIONS_PUSH (a PAT), not the default GITHUB_TOKEN, so the
-# default token only needs read access.
+# branch uses a short-lived GitHub App token, not the default GITHUB_TOKEN, so
+# the default token only needs read access.
 permissions:
   contents: read
 
@@ -32,7 +32,7 @@ jobs:
   # `deno check`/`fmt`/`lint`, and the repo's own scripts. It therefore holds
   # NO credential beyond the default read-scoped `GITHUB_TOKEN` (Issue #3607).
   # Any fmt/lint fixes leave as a patch artefact for the `push-fixes` job,
-  # which is the only place `secrets.ACTIONS_PUSH` appears.
+  # which is the only place the push App's secrets appear.
   quality:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
@@ -44,9 +44,9 @@ jobs:
       # Checkout the code.
       #
       # The fetch uses the default `GITHUB_TOKEN` (scoped `contents: read`
-      # above) — read access is all this job needs, and keeping the
-      # privileged PAT out of the job that executes PR-controlled code is
-      # the point of the split (Issue #3607).
+      # above) — read access is all this job needs, and keeping the push
+      # App's key out of the job that executes PR-controlled code is the
+      # point of the split (Issue #3607).
       #
       # `persist-credentials: false` (Issue #2727) — the default `true`
       # writes the fetch token into `.git/config`
@@ -244,7 +244,7 @@ jobs:
       # - coverage.yaml runs all tests with full permissions (including FFI) for coverage reporting
       # - No need to run tests here as they're already covered in the coverage workflow
 
-  # The only job that sees `secrets.ACTIONS_PUSH` (Issue #3607). It executes
+  # The only job that sees the push App's secrets (Issue #3607). It executes
   # one script from the checked-out tree, which updates the runner's own packages
   # and is given no credential (Issue #4673), and nothing else: NEAT-AI-core's
   # shared push applies the fmt/lint patch produced by `quality` as pure data,
@@ -317,12 +317,16 @@ jobs:
           echo "branch_name=$BRANCH_NAME" >> "$GITHUB_OUTPUT"
 
       # NEAT-AI-core's shared push (NEAT-AI-core#1105). It takes the patch as
-      # data, commits only the file types named here, and hands git the PAT
-      # through a credential helper for that one command, so the PAT is never in
-      # `.git/config` (Issue #2727), in git's arguments or in the log
-      # (Issue #4400). It fails when the patch changes nothing, or when GitHub is
+      # data and commits only the file types named here. It mints a token from
+      # the push App for this repository alone, with contents: write only, which
+      # GitHub expires within the hour. git gets it through a credential helper
+      # for that one command, so it is never in `.git/config` (Issue #2727), in
+      # git's arguments or in the log (Issue #4400). Without the App's secrets
+      # the step fails rather than push with another credential (Issue #4679).
+      # It also fails when the patch changes nothing, or when GitHub is
       # unreachable or refuses the push.
       - name: Push Changes
+        id: push
         uses: stSoftwareAU/NEAT-AI-core/.github/actions/bot-push@ae3b771e20b2bc10e54c211732fae5069346362d # v0.50.9
         with:
           branch: ${{ steps.branch_setup.outputs.branch_name }}
@@ -331,6 +335,15 @@ jobs:
           # What `deno fmt`, `deno lint --fix` and the `chmod` above can change.
           add-paths: >-
             *.ts *.js *.json *.jsonc *.md *.yml *.yaml *.html *.sh
-          push-pat: ${{ secrets.ACTIONS_PUSH }}
-          # The default token is read-only here, so a missing PAT is the error.
+          app-client-id: ${{ secrets.ACTIONS_PUSH_APP_CLIENT_ID }}
+          app-private-key: ${{ secrets.ACTIONS_PUSH_APP_PRIVATE_KEY }}
+          # Never push with the default token (Issue #4679).
           allow-github-token: "false"
+
+      # The action's own error still names ACTIONS_PUSH, which is not used here
+      # (Issue #4679).
+      - name: Explain a push that failed
+        if: failure() && steps.push.outcome == 'failure'
+        run: |
+          set -euo pipefail
+          echo "::error title=Formatting fixes not pushed::The step above says why. The push needs the push App and its two secrets, ACTIONS_PUSH_APP_CLIENT_ID and ACTIONS_PUSH_APP_PRIVATE_KEY (docs/REPO_GOVERNANCE.md, 'Bot push authentication'). Or run deno fmt and deno lint --fix and push the result."

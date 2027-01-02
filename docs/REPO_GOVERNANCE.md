@@ -9,21 +9,24 @@ file added for Issue #3187.
 The repository ships several **privileged** GitHub Actions workflows — jobs that
 run with secrets beyond the default `GITHUB_TOKEN`:
 
-| Workflow                                       | Privileged capability                                                      |
-| ---------------------------------------------- | -------------------------------------------------------------------------- |
-| `.github/workflows/publish.yml`                | `id-token: write` — OIDC tokenless publish of `@stsoftware/neat-ai` to JSR |
-| `.github/workflows/pages.yml`                  | `id-token: write` + `pages: write` — GitHub Pages deploy                   |
-| `.github/workflows/update-package-version.yml` | `secrets.ACTIONS_PUSH` — write-scoped push PAT                             |
-| `.github/workflows/quality.yml`                | `secrets.ACTIONS_PUSH` (`push-fixes` job only)                             |
-| `.github/workflows/coverage.yaml`              | `secrets.CODECOV_TOKEN`                                                    |
+| Workflow                                       | Privileged capability                                                             |
+| ---------------------------------------------- | --------------------------------------------------------------------------------- |
+| `.github/workflows/publish.yml`                | `id-token: write` — OIDC tokenless publish of `@stsoftware/neat-ai` to JSR        |
+| `.github/workflows/pages.yml`                  | `id-token: write` + `pages: write` — GitHub Pages deploy                          |
+| `.github/workflows/update-package-version.yml` | Push App key (`update-version` job): `contents: write`                            |
+| `.github/workflows/quality.yml`                | Push App key (`push-fixes` job only): `contents: write`                           |
+| `.github/workflows/deno-outdated.yml`          | Push App key (`open-pull-request` job only): `contents` and `pull-requests` write |
+| `.github/workflows/cargo-upgrade.yml`          | Push App key (`open-pull-request` job only): `contents` and `pull-requests` write |
+| `.github/workflows/deno-pin-sync.yml`          | Passes the push App key to NEAT-AI-core's reusable workflow; `contents: write`    |
+| `.github/workflows/coverage.yaml`              | `secrets.CODECOV_TOKEN`                                                           |
 
 `quality.yml` splits its privileged capability out of the job that runs
 PR-controlled code (Issue #3607): the `quality` job executes `build.sh` and the
 Deno checks with only the read-scoped default `GITHUB_TOKEN` and hands its
 fmt/lint fixes on as a patch artefact, while the separate `push-fixes` job
 checks out fresh, hands that patch to NEAT-AI-core's shared push as data, and is
-the only place `secrets.ACTIONS_PUSH` is in scope. That job runs one script from
-the checkout, and no other may run there (Issue #4673):
+the only place in that workflow where the push App's secrets are in scope. That
+job runs one script from the checkout, and no other may run there (Issue #4673):
 `.github/scripts/ensure-ubuntu-security-floors.sh` updates the runner's own
 packages before the push and is given no credential. It has to run in that job,
 since each job gets its own machine, and CODEOWNERS covers it like the
@@ -40,7 +43,7 @@ review on every CI/CD change closes it.
 ```mermaid
 flowchart TD
     A[Contributor opens PR<br/>editing .github/workflows/*] --> B{CODEOWNERS rule<br/>covers path?}
-    B -- No --> C[CI runs edited workflow<br/>with ACTIONS_PUSH / JSR OIDC / tokens]
+    B -- No --> C[CI runs edited workflow<br/>with push App key / JSR OIDC / tokens]
     C --> D[Secrets exfiltrated<br/>poisoned pipeline]
     B -- Yes --> E{Code owner<br/>review approved?}
     E -- No --> F[Merge blocked<br/>attack path closed]
@@ -49,25 +52,92 @@ flowchart TD
 
 ### Bot push authentication
 
-`quality.yml` and `update-package-version.yml` commit and push through one
-action, NEAT-AI-core's `.github/actions/bot-push` (NEAT-AI-core#1105), pinned by
-commit SHA. They give it `secrets.ACTIONS_PUSH`. The action hands the PAT to git
-through a credential helper for that one command (Issues #4400 and #4401), so
-the PAT is neither in git's arguments nor in `.git/config` nor in the log. The
-helper is scoped to `https://github.com`, and any helper already configured is
-dropped, so none can store the PAT. A refused push, or a GitHub that cannot be
-reached, fails the job.
+CI jobs that push or open pull requests use a GitHub App token, not a shared,
+long-lived personal access token (Issue #4679). They have no other credential to
+fall back on, with one exception under "Deno pin sync" below. The job mints the
+token, for this repository alone. It expires within the hour and is revoked when
+the job ends. Each run mints its own, so there is nothing to renew.
+
+Two Actions secrets hold the push App's credentials:
+`ACTIONS_PUSH_APP_CLIENT_ID` and `ACTIONS_PUSH_APP_PRIVATE_KEY`.
+
+```mermaid
+flowchart TD
+    S{"Both App secrets<br/>set?"} -- "yes" --> M["Mint a token for<br/>this repository"]
+    M --> P["Push, or open<br/>the pull request"]
+    P --> C["Checks start"]
+    S -- "no" --> F["Job fails,<br/>nothing pushed"]
+    S -- "no, run started<br/>by Dependabot" --> W["bot-push warns,<br/>job passes"]
+```
+
+The chart shows the jobs below. `deno-pin-sync.yml` differs, as described after
+them.
+
+**Version bump and formatting fixes.** `update-package-version.yml` (job
+`update-version`, a required check on `Develop`) and `quality.yml` (job
+`push-fixes`) commit and push through one action, NEAT-AI-core's
+`.github/actions/bot-push` (NEAT-AI-core#1105), pinned by commit SHA. The token
+has `contents: write` only, and both jobs set `allow-github-token: "false"`.
+With no App token the push step fails and nothing is pushed. The next step names
+the two secrets. A refused push, or a GitHub that cannot be reached, also fails
+the job. The one exception is a run that Dependabot starts. GitHub gives it no
+Actions secrets, so `bot-push` leaves the change out with a warning and the job
+passes.
+
+The action hands the token to git through a credential helper for that one
+command (Issues #4400 and #4401), so the token is neither in git's arguments nor
+in `.git/config` nor in the log. The helper is scoped to `https://github.com`,
+and any helper already configured is dropped, so none can store the token.
+
+**Weekly dependency updates.** `deno-outdated.yml` and `cargo-upgrade.yml` run
+on Mondays at 06:00 UTC. The job that runs the update has no secret and hands
+over a patch. A second job, `open-pull-request`, applies only the dependency
+files (`deno.json` and `deno.lock`, or `Cargo.lock`). It mints a token with
+`contents: write` and `pull-requests: write`, and opens the pull request. It
+mints every week, even when nothing changed. A missing or revoked App is
+therefore a failed run, and no pull request is opened.
+
+**Deno pin sync.** `deno-pin-sync.yml` passes only the two App secrets to
+NEAT-AI-core's reusable workflow. When the App is missing, the pinned core
+version still falls back to the job's `GITHUB_TOKEN`, with a warning. That push
+starts no checks, so the required checks do not report on that commit until the
+next push.
+[NEAT-AI-core#1161](https://github.com/stSoftwareAU/NEAT-AI-core/issues/1161)
+(open) removes the fallback. Then the pin moves and the job's `contents: write`
+can drop to `read`.
+
+#### Setting up the App
+
+On 2 January 2027 the two secrets were not set up for this repository. Only
+secret names were listed. An administrator does this once:
+
+1. Install the push App on this repository with **Contents** and **Pull
+   requests** read and write.
+2. Store `ACTIONS_PUSH_APP_CLIENT_ID` and `ACTIONS_PUSH_APP_PRIVATE_KEY` as
+   Actions secrets.
+
+#### Working without the App
+
+- A pull request that needs a version bump or a formatting commit fails that
+  job. `update-version` is required, so include the bump in your own push.
+  `version` in `deno.json`, in `neat-ai/Cargo.toml` and in the `neat-ai` entry
+  of `Cargo.lock` must all be the same next version.
+- For formatting, run `deno fmt` and `deno lint --fix` and push the result.
+- The weekly dependency workflows fail and open nothing.
+
+#### Tests and key exposure
 
 Core's `tests/scripts/bot_push_action.bats` runs the action against real
-repositories and holds it to that. `test/ci/BotPushWorkflows.ts` holds the two
-workflows to calling it, and to passing it the right branch, files and patch.
+repositories. In this repository, `test/ci/WorkflowPushCredentials.ts` holds
+every workflow to the rules above, with fixtures that break each rule.
+`test/ci/BotPushWorkflows.ts` holds the two `bot-push` jobs to calling the
+action, and to passing it the right branch, files and patch.
 
-No exposure was confirmed in this code-path review; historical Actions logs and
-downloaded artefacts were not inspected. No credential rotation was performed.
-If historical evidence establishes exposure, the repository or organisation
-secret owner must revoke the PAT backing `ACTIONS_PUSH`, issue a replacement
-with the required repository push access, and update that Actions secret. Do not
-copy the old credential into an issue, log or artefact.
+This repository no longer reads `ACTIONS_PUSH`. The code-path review for Issues
+#4400 and #4401 confirmed no exposure of it; historical Actions logs and
+downloaded artefacts were not inspected. If the App's private key is exposed,
+the App's owner generates a new key, updates the secret and deletes the old key.
+Do not copy the old credential into an issue, log or artefact.
 
 ## Code owners
 

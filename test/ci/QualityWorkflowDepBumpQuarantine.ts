@@ -3,8 +3,8 @@
  * external Deno dependencies on every pull request. The previous
  * inline `deno outdated --update --latest` step pulled whatever
  * version was newest at PR run-time and then auto-committed/pushed the
- * resulting lockfile changes back to the PR branch via
- * `secrets.ACTIONS_PUSH`. A malicious JSR/npm release published shortly
+ * resulting lockfile changes back to the PR branch with a push
+ * credential. A malicious JSR/npm release published shortly
  * before a PR run would be merged in automatically, bypassing
  * contributor review and the quarantine window described in the
  * repo-wide secure-coding guideline (`VIBE_BUMP_QUARANTINE_HOURS`,

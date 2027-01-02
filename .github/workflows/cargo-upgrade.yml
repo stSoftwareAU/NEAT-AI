@@ -8,6 +8,10 @@
 # The family's engines are pinned to a commit or a tag and do not move here:
 # they must all take one NEAT-AI-core, so they move together
 # (docs/RUST_LIBRARY.md).
+#
+# Two jobs (Issue #4679): the first runs the update with no secret and hands on
+# a patch; the second applies it and opens the pull request with a short-lived
+# GitHub App token.
 name: Cargo Dependency Updates
 
 on:
@@ -16,8 +20,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -25,14 +28,14 @@ concurrency:
 
 jobs:
   upgrade:
-    name: Update Cargo packages and raise PR
+    name: Update Cargo packages
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
-          # create-pull-request pushes with its own token.
+          # This job pushes nothing.
           persist-credentials: false
 
       - name: Verify Ubuntu advisory package floors
@@ -63,14 +66,91 @@ jobs:
           # A crates.io version under 24 hours old may be pulled before anyone
           # else has looked at it, so it goes back to the newest older one.
           bash neat-ai-core/scripts/family-pins.sh --hold-fresh "$RUNNER_TEMP/Cargo.lock.before"
+
+      - name: Make the patch
+        run: |
+          set -euo pipefail
           git diff --stat -- Cargo.lock
+          git diff --binary -- Cargo.lock >"$RUNNER_TEMP/change.patch"
+
+      # Empty when every package is up to date.
+      - name: Hand the patch to the pull request job
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: dependency-update
+          path: ${{ runner.temp }}/change.patch
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+  # Holds the push App's key, so it runs nothing the update produced: it applies
+  # the patch to a fresh checkout as data (Issue #4679). It runs every week, so
+  # a missing or revoked App shows up as a failed run even in a quiet week, and
+  # a pull request that is no longer needed is closed.
+  open-pull-request:
+    name: Open the pull request
+    needs: upgrade
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Read only: the pull request is opened with the App token minted below.
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Verify Ubuntu advisory package floors
+        id: ubuntu_security_floors
+        timeout-minutes: 4
+        shell: bash
+        run: bash .github/scripts/ensure-ubuntu-security-floors.sh
+
+      - name: Fetch the patch
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: dependency-update
+          path: ${{ runner.temp }}/dependency-update
+
+      - name: Apply the patch
+        run: |
+          set -euo pipefail
+          patch="$RUNNER_TEMP/dependency-update/change.patch"
+          if [ ! -f "$patch" ]; then
+            echo "::error::the update job handed over no patch" >&2
+            exit 1
+          fi
+          if [ ! -s "$patch" ]; then
+            echo "::notice::every package is up to date"
+            exit 0
+          fi
+          # Only the dependency files may land, whatever else the patch holds.
+          git apply --include=Cargo.lock "$patch"
+          if git diff --quiet; then
+            echo "::error::the patch changes no dependency file" >&2
+            exit 1
+          fi
+
+      # Minted on each run for this repository alone, and expires within the
+      # hour. GitHub starts the pull request's checks for the App, which it does
+      # not do for GITHUB_TOKEN (Issue #1636). Without the App's secrets this
+      # step fails and no pull request is opened: there is no other credential
+      # (Issue #4679).
+      - name: Mint the pull request token
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ secrets.ACTIONS_PUSH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.ACTIONS_PUSH_APP_PRIVATE_KEY }}
+          repositories: NEAT-AI
+          permission-contents: write
+          permission-pull-requests: write
 
       - name: Create Pull Request
         uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8.1.1
         with:
-          # A pull request opened with GITHUB_TOKEN starts no checks, so use the
-          # organisation's token where it is set.
-          token: ${{ secrets.ACTIONS_PUSH || secrets.GITHUB_TOKEN }}
+          token: ${{ steps.app-token.outputs.token }}
           commit-message: "chore: update Cargo dependencies"
           title: "chore: update Cargo dependencies"
           branch: chore/cargo-upgrade

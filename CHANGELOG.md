@@ -110,6 +110,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4679:** CI jobs that push or open pull requests no longer use the
+  long-lived `ACTIONS_PUSH` PAT. They mint a short-lived GitHub App token for
+  this repository. An administrator must set `ACTIONS_PUSH_APP_CLIENT_ID` and
+  `ACTIONS_PUSH_APP_PRIVATE_KEY`; until then, put the version bump in your own
+  push (`docs/REPO_GOVERNANCE.md`, "Bot push authentication").
+
 - **Issue #4653:** Rust makes every new creature. `new Creature()`,
   `creatureForProblem` and `creatureForDataset` ask it, and the TypeScript that
   did so is deleted. Making a creature now needs the native library. A run with

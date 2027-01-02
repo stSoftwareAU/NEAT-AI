@@ -1,15 +1,14 @@
 /**
- * Issue #2727 — workflows that check out a PR head with the
- * `ACTIONS_PUSH` PAT must NOT let `actions/checkout` persist that
- * credential into `.git/config`. With `persist-credentials: true`
- * (the default), the PAT is written to
+ * Issue #2727 — workflows that check out a PR head and push to it must NOT let
+ * `actions/checkout` persist a credential into `.git/config`. With
+ * `persist-credentials: true` (the default), the checkout token is written to
  * `http.https://github.com/.extraheader` so any subsequent step that
  * executes PR-controlled code (e.g. `./build.sh --verify-only`) can
  * read and exfiltrate it.
  *
- * Fix: every checkout that uses `secrets.ACTIONS_PUSH` (a privileged
- * PAT) MUST set `persist-credentials: false`. The PAT is then
- * handed only to the push step, NEAT-AI-core's `bot-push`
+ * Fix: every checkout in those workflows MUST set
+ * `persist-credentials: false`. The push token is minted and used only by
+ * the push step, NEAT-AI-core's `bot-push`
  * (`test/ci/BotPushWorkflows.ts`), so it never lives on disk.
  */
 
@@ -65,11 +64,6 @@ function isCheckoutStep(step: Step): boolean {
     step.uses.startsWith("actions/checkout@");
 }
 
-function usesActionsPushPat(step: Step): boolean {
-  const tok = step.with?.token ?? "";
-  return /secrets\.ACTIONS_PUSH/.test(tok);
-}
-
 const SENSITIVE_WORKFLOWS = [
   ".github/workflows/quality.yml",
   ".github/workflows/update-package-version.yml",
@@ -77,7 +71,7 @@ const SENSITIVE_WORKFLOWS = [
 
 for (const workflow of SENSITIVE_WORKFLOWS) {
   Deno.test(
-    `${workflow} checkout with ACTIONS_PUSH must set persist-credentials: false (Issue #2727)`,
+    `${workflow} checkouts must set persist-credentials: false (Issue #2727)`,
     async () => {
       const wf = await readWorkflow(workflow);
       const checkoutSteps = collectSteps(wf).filter(isCheckoutStep);
@@ -86,14 +80,13 @@ for (const workflow of SENSITIVE_WORKFLOWS) {
         `${workflow} expected at least one actions/checkout step`,
       );
       for (const step of checkoutSteps) {
-        if (!usesActionsPushPat(step)) continue;
         const persist = step.with?.["persist-credentials"];
         assertEquals(
           persist,
           false,
-          `${workflow} step "${step.name ?? "<unnamed>"}" checks out with ` +
-            `secrets.ACTIONS_PUSH but does not set persist-credentials: false. ` +
-            "Without this, the PAT is written to .git/config and any later " +
+          `${workflow} step "${step.name ?? "<unnamed>"}" does not set ` +
+            "persist-credentials: false. " +
+            "Without this, the token is written to .git/config and any later " +
             "step that runs PR-controlled code can exfiltrate it.",
         );
       }
@@ -337,10 +330,11 @@ Deno.test(
  * Every `actions/checkout` step in `.github/workflows/` must set
  * `persist-credentials: false`. No workflow in this repo pushes over the
  * checkout credential — the two that do push (`quality.yml`,
- * `update-package-version.yml`) hand `secrets.ACTIONS_PUSH` to NEAT-AI-core's
- * `bot-push`, which gives it to git per command (Issues #4400 and #4401).
- * `deno-outdated.yml` lets `peter-evans/create-pull-request` authenticate with
- * its own `token:` input.
+ * `update-package-version.yml`) hand the push App's secrets to NEAT-AI-core's
+ * `bot-push`, which gives git its token per command (Issues #4400 and #4401).
+ * `deno-outdated.yml` and `cargo-upgrade.yml` give
+ * `peter-evans/create-pull-request` the App token minted in that job, through
+ * its `token:` input.
  */
 Deno.test(
   "workflow-conventions: every actions/checkout sets persist-credentials: false (Issue #3683)",

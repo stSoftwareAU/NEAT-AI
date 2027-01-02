@@ -6,7 +6,7 @@
  * Version tags are mutable: an action maintainer (or compromised account) can
  * re-tag `v4` to point at a malicious commit. Pinning to a 40-char SHA removes
  * that risk entirely. `publish.yml` runs with `id-token: write` and
- * `quality.yml` / `update-package-version.yml` expose `secrets.ACTIONS_PUSH`,
+ * `quality.yml` / `update-package-version.yml` expose the push App's key,
  * so a compromised action could exfiltrate those credentials or push tampered
  * code.
  *

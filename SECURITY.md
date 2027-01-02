@@ -90,12 +90,15 @@ opening a PR (see the secure-coding principles section of
   review from the maintaining team (`@stSoftwareAU/developers`) on any PR that
   edits `.github/workflows/` or `.github/actions/`. Several workflows run with
   privileged credentials — `publish.yml` / `pages.yml` request
-  `id-token: write`, and `quality.yml` / `update-package-version.yml` expose the
-  write-scoped `ACTIONS_PUSH` PAT — so requiring a named owner's approval closes
-  the poisoned-pipeline path where a workflow edit exfiltrates those secrets the
-  moment CI fires. Enforcement additionally depends on the default branch
-  enabling the **Require review from Code Owners** branch-protection rule (a
-  repository setting that lives outside the tree).
+  `id-token: write`. Five read the push App's private key: `quality.yml`,
+  `update-package-version.yml`, `deno-outdated.yml`, `cargo-upgrade.yml` and
+  `deno-pin-sync.yml`, which passes it on to NEAT-AI-core (see
+  [Bot push authentication](./docs/REPO_GOVERNANCE.md#bot-push-authentication)).
+  So requiring a named owner's approval closes the poisoned-pipeline path where
+  a workflow edit exfiltrates those secrets the moment CI fires. Enforcement
+  additionally depends on the default branch enabling the **Require review from
+  Code Owners** branch-protection rule (a repository setting that lives outside
+  the tree).
 
 For everything else, see the sibling docs: [`README.md`](./README.md),
 [`AGENTS.md`](./AGENTS.md), [`CONTRIBUTING.md`](./CONTRIBUTING.md),

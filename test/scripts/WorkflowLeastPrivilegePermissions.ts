@@ -93,13 +93,12 @@ Deno.test("quality.yml declares a top-level permissions block", async () => {
 Deno.test("quality.yml grants only contents: read for GITHUB_TOKEN", async () => {
   const wf = await readWorkflow(".github/workflows/quality.yml");
   const perms = wf.permissions as Record<string, string>;
-  // quality.yml pushes back to the PR branch but uses secrets.ACTIONS_PUSH
-  // (a PAT), not the default GITHUB_TOKEN, so the default token can be
-  // downgraded to contents: read.
+  // quality.yml pushes back to the PR branch with the push App's token, not
+  // the default GITHUB_TOKEN, so the default token can be contents: read.
   assertEquals(
     perms.contents,
     "read",
-    "quality.yml must grant contents: read (push uses ACTIONS_PUSH PAT)",
+    "quality.yml must grant contents: read (push uses the App token)",
   );
   const keys = Object.keys(perms);
   assertEquals(
@@ -149,9 +148,32 @@ Deno.test("update-package-version.yml update-version job holds only contents: re
   const wf = await readWorkflow(
     ".github/workflows/update-package-version.yml",
   );
-  // Checkout and push use secrets.ACTIONS_PUSH, not the default GITHUB_TOKEN.
+  // The push uses the App token, not the default GITHUB_TOKEN.
   assertEquals(effectivePermissions(wf, "update-version"), {
     contents: "read",
+  });
+});
+
+for (
+  const file of [
+    "quality.yml",
+    "update-package-version.yml",
+    "deno-outdated.yml",
+    "cargo-upgrade.yml",
+  ]
+) {
+  Deno.test(`${file} gives no job a write scope (Issue #4679)`, async () => {
+    const wf = await readWorkflow(`.github/workflows/${file}`);
+    assertEquals(jobsHoldingWrite(wf), []);
+  });
+}
+
+// Core's reusable workflow asks for this until NEAT-AI-core#1161 ships.
+Deno.test("deno-pin-sync.yml grants only contents: write (Issue #4679)", async () => {
+  const wf = await readWorkflow(".github/workflows/deno-pin-sync.yml");
+  assertEquals(jobsHoldingWrite(wf), ["deno-pin-sync"]);
+  assertEquals(effectivePermissions(wf, "deno-pin-sync"), {
+    contents: "write",
   });
 });
 

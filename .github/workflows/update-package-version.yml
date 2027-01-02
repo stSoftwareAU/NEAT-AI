@@ -17,18 +17,18 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Only the push uses secrets.ACTIONS_PUSH, so the default token needs read
-    # alone (Issue #4405).
+    # The push uses the App token that bot-push mints, so the default token
+    # only reads (Issue #4405).
     permissions:
       contents: read
 
     steps:
       # Checkout the code.
       #
-      # It takes the default token, never `secrets.ACTIONS_PUSH`: reading needs
-      # no more, and GitHub gives that secret to no run that Dependabot starts,
-      # where an empty `token:` fails the job. `persist-credentials: false`
-      # (Issue #2727) keeps even the default token out of `.git/config`.
+      # It takes the default token: reading needs no more, and GitHub gives
+      # Actions secrets to no run that Dependabot starts.
+      # `persist-credentials: false` (Issue #2727) keeps even the default token
+      # out of `.git/config`.
       - name: Checkout Code
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -138,17 +138,30 @@ jobs:
           sed -i -E "/^name = \"neat-ai\"$/{n;s/^version = .*/version = \"$VERSION\"/}" Cargo.lock
 
       # NEAT-AI-core's shared push (NEAT-AI-core#1105). It commits nothing when
-      # the version is unchanged, and hands git the PAT through a credential
-      # helper for that one command, so the PAT never lives in `.git/config`
-      # (Issue #2727), in git's arguments or in the log (Issue #4401). A failed
-      # push fails the step (Issue #4375): a green check with no bump pushed
-      # would let the PR merge at the base version.
+      # the version is unchanged. It mints a token from the push App for this
+      # repository alone, with contents: write only, which GitHub expires within
+      # the hour. git gets it through a credential helper for that one command,
+      # so it is never in `.git/config` (Issue #2727), in git's arguments or in
+      # the log (Issue #4401). Without the App's secrets the step fails rather
+      # than push with another credential (Issue #4679). A failed push fails the
+      # step (Issue #4375): a green check with no bump pushed would let the PR
+      # merge at the base version.
       - name: Push Version Update
+        id: push
         uses: stSoftwareAU/NEAT-AI-core/.github/actions/bot-push@ae3b771e20b2bc10e54c211732fae5069346362d # v0.50.9
         with:
           branch: ${{ github.head_ref }}
           commit-message: "chore: auto-increment patch version"
           add-paths: deno.json neat-ai/Cargo.toml Cargo.lock
-          push-pat: ${{ secrets.ACTIONS_PUSH }}
-          # The default token is read-only here, so a missing PAT is the error.
+          app-client-id: ${{ secrets.ACTIONS_PUSH_APP_CLIENT_ID }}
+          app-private-key: ${{ secrets.ACTIONS_PUSH_APP_PRIVATE_KEY }}
+          # Never push with the default token (Issue #4679).
           allow-github-token: "false"
+
+      # The action's own error still names ACTIONS_PUSH, which is not used here
+      # (Issue #4679).
+      - name: Explain a push that failed
+        if: failure() && steps.push.outcome == 'failure'
+        run: |
+          set -euo pipefail
+          echo "::error title=Version bump not pushed::The step above says why. The push needs the push App and its two secrets, ACTIONS_PUSH_APP_CLIENT_ID and ACTIONS_PUSH_APP_PRIVATE_KEY (docs/REPO_GOVERNANCE.md, 'Bot push authentication'). Or raise the version in this pull request."

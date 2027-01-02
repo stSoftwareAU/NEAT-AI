@@ -28,11 +28,14 @@ concurrency:
 jobs:
   deno-pin-sync:
     permissions:
+      # The pinned core workflow asks for `contents: write`, and GitHub refuses
+      # a caller that grants less; it also still falls back to GITHUB_TOKEN when
+      # the App's secrets are missing. NEAT-AI-core#1161 removes both; when the
+      # pin moves past it, lower this to `contents: read` (Issue #4679).
       contents: write
     uses: stSoftwareAU/NEAT-AI-core/.github/workflows/deno-pin-sync.yml@925d6e7427fe8ea59a5459f4a9debf388b15ec46 # v0.50.5
-    # Only the push credentials the reusable workflow declares, never every
-    # repository secret (Semgrep secrets-inherit).
+    # Only the push App's credentials, never every repository secret (Semgrep
+    # secrets-inherit).
     secrets:
       ACTIONS_PUSH_APP_CLIENT_ID: ${{ secrets.ACTIONS_PUSH_APP_CLIENT_ID }}
       ACTIONS_PUSH_APP_PRIVATE_KEY: ${{ secrets.ACTIONS_PUSH_APP_PRIVATE_KEY }}
-      ACTIONS_PUSH: ${{ secrets.ACTIONS_PUSH }}

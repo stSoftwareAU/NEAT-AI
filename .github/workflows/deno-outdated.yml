@@ -6,6 +6,10 @@
 # Deno dep bumps — the previous inline step in `quality.yml` was removed by
 # Issue #2697 because it pulled fresh external versions onto every PR with
 # no quarantine and auto-committed the lockfile changes under the bot.
+#
+# Two jobs (Issue #4679): the first runs the update with no secret and hands on
+# a patch; the second applies it and opens the pull request with a short-lived
+# GitHub App token.
 name: Deno Dependency Updates
 
 on:
@@ -16,22 +20,20 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
   outdated:
-    name: Run deno outdated and raise PR
+    name: Update Deno packages
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
-          # No step pushes over the checkout credential — create-pull-request
-          # authenticates with its own token: input — so the token need not be
-          # persisted to .git/config, where the following `deno outdated` step
-          # (which resolves third-party registry metadata) could read it
+          # This job pushes nothing, so the token need not be persisted to
+          # .git/config, where the following `deno outdated` step (which
+          # resolves third-party registry metadata) could read it
           # (Issue #3683).
           persist-credentials: false
 
@@ -56,15 +58,90 @@ jobs:
         # (NEAT-AI-Backpropagation#261).
         run: deno outdated --update --latest
 
+      - name: Make the patch
+        run: |
+          set -euo pipefail
+          git diff --stat -- deno.json deno.lock
+          git diff --binary -- deno.json deno.lock >"$RUNNER_TEMP/change.patch"
+
+      # Empty when every package is up to date.
+      - name: Hand the patch to the pull request job
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: dependency-update
+          path: ${{ runner.temp }}/change.patch
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+  # Holds the push App's key, so it runs nothing the update produced: it applies
+  # the patch to a fresh checkout as data (Issue #4679). It runs every week, so
+  # a missing or revoked App shows up as a failed run even in a quiet week, and
+  # a pull request that is no longer needed is closed.
+  open-pull-request:
+    name: Open the pull request
+    needs: outdated
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Read only: the pull request is opened with the App token minted below.
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Verify Ubuntu advisory package floors
+        id: ubuntu_security_floors
+        timeout-minutes: 4
+        shell: bash
+        run: bash .github/scripts/ensure-ubuntu-security-floors.sh
+
+      - name: Fetch the patch
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: dependency-update
+          path: ${{ runner.temp }}/dependency-update
+
+      - name: Apply the patch
+        run: |
+          set -euo pipefail
+          patch="$RUNNER_TEMP/dependency-update/change.patch"
+          if [ ! -f "$patch" ]; then
+            echo "::error::the update job handed over no patch" >&2
+            exit 1
+          fi
+          if [ ! -s "$patch" ]; then
+            echo "::notice::every package is up to date"
+            exit 0
+          fi
+          # Only the dependency files may land, whatever else the patch holds.
+          git apply --include=deno.json --include=deno.lock "$patch"
+          if git diff --quiet; then
+            echo "::error::the patch changes no dependency file" >&2
+            exit 1
+          fi
+
+      # Minted on each run for this repository alone, and expires within the
+      # hour. GitHub starts the pull request's checks for the App, which it does
+      # not do for GITHUB_TOKEN (Issue #1636). Without the App's secrets this
+      # step fails and no pull request is opened: there is no other credential
+      # (Issue #4679).
+      - name: Mint the pull request token
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ secrets.ACTIONS_PUSH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.ACTIONS_PUSH_APP_PRIVATE_KEY }}
+          repositories: NEAT-AI
+          permission-contents: write
+          permission-pull-requests: write
+
       - name: Create Pull Request
         uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8.1.1
         with:
-          # Authenticate with the org-level PAT so downstream workflow
-          # triggers (CI checks, labels, reviewer automation) fire on the
-          # raised PR. GITHUB_TOKEN-authored PRs suppress those triggers
-          # until somebody pushes a new commit (Issue #1636, Issue #2780).
-          # Fall back to GITHUB_TOKEN when ACTIONS_PUSH is unset.
-          token: ${{ secrets.ACTIONS_PUSH || secrets.GITHUB_TOKEN }}
+          token: ${{ steps.app-token.outputs.token }}
           commit-message: "chore: update Deno dependencies"
           title: "chore: update Deno dependencies"
           branch: chore/deno-outdated

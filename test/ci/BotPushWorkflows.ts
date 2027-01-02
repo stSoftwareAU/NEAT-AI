@@ -4,11 +4,11 @@
  *
  * Core's `tests/scripts/bot_push_action.bats` runs that action against real
  * repositories: a refused push or an unreachable GitHub fails the job (Issue
- * #4375), and the PAT is in no argument, output or git file (Issues #4400 and
+ * #4375), and the token is in no argument, output or git file (Issues #4400 and
  * #4401). What is left to hold here is how the two workflows call it.
  */
 
-import { assert, assertEquals, assertMatch } from "@std/assert";
+import { assertEquals, assertMatch } from "@std/assert";
 import { dirname, fromFileUrl, join } from "@std/path";
 import { parse } from "@std/yaml";
 
@@ -16,7 +16,8 @@ const WORKFLOWS_DIR = fromFileUrl(
   new URL("../../.github/workflows/", import.meta.url),
 );
 const ACTION = "stSoftwareAU/NEAT-AI-core/.github/actions/bot-push@";
-const PAT = "${{ secrets.ACTIONS_PUSH }}";
+const CLIENT_ID = "${{ secrets.ACTIONS_PUSH_APP_CLIENT_ID }}";
+const PRIVATE_KEY = "${{ secrets.ACTIONS_PUSH_APP_PRIVATE_KEY }}";
 
 interface Step {
   if?: string;
@@ -72,7 +73,7 @@ Deno.test("no workflow commits or pushes with git itself (NEAT-AI-core#1105)", (
 
 // GitHub gives no Actions secret to a run that Dependabot starts, and checkout
 // fails on an empty `token`. Core's push leaves the change out of such a run.
-Deno.test("no pull request checkout needs the PAT, so Dependabot's runs pass", () => {
+Deno.test("no pull request checkout needs a stored secret, so Dependabot's runs pass", () => {
   const offenders: string[] = [];
   for (const entry of Deno.readDirSync(WORKFLOWS_DIR)) {
     if (!/\.ya?ml$/.test(entry.name)) continue;
@@ -82,7 +83,7 @@ Deno.test("no pull request checkout needs the PAT, so Dependabot's runs pass", (
       for (const step of job.steps ?? []) {
         if (
           step.uses?.startsWith("actions/checkout@") &&
-          step.with?.token === PAT
+          /secrets\./.test(String(step.with?.token ?? ""))
         ) {
           offenders.push(`${entry.name}: ${step.name}`);
         }
@@ -95,7 +96,9 @@ Deno.test("no pull request checkout needs the PAT, so Dependabot's runs pass", (
 Deno.test("the version bump commits each file that it writes (NEAT-AI-core#1105)", () => {
   const file = "update-package-version.yml";
   const push = botPush(file, "update-version");
-  assertEquals(push["push-pat"], PAT);
+  assertEquals(push["app-client-id"], CLIENT_ID);
+  assertEquals(push["app-private-key"], PRIVATE_KEY);
+  assertEquals(push["push-pat"], undefined);
   assertEquals(push["allow-github-token"], "false");
   assertEquals(push["branch"], "${{ github.head_ref }}");
   assertEquals(
@@ -103,14 +106,22 @@ Deno.test("the version bump commits each file that it writes (NEAT-AI-core#1105)
     ["Cargo.lock", "deno.json", "neat-ai/Cargo.toml"],
   );
   // A bump that is only pushed on a condition could be left out in silence.
-  const step = stepsOf(readWorkflow(file), "update-version").at(-1);
-  assert(step?.uses?.startsWith(ACTION), "the push must be the last step");
-  assertEquals(step?.if, undefined, "the push must always run");
+  const steps = stepsOf(readWorkflow(file), "update-version");
+  const at = steps.findIndex((step) => step.uses?.startsWith(ACTION));
+  assertEquals(steps[at].if, undefined, "the push must always run");
+  // Only the report of a failed push may follow it.
+  const after = steps.slice(at + 1);
+  assertEquals(after.length, 1, "the push must be the last step that works");
+  assertMatch(after[0].if ?? "", /^failure\(\)[^|]*$/);
+  assertMatch(after[0].run ?? "", /ACTIONS_PUSH_APP_CLIENT_ID/);
+  assertMatch(after[0].run ?? "", /ACTIONS_PUSH_APP_PRIVATE_KEY/);
 });
 
 Deno.test("the fmt and lint fixes reach the push as the patch it looks for (NEAT-AI-core#1105)", () => {
   const push = botPush("quality.yml", "push-fixes");
-  assertEquals(push["push-pat"], PAT);
+  assertEquals(push["app-client-id"], CLIENT_ID);
+  assertEquals(push["app-private-key"], PRIVATE_KEY);
+  assertEquals(push["push-pat"], undefined);
   assertEquals(push["allow-github-token"], "false");
   assertEquals(
     push["branch"],
