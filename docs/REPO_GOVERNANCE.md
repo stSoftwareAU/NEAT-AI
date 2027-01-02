@@ -158,7 +158,8 @@ the minted token may reach, and that no push or pull request step can fall back
 or hide a failure, with a broken fixture for each. It also runs the weekly
 workflows' patch hand-over scripts in temporary repositories. It cannot see
 inside core's pinned Deno pin sync, so it checks that the sync needs a job that
-mints the token, and has no `if` that could run it past a failed one.
+mints the token, and has no `if` that could run it past a failed one. It also
+pins when each of these five workflows starts and the condition on each job.
 `test/ci/BotPushWorkflows.ts` holds the two `bot-push` jobs to calling the
 action, to passing it the right branch, files and patch, and to the step that
 names the two secrets when the push fails.

@@ -57,6 +57,8 @@ Part of #4679
 - `deno-pin-sync.yml` keeps `contents: write` on the job that calls core. The
   pinned core workflow asks for it, and GitHub refuses a caller that grants
   less. The sync has no `if`, so it cannot run past a failed or skipped gate.
+- The version is raised in this pull request by hand, because its own required
+  `update-version` run has no App to push with.
 
 ### Undiscoverable Facts
 
@@ -115,64 +117,70 @@ weekly workflows were not run on GitHub; their patch scripts were run locally.
 
 - **met** — Automated tests/static workflow validation demonstrate preserved
   routine trigger and downstream check semantics — evidence:
-  `test/ci/WorkflowPushCredentials.ts::a bot's push starts the pull request's workflows again (Issue #4679)`
+  `test/ci/WorkflowPushCredentials.ts::update-package-version.yml starts by itself, and none of its jobs is switched off (Issue #4679)`
   — reviewer: met
 - **partial** — minimum job rights — evidence:
   `test/scripts/WorkflowLeastPrivilegePermissions.ts` — reviewer: partial —
   reason: blocked: stSoftwareAU/NEAT-AI-core#1161 — four workflows hold no write
-  scope; `deno-pin-sync.yml` needs `contents: write` until core's workflow stops
-  asking for it
+  scope; the job that calls core in `deno-pin-sync.yml` needs `contents: write`
+  until core's workflow stops asking for it
 - **met** — successful scoped credential handling — evidence:
   `test/ci/WorkflowPushCredentials.ts::every workflow and local action keeps the credential rules (Issue #4679)`
   — reviewer: met
-- **partial** — a visible failure without ambient fallback when credentials are
+- **met** — a visible failure without ambient fallback when credentials are
   unavailable — evidence:
   `test/ci/BotPushWorkflows.ts::each bot push always runs and its failure is explained (Issue #4679)`
-  — reviewer: partial — reason: blocked: stSoftwareAU/NEAT-AI-core#1161 — core's
-  pinned Deno pin sync still falls back to `GITHUB_TOKEN` with a warning
+  and
+  `test/ci/WorkflowPushCredentials.ts::the credential rules reject a sync with no gate (Issue #4679)`
+  — reviewer: met
 - **met** — The default-branch workflow definitions no longer depend on
   shared-credential paths for routine operation — evidence:
   `test/ci/WorkflowPushCredentials.ts` — reviewer: met
 - **met** — obsolete legacy wiring is removed — evidence:
   `.github/workflows/update-package-version.yml`,
   `.github/workflows/quality.yml` — reviewer: met
-- **partial** — Normal checks continue to run automatically — evidence:
-  `test/ci/WorkflowPushCredentials.ts` — reviewer: partial — reason: blocked:
-  stSoftwareAU/NEAT-AI-core#1161 — a pin refresh pushed with the `GITHUB_TOKEN`
-  fallback starts no checks until the branch's next push
+- **met** — Normal checks continue to run automatically — evidence:
+  `test/ci/WorkflowPushCredentials.ts::a bot's push starts the pull request's workflows again (Issue #4679)`
+  and
+  `test/ci/WorkflowPushCredentials.ts::the committed pin is still checked when the sync cannot run (Issue #4679)`
+  — reviewer: met
 - **met** — Add focused documentation if necessary — evidence:
   `docs/REPO_GOVERNANCE.md` — reviewer: met
-- **unrequested** — version 9.1.227 to 9.1.228 in `deno.json`,
-  `neat-ai/Cargo.toml` and `Cargo.lock` — reviewer: unrequested — reason: the
-  required `update-version` check needs it while the App is missing
-- **unrequested** — the package-floor step in the two new jobs — reviewer:
-  unrequested — reason: the jobs that held this token before ran it, and each
-  job gets its own machine
+- **unrequested** — `check-pin` also runs on pull requests from forks, which had
+  no pin check before — reviewer: unrequested — reason: it is read-only, and
+  core's sync skips forks
+- **unrequested** — `holdsWrite` moved to `test/ci/_permissions.ts` — reviewer:
+  unrequested — reason: two tests held copies of it
+- **unrequested** — new display names on the weekly update jobs — reviewer:
+  unrequested — reason: each workflow now has two jobs to tell apart
 
 ## Standards Review
 
 <!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
 
-- **violation** — a workflow behaviour change extends the validator: the
-  `quality.yml` failure message had no test — evidence:
-  `test/ci/BotPushWorkflows.ts:145` — reason: fixed in this diff
-- **violation** — an edited expectation must go red without its guard: the
-  message's `if` was not tied to the push step — evidence:
-  `test/ci/BotPushWorkflows.ts:76` — reason: fixed in this diff
-- **violation** — the test-coverage claim was too broad — evidence:
-  `docs/REPO_GOVERNANCE.md:131` — reason: fixed in this diff
-- **violation** — the header denied the Deno pin sync fallback — evidence:
-  `test/ci/WorkflowPushCredentials.ts:2` — reason: fixed in this diff
-- **clean** — secrets handling, weekly job split, action pins and
-  `actions.lock`, `persist-credentials`, test hygiene, versions, Australian
-  English. Rules enforced by review checked: named tests exist, edited
-  expectations, workflow validator, docs match the head, planned work described
-  as planned
+- **violation** — a unit test must not inherit the host's state: a `GIT_DIR`
+  from a git hook reached the temporary repositories — evidence:
+  `test/ci/WorkflowPushCredentials.ts` (`run`) — reason: fixed in this diff
+- **violation** — each rule of a gate needs a case that fails without it: five
+  audit rules had none — evidence: `test/ci/WorkflowPushCredentials.ts` —
+  reason: fixed in this diff
+- **violation** — documentation must match the code: when a push fails without
+  the App, and what the tests cover — evidence: `docs/REPO_GOVERNANCE.md` —
+  reason: fixed in this diff
+- **violation** — comments must match the code: a stale header and an incomplete
+  list of new jobs — evidence:
+  `test/scripts/WorkflowLeastPrivilegePermissions.ts`,
+  `test/ci/WorkflowPushCredentials.ts` — reason: fixed in this diff
+- **violation** — an assertion that could not fail, and a copied rule —
+  evidence: `test/ci/WorkflowPushCredentials.ts` — reason: fixed in this diff
+- **clean** — secrets handling, job permissions, the Deno pin sync gate compared
+  with core's pinned workflow, the governance text compared with the pinned
+  `bot-push`, test hygiene, Australian English
 
 ## Test Plan
 
-- Added `test/ci/WorkflowPushCredentials.ts` (66 tests):
-  - the audit of every workflow and local action, with 46 broken copies of the
+- Added `test/ci/WorkflowPushCredentials.ts` (75 tests):
+  - the audit of every workflow and local action, with 48 broken copies of the
     committed workflows and four harmless changes that must pass;
   - the triggers and job conditions of the five workflows, and that a bot's push
     starts every pull request workflow again;
@@ -180,6 +188,7 @@ weekly workflows were not run on GitHub; their patch scripts were run locally.
   - the real patch scripts of both weekly workflows, run in temporary
     repositories: files land unchanged, nothing to update, other files left out,
     no dependency file, and no patch.
+- Added `test/ci/_permissions.ts`: the write-scope rule two tests share.
 - Added `test/ci/_repositoryCode.ts`: the detection of steps that run repository
   code, moved out of `test/ci/QualityWorkflowPatIsolation.ts`, with `cargo` and
   `rustup` added.
@@ -197,7 +206,8 @@ weekly workflows were not run on GitHub; their patch scripts were run locally.
   the shared token meant it checked none. It now checks every checkout in those
   two workflows.
 - `test/scripts/WorkflowLeastPrivilegePermissions.ts`: new cases for the five
-  workflows; the old assertions are unchanged.
+  workflows; the old assertions are unchanged, and its write-scope rule is now
+  shared.
 - `test/ci/QualityWorkflowPatIsolation.ts`: two more refused scripts; wording
   only otherwise. `test/ci/CodeownersWorkflowsCoverage.ts`,
   `test/ci/QualityWorkflowDepBumpQuarantine.ts` and
@@ -205,7 +215,7 @@ weekly workflows were not run on GitHub; their patch scripts were run locally.
 
 **Results**
 
-- `test/ci/*.ts` and `test/scripts/*.ts`: 909 passed, 0 failed.
+- `test/ci/*.ts` and `test/scripts/*.ts`: 918 passed, 0 failed.
 - Full `./quality.sh` passed before the Deno pin sync gate was added: 5499 tests
   passed, 0 failed, and 1 ignored by its own existing condition. It has not been
   rerun here since; after that change, the tests above and `actionlint` pass.

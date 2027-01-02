@@ -526,7 +526,8 @@ const NOT_DRAFT =
 
 /**
  * When each writer starts, and the `if` of each of its jobs, as they were on
- * Develop before Issue #4679; the pin sync's gate and its `check-pin` are new.
+ * Develop before Issue #4679. New here: the pin sync's gate and `check-pin`, and
+ * the weekly workflows' `open-pull-request` jobs.
  */
 const STARTS: [string, unknown, Record<string, string | undefined>][] = [
   [BUMP, { pull_request: { types: TYPES, branches: ["Develop"] } }, {
