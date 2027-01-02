@@ -198,5 +198,5 @@ weekly workflows were not run on GitHub; their patch scripts were run locally.
 **Results**
 
 - `test/ci/*.ts` and `test/scripts/*.ts`: 900 passed, 0 failed.
-- `./quality.sh --skip-tests` passed: format, lint, script syntax, type check
-  and the WASM bundle.
+- Full `./quality.sh` passed on this branch: 5499 tests passed, 0 failed, and 1
+  ignored by its own existing condition.
