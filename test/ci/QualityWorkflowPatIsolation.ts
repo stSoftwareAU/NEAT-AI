@@ -165,6 +165,8 @@ Deno.test(
         { run: "bash .github/scripts/another.sh" },
         { run: `${PACKAGE_SCRIPT} && ./build.sh` },
         { run: `${PACKAGE_SCRIPT}\n./build.sh` },
+        { run: "cargo update" },
+        { run: "set -e\nrustup toolchain install" },
         {
           run: PACKAGE_SCRIPT,
           env: { KEY: "${{ secrets.ACTIONS_PUSH_APP_PRIVATE_KEY }}" },

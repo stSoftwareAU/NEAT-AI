@@ -5,10 +5,10 @@
  *
  * Version tags are mutable: an action maintainer (or compromised account) can
  * re-tag `v4` to point at a malicious commit. Pinning to a 40-char SHA removes
- * that risk entirely. `publish.yml` runs with `id-token: write` and
- * `quality.yml` / `update-package-version.yml` expose the push App's key,
- * so a compromised action could exfiltrate those credentials or push tampered
- * code.
+ * that risk entirely. `publish.yml` runs with `id-token: write`; `quality.yml`,
+ * `update-package-version.yml`, `deno-outdated.yml` and `cargo-upgrade.yml`
+ * expose the push App's key, and `deno-pin-sync.yml` passes it to core, so a
+ * compromised action could exfiltrate those credentials or push tampered code.
  *
  * This test scans every workflow file and asserts that each pinned action is
  * a 40-character lowercase hex SHA and that a comment on the same line ends in

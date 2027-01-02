@@ -20,6 +20,7 @@ const CLIENT_ID = "${{ secrets.ACTIONS_PUSH_APP_CLIENT_ID }}";
 const PRIVATE_KEY = "${{ secrets.ACTIONS_PUSH_APP_PRIVATE_KEY }}";
 
 interface Step {
+  id?: string;
   if?: string;
   name?: string;
   uses?: string;
@@ -54,6 +55,40 @@ function botPush(file: string, job: string): Record<string, string> {
 function words(text: string): string[] {
   return text.trim().split(/\s+/);
 }
+
+const EXPLAIN_IF = "failure() && steps.push.outcome == 'failure'";
+
+/** What is wrong with the push and with the report of its failure. */
+function explainProblems(steps: Step[]): string[] {
+  const at = steps.findIndex((step) => step.uses?.startsWith(ACTION));
+  if (at < 0) return ["no push step"];
+  const problems: string[] = [];
+  // A bump that is only pushed on a condition could be left out in silence.
+  if (steps[at].if !== undefined) problems.push("the push must always run");
+  if (steps[at].id !== "push") problems.push("the push must have id push");
+  // Only the report of a failed push may follow it.
+  const after = steps.slice(at + 1);
+  if (after.length !== 1) {
+    problems.push("exactly one step must follow the push");
+  }
+  const report = after[0];
+  if (report === undefined) return problems;
+  if (report.if !== EXPLAIN_IF) {
+    problems.push(`the report must run if: ${EXPLAIN_IF}`);
+  }
+  const run = report.run ?? "";
+  for (const secret of [CLIENT_ID, PRIVATE_KEY]) {
+    const name = secret.match(/secrets\.(\w+)/)![1];
+    if (!run.includes(name)) problems.push(`the report must name ${name}`);
+  }
+  if (!run.includes("::error")) problems.push("the report must be an ::error");
+  return problems;
+}
+
+const PUSH_JOBS = [
+  ["update-package-version.yml", "update-version"],
+  ["quality.yml", "push-fixes"],
+];
 
 Deno.test("no workflow commits or pushes with git itself (NEAT-AI-core#1105)", () => {
   const offenders: string[] = [];
@@ -105,16 +140,58 @@ Deno.test("the version bump commits each file that it writes (NEAT-AI-core#1105)
     words(push["add-paths"]).toSorted(),
     ["Cargo.lock", "deno.json", "neat-ai/Cargo.toml"],
   );
-  // A bump that is only pushed on a condition could be left out in silence.
-  const steps = stepsOf(readWorkflow(file), "update-version");
-  const at = steps.findIndex((step) => step.uses?.startsWith(ACTION));
-  assertEquals(steps[at].if, undefined, "the push must always run");
-  // Only the report of a failed push may follow it.
-  const after = steps.slice(at + 1);
-  assertEquals(after.length, 1, "the push must be the last step that works");
-  assertMatch(after[0].if ?? "", /^failure\(\)[^|]*$/);
-  assertMatch(after[0].run ?? "", /ACTIONS_PUSH_APP_CLIENT_ID/);
-  assertMatch(after[0].run ?? "", /ACTIONS_PUSH_APP_PRIVATE_KEY/);
+});
+
+Deno.test("each bot push always runs and its failure is explained (Issue #4679)", () => {
+  for (const [file, job] of PUSH_JOBS) {
+    const steps = stepsOf(readWorkflow(file), job);
+    assertEquals(explainProblems(steps), [], `${file} ${job}`);
+  }
+});
+
+Deno.test("a push or a report that is broken is found (Issue #4679)", () => {
+  const ifProblem = `the report must run if: ${EXPLAIN_IF}`;
+  // Each break takes the steps and the place of the push.
+  const broken: [string, (steps: Step[], at: number) => void, string][] = [
+    [
+      "conditional push",
+      (s, at) => s[at].if = "success()",
+      "the push must always run",
+    ],
+    ["no id", (s, at) => delete s[at].id, "the push must have id push"],
+    [
+      "id mistyped in the if",
+      (s, at) => s[at + 1].if = "failure() && steps.psuh.outcome == 'failure'",
+      ifProblem,
+    ],
+    ["always()", (s, at) => s[at + 1].if = "always()", ifProblem],
+    [
+      "no report",
+      (s, at) => s.splice(at + 1, 1),
+      "exactly one step must follow the push",
+    ],
+    ...["ACTIONS_PUSH_APP_CLIENT_ID", "ACTIONS_PUSH_APP_PRIVATE_KEY"].map(
+      (name): [string, (steps: Step[], at: number) => void, string] => [
+        `report without ${name}`,
+        (s, at) => s[at + 1].run = s[at + 1].run!.replaceAll(name, ""),
+        `the report must name ${name}`,
+      ],
+    ),
+    [
+      "a second step after the push",
+      (s) => s.push({ run: "echo done" }),
+      "exactly one step must follow the push",
+    ],
+  ];
+  for (const [file, job] of PUSH_JOBS) {
+    const real = stepsOf(readWorkflow(file), job);
+    const at = real.findIndex((step) => step.uses?.startsWith(ACTION));
+    for (const [label, breakIt, problem] of broken) {
+      const steps = structuredClone(real);
+      breakIt(steps, at);
+      assertEquals(explainProblems(steps), [problem], `${file}: ${label}`);
+    }
+  }
 });
 
 Deno.test("the fmt and lint fixes reach the push as the patch it looks for (NEAT-AI-core#1105)", () => {

@@ -2,6 +2,10 @@
  * Issue #4679: CI writers push only with a short-lived GitHub App token, never
  * the shared `ACTIONS_PUSH` PAT, and never fall back to another credential.
  *
+ * One case still does: the core workflow pinned in `deno-pin-sync.yml` falls
+ * back to the job's own GITHUB_TOKEN until NEAT-AI-core#1161 ships, which an
+ * audit of this repository's files cannot see.
+ *
  * `auditCredentials` reads a parsed workflow or composite action and lists every
  * way it breaks that rule. The fixtures are the committed workflows with one
  * change each.

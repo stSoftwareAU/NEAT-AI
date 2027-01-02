@@ -17,7 +17,7 @@ export interface Step {
  * argument (e.g. a commit message mentioning `deno fmt`) is not mistaken for
  * an invocation.
  */
-export const REPO_CODE_PATTERNS: RegExp[] = [
+const REPO_CODE_PATTERNS: RegExp[] = [
   // `./build.sh`, `scripts/foo.sh`, … — a script from the PR tree.
   /(?:^|[;&|(!])\s*\.{0,2}\/[\w./-]*\.(sh|bash)\b/m,
   // `bash script.sh` — but not `bash -n file` (parse only, no execution).

@@ -5,8 +5,9 @@
  *
  * Several workflows run with credentials far beyond `GITHUB_TOKEN`:
  * `publish.yml` and `pages.yml` request `id-token: write` (JSR OIDC / Pages),
- * while `quality.yml` and `update-package-version.yml` expose the
- * push App's private key. Without a CODEOWNERS rule covering
+ * while `quality.yml`, `update-package-version.yml`, `deno-outdated.yml` and
+ * `cargo-upgrade.yml` expose the push App's private key, and
+ * `deno-pin-sync.yml` passes it to core. Without a CODEOWNERS rule covering
  * these paths, a single careless or compromised account could open a PR that
  * quietly edits a workflow which then exfiltrates those secrets the moment CI
  * fires. Requiring a named code owner's review closes that path.

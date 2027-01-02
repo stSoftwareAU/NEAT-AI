@@ -128,10 +128,15 @@ secret names were listed. An administrator does this once:
 #### Tests and key exposure
 
 Core's `tests/scripts/bot_push_action.bats` runs the action against real
-repositories. In this repository, `test/ci/WorkflowPushCredentials.ts` holds
-every workflow to the rules above, with fixtures that break each rule.
-`test/ci/BotPushWorkflows.ts` holds the two `bot-push` jobs to calling the
-action, and to passing it the right branch, files and patch.
+repositories. In this repository, `test/ci/WorkflowPushCredentials.ts` checks in
+every workflow which secrets are read, where the App's two secrets may go, what
+the minted token may reach, and that no push or pull request step can fall back
+or hide a failure, with a broken fixture for each. It also runs the weekly
+workflows' patch hand-over scripts in temporary repositories. It does not see
+the fallback inside core's pinned Deno pin sync. `test/ci/BotPushWorkflows.ts`
+holds the two `bot-push` jobs to calling the action, to passing it the right
+branch, files and patch, and to the step that names the two secrets when the
+push fails.
 
 This repository no longer reads `ACTIONS_PUSH`. The code-path review for Issues
 #4400 and #4401 confirmed no exposure of it; historical Actions logs and
