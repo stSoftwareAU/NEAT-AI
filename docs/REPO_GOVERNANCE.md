@@ -63,11 +63,14 @@ Two Actions secrets hold the push App's credentials:
 
 ```mermaid
 flowchart TD
-    S{"Both App secrets<br/>set?"} -- "yes" --> M["Mint a token for<br/>this repository"]
-    M --> P["Push, or open<br/>the pull request"]
+    S{"Both App secrets<br/>set?"} -- "yes" --> M{"Token minted for<br/>this repository?"}
+    M -- "yes" --> P["Push any change, or open<br/>the pull request"]
     P --> C["Checks start"]
-    S -- "no" --> F["Job fails,<br/>nothing pushed"]
-    S -- "no, run started<br/>by Dependabot" --> W["bot-push warns,<br/>job passes"]
+    M -- "no: App revoked<br/>or not installed" --> F["Job fails,<br/>nothing pushed"]
+    S -- "no" --> N{"A change to push, or<br/>a weekly update?"}
+    N -- "yes" --> F
+    N -- "yes, run started<br/>by Dependabot" --> W["bot-push warns,<br/>job passes"]
+    N -- "no" --> O["Job passes"]
 ```
 
 The chart shows the version bump, formatting and weekly jobs.
@@ -78,11 +81,14 @@ The chart shows the version bump, formatting and weekly jobs.
 `push-fixes`) commit and push through one action, NEAT-AI-core's
 `.github/actions/bot-push` (NEAT-AI-core#1105), pinned by commit SHA. The token
 has `contents: write` only, and both jobs set `allow-github-token: "false"`.
-With no App token the push step fails and nothing is pushed. The next step names
-the two secrets. A refused push, or a GitHub that cannot be reached, also fails
-the job. The one exception is a run that Dependabot starts. GitHub gives it no
-Actions secrets, so `bot-push` leaves the change out with a warning and the job
-passes.
+
+- **Secrets not set:** a change to push fails the push step, and the next step
+  names the two secrets. With nothing to push, the job passes.
+- **Secrets set, but the App is revoked or not installed:** the push step fails
+  whether or not there is a change, because the token is minted first.
+- **Push refused, or GitHub cannot be reached:** the push step fails.
+- **Run started by Dependabot:** GitHub gives it no Actions secrets, so
+  `bot-push` leaves the change out with a warning and the job passes.
 
 The action hands the token to git through a credential helper for that one
 command (Issues #4400 and #4401), so the token is neither in git's arguments nor
@@ -127,6 +133,11 @@ secret names were listed. An administrator does this once:
    Actions secrets.
 
 #### Working without the App
+
+This is for when the two secrets are not set. If they are set but the App is
+revoked or not installed, `update-version` fails even on a pull request that
+carries its own bump. Fix the App or its key, or delete the two secrets until
+then.
 
 - A pull request that needs a version bump or a formatting commit fails that
   job. `update-version` is required, so include the bump in your own push.

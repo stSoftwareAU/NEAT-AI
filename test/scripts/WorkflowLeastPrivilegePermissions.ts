@@ -1,21 +1,20 @@
 import { assert, assertEquals } from "@std/assert";
 import { parse } from "@std/yaml";
+import { holdsWrite, type Permissions } from "../ci/_permissions.ts";
 
 /**
  * Verifies that the coverage.yaml, quality.yml, and spellcheck.yaml workflows
  * declare a top-level `permissions:` block granting only the minimum scopes
  * they need (Issue #2706 — least-privilege workflow hardening).
  *
- * It also checks the job-level effective permissions in coverage.yaml and
- * update-package-version.yml, so only the job that needs a write scope holds
- * one (Issue #4405).
+ * It also checks job-level effective permissions, so only the job that needs a
+ * write scope holds one: in coverage.yaml (Issue #4405) and in each workflow
+ * that pushes or opens a pull request (Issues #4405 and #4679).
  *
  * Without a top-level `permissions:` block, the default GITHUB_TOKEN inherits
  * whatever the repository's default permissions are, which means a drift in
  * repository settings could silently grant write access to these workflows.
  */
-
-type Permissions = Record<string, string> | string;
 
 interface Job {
   permissions?: Permissions;
@@ -45,17 +44,11 @@ function effectivePermissions(
   return job.permissions ?? wf.permissions;
 }
 
-/**
- * Ids of the jobs holding any write scope. An undefined effective permission
- * means the repository default (unknown), so it counts as holding write.
- */
+/** Ids of the jobs holding any write scope. */
 function jobsHoldingWrite(wf: Workflow): string[] {
-  return Object.keys(wf.jobs).filter((jobId) => {
-    const perms = effectivePermissions(wf, jobId);
-    if (perms === undefined) return true;
-    if (typeof perms === "string") return perms === "write-all";
-    return Object.values(perms).includes("write");
-  });
+  return Object.keys(wf.jobs).filter((jobId) =>
+    holdsWrite(effectivePermissions(wf, jobId))
+  );
 }
 
 Deno.test("coverage.yaml declares a top-level permissions block", async () => {

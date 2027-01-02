@@ -164,4 +164,4 @@ jobs:
         if: failure() && steps.push.outcome == 'failure'
         run: |
           set -euo pipefail
-          echo "::error title=Version bump not pushed::The step above says why. The push needs the push App and its two secrets, ACTIONS_PUSH_APP_CLIENT_ID and ACTIONS_PUSH_APP_PRIVATE_KEY (docs/REPO_GOVERNANCE.md, 'Bot push authentication'). Or raise the version in this pull request."
+          echo "::error title=Version bump not pushed::The step above says why. The push needs the push App and its two secrets, ACTIONS_PUSH_APP_CLIENT_ID and ACTIONS_PUSH_APP_PRIVATE_KEY (docs/REPO_GOVERNANCE.md, 'Bot push authentication'). If the two secrets are not set, raising the version in this pull request also works."

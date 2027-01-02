@@ -14,6 +14,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { parse } from "@std/yaml";
+import { holdsWrite, type Permissions } from "./_permissions.ts";
 import { type Step, stepRunsRepoCode } from "./_repositoryCode.ts";
 
 const GITHUB_DIR = fromFileUrl(new URL("../../.github/", import.meta.url));
@@ -38,8 +39,6 @@ const CONSUMERS: Record<string, Record<string, string>> = {
   },
   [APP_TOKEN]: { "client-id": CLIENT_ID, "private-key": PRIVATE_KEY },
 };
-
-type Permissions = Record<string, string> | string;
 
 interface Job {
   uses?: string;
@@ -95,12 +94,6 @@ function allSecretsRead(value: unknown): string[] {
   return strings(value).flatMap(({ path, text }) =>
     secretsRead(text, path.at(-1) === "if")
   );
-}
-
-function holdsWrite(permissions: Permissions | undefined): boolean {
-  if (permissions === undefined) return true;
-  if (typeof permissions === "string") return permissions === "write-all";
-  return Object.values(permissions).includes("write");
 }
 
 const mintsToken = (job: Job | undefined) =>
@@ -419,6 +412,12 @@ const BREAKS: [string, string, string, Change][] = [
   ["a hidden job failure", CARGO, "job has continue-on-error", (wf) => {
     opener(wf)["continue-on-error"] = true;
   }],
+  ["a hidden push job failure", BUMP, "job has continue-on-error", (wf) => {
+    wf.jobs!["update-version"]["continue-on-error"] = true;
+  }],
+  ["a push that waits for approval", BUMP, "job has environment", (wf) => {
+    wf.jobs!["update-version"].environment = "release";
+  }],
   ["a manual approval", CARGO, "job has environment", (wf) => {
     opener(wf).environment = "release";
   }],
@@ -472,6 +471,21 @@ for (const [name, file, expected, change] of BREAKS) {
   });
 }
 
+Deno.test("the credential rules reach a composite action's steps (Issue #4679)", () => {
+  const action = (fallBack: string): Workflow => ({
+    runs: {
+      steps: [{
+        name: "Push",
+        uses: `${BOT_PUSH}@main`,
+        with: { "allow-github-token": fallBack },
+      }],
+    },
+  });
+  const fallsBack = 'runs step "Push" may fall back to GITHUB_TOKEN';
+  assert(auditCredentials(action("true")).includes(fallsBack));
+  assert(!auditCredentials(action("false")).includes(fallsBack));
+});
+
 const ALLOWED_CHANGES: [string, Change][] = [
   ["a script that only names a secret", (wf) => {
     wf.jobs!["update-version"].steps!.push({
@@ -506,14 +520,55 @@ function triggers(wf: Workflow): Record<string, unknown> {
   return (on ?? {}) as Record<string, unknown>;
 }
 
-Deno.test("the weekly updates run on a schedule and on demand only (Issue #4679)", () => {
-  for (const [file] of WEEKLY) {
-    const on = triggers(WORKFLOWS[file]);
-    assertEquals(Object.keys(on).sort(), ["schedule", "workflow_dispatch"]);
-    const [schedule] = on.schedule as { cron?: string }[];
-    assert(schedule.cron, `${file} must have a cron`);
-  }
-});
+const TYPES = ["opened", "synchronize", "reopened", "ready_for_review"];
+const NOT_DRAFT =
+  "github.event_name != 'pull_request' || !github.event.pull_request.draft";
+
+/**
+ * When each writer starts, and the `if` of each of its jobs, as they were on
+ * Develop before Issue #4679; the pin sync's gate and its `check-pin` are new.
+ */
+const STARTS: [string, unknown, Record<string, string | undefined>][] = [
+  [BUMP, { pull_request: { types: TYPES, branches: ["Develop"] } }, {
+    "update-version": NOT_DRAFT,
+  }],
+  ["quality.yml", {
+    pull_request: { types: TYPES, branches: ["Develop", "milestone/*"] },
+    workflow_dispatch: null,
+  }, {
+    "quality": NOT_DRAFT,
+    "push-fixes":
+      `(needs.quality.outputs.has_changes == 'true') && (${NOT_DRAFT})`,
+  }],
+  [PIN, { pull_request: { types: TYPES } }, {
+    "push-credentials":
+      "github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft && github.actor != 'dependabot[bot]'",
+    "deno-pin-sync": undefined,
+    "check-pin":
+      "${{ !cancelled() && needs.push-credentials.result != 'success' && !github.event.pull_request.draft }}",
+  }],
+  [DENO, { schedule: [{ cron: "0 6 * * 1" }], workflow_dispatch: null }, {
+    "outdated": undefined,
+    "open-pull-request": undefined,
+  }],
+  [CARGO, { schedule: [{ cron: "0 6 * * 1" }], workflow_dispatch: null }, {
+    "upgrade": undefined,
+    "open-pull-request": undefined,
+  }],
+];
+
+for (const [file, on, conditions] of STARTS) {
+  Deno.test(`${file} starts by itself, and none of its jobs is switched off (Issue #4679)`, () => {
+    const wf = WORKFLOWS[file];
+    assertEquals(triggers(wf), on);
+    assertEquals(
+      Object.fromEntries(
+        Object.entries(wf.jobs!).map(([id, job]) => [id, job.if]),
+      ),
+      conditions,
+    );
+  });
+}
 
 /** True when a job's `if` looks at who pushed. */
 function skipsByPusher(condition: string): boolean {
@@ -540,10 +595,6 @@ Deno.test("only the exact Dependabot condition may name who pushed (Issue #4679)
 Deno.test("the committed pin is still checked when the sync cannot run (Issue #4679)", () => {
   const job = WORKFLOWS[PIN].jobs!["check-pin"];
   assertEquals(job.needs, "push-credentials");
-  assertEquals(
-    job.if,
-    "${{ !cancelled() && needs.push-credentials.result != 'success' && !github.event.pull_request.draft }}",
-  );
   assertEquals(allSecretsRead(job), []);
   assert(
     job.steps?.some((s) => s.run?.trim() === "./scripts/check-deno-pin.sh"),
@@ -551,24 +602,58 @@ Deno.test("the committed pin is still checked when the sync cannot run (Issue #4
   );
 });
 
-Deno.test("a bot's push starts the pull request's workflows again (Issue #4679)", () => {
-  const offenders: string[] = [];
-  for (const [file, wf] of Object.entries(WORKFLOWS)) {
-    const on = triggers(wf);
-    if (!("pull_request" in on)) continue;
-    const types = (on.pull_request as { types?: string[] } | null)?.types;
-    if (
-      types && !["opened", "synchronize"].every((t) => types.includes(t))
-    ) {
-      offenders.push(`${file}: types ${types}`);
-    }
-    for (const [id, job] of Object.entries(wf.jobs ?? {})) {
-      if (skipsByPusher(job.if ?? "")) {
-        offenders.push(`${file}: job ${id} skips by who pushed`);
-      }
+/** What would keep a bot's push from starting a pull request workflow again. */
+function restartProblems(wf: Workflow): string[] {
+  const on = triggers(wf);
+  if (!("pull_request" in on)) return [];
+  const types = (on.pull_request as { types?: string[] } | null)?.types;
+  const problems: string[] = [];
+  if (types && !["opened", "synchronize"].every((t) => types.includes(t))) {
+    problems.push(`types ${types}`);
+  }
+  for (const [id, job] of Object.entries(wf.jobs ?? {})) {
+    if (skipsByPusher(job.if ?? "")) {
+      problems.push(`job ${id} skips by who pushed`);
     }
   }
+  return problems;
+}
+
+Deno.test("a bot's push starts the pull request's workflows again (Issue #4679)", () => {
+  const offenders = Object.entries(WORKFLOWS).flatMap(([file, wf]) =>
+    restartProblems(wf).map((problem) => `${file}: ${problem}`)
+  );
   assertEquals(offenders, []);
+});
+
+Deno.test("a pull request workflow that ignores a bot's push is found (Issue #4679)", () => {
+  const withTypes = (...types: string[]): Workflow => ({
+    on: { pull_request: { types } },
+  });
+  assertEquals(restartProblems(withTypes("opened", "synchronize")), []);
+  assertEquals(restartProblems(withTypes("opened")), ["types opened"]);
+  assertEquals(
+    restartProblems(withTypes("synchronize")),
+    ["types synchronize"],
+  );
+  const jobs = { test: { if: "github.actor != 'neat-push[bot]'" } };
+  const skips = ["job test skips by who pushed"];
+  assertEquals(restartProblems({ on: "pull_request", jobs }), skips);
+  assertEquals(restartProblems({ on: "schedule", jobs }), []);
+});
+
+/** The steps that run the repository's own code. */
+const repositorySteps = (steps: Step[]) =>
+  steps.filter((step) => stepRunsRepoCode(step) || step.uses?.startsWith("./"));
+
+Deno.test("a step that runs repository code is found (Issue #4679)", () => {
+  const script = { run: "./build.sh" };
+  const action = { uses: "./.github/actions/setup-neat" };
+  const harmless = { uses: "actions/checkout@main" };
+  assertEquals(
+    repositorySteps([script, action, harmless]),
+    [script, action],
+  );
 });
 
 Deno.test("the weekly updates run no repository code beside the App's key (Issue #4679)", () => {
@@ -576,18 +661,16 @@ Deno.test("the weekly updates run no repository code beside the App's key (Issue
     const jobs = Object.values(WORKFLOWS[file].jobs!);
     const minting = jobs.filter(mintsToken);
     assertEquals(minting.length, 1, `${file} must mint one token`);
-    for (const step of minting[0].steps!) {
-      assert(
-        !stepRunsRepoCode(step) && !step.uses?.startsWith("./"),
-        `${file}: "${step.name}" runs repository code beside the App's key`,
-      );
-    }
+    assertEquals(
+      repositorySteps(minting[0].steps!),
+      [],
+      `${file} runs repository code beside the App's key`,
+    );
     const updating = jobs.filter((job) =>
       job.steps?.some((step) => step.name === "Make the patch")
     );
     assertEquals(updating.length, 1, `${file} must make one patch`);
     assertEquals(allSecretsRead(updating[0]), []);
-    assertEquals(updating[0].secrets, undefined);
   }
 });
 
@@ -609,7 +692,9 @@ async function run(
   const { code, stdout, stderr } = await new Deno.Command(command, {
     args,
     cwd,
-    env: { ...GIT_ENV, ...env },
+    // A GIT_DIR from a git hook would send these commits to the real repository.
+    clearEnv: true,
+    env: { PATH: Deno.env.get("PATH") ?? "", ...GIT_ENV, ...env },
     stdin: "null",
   }).output();
   const decoder = new TextDecoder();

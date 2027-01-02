@@ -2,10 +2,9 @@
 
 CI jobs that push a commit or open a pull request no longer use the
 organisation's shared `ACTIONS_PUSH` token. They use a GitHub App token that is
-minted on each run, covers this repository alone and expires within an hour. In
-four of the five workflows, no token means a failed job and nothing pushed. The
-fifth, `deno-pin-sync.yml`, still has a fallback that only NEAT-AI-core can
-remove.
+minted on each run, covers this repository alone and expires within an hour.
+With something to push and no token, the job fails and nothing is pushed. A run
+that Dependabot starts pushes nothing and passes.
 
 - **`update-package-version.yml`, `quality.yml`:** NEAT-AI-core's `bot-push`
   action gets the App's secrets in place of the shared token. A new last step
@@ -13,7 +12,10 @@ remove.
 - **`deno-outdated.yml`, `cargo-upgrade.yml`:** the job that runs the update
   holds no secret. It hands a patch to a second job, which applies only the
   dependency files and opens the pull request.
-- **`deno-pin-sync.yml`:** passes only the App's secrets to core's workflow.
+- **`deno-pin-sync.yml`:** core's pinned workflow would fall back to
+  `GITHUB_TOKEN` without the App. A new first job mints an App token, and core's
+  workflow is called only if that works. When it is not called, a read-only job
+  checks the committed Deno pin (not on drafts).
 - **Tests and docs:** `test/ci/WorkflowPushCredentials.ts` holds every workflow
   to these rules. `docs/REPO_GOVERNANCE.md` covers set-up and each failure.
 
@@ -21,7 +23,9 @@ remove.
 > **The App is not set up for this repository yet.** `update-version` is a
 > required check on `Develop`. Once this merges, a pull request that does not
 > raise the version itself fails that check until the App exists. Dependabot's
-> pull requests still pass. The weekly updates fail and open nothing.
+> pull requests still pass. The weekly updates fail and open nothing. "Deno Pin
+> Sync", which is not a required check, fails on pull requests, this one
+> included.
 >
 > Owner step: before merging if possible, install the push App on NEAT-AI with
 > **Contents** and **Pull requests** read and write, and set the
@@ -50,10 +54,9 @@ Part of #4679
   no longer needed is still closed, as before.
 - The token names `NEAT-AI` as a literal. `github.event.repository` may be empty
   in a scheduled run.
-- `deno-pin-sync.yml` keeps `contents: write`. The pinned core workflow asks for
-  it, and GitHub refuses a caller that grants less.
-- The version goes to 9.1.228 here, because this pull request's own
-  `update-version` run has no App to push with.
+- `deno-pin-sync.yml` keeps `contents: write` on the job that calls core. The
+  pinned core workflow asks for it, and GitHub refuses a caller that grants
+  less. The sync has no `if`, so it cannot run past a failed or skipped gate.
 
 ### Undiscoverable Facts
 
@@ -84,9 +87,12 @@ flowchart LR
     M -- "yes" --> K["Push or pull request,<br/>checks start"]
     M -- "no" --> F["Job fails,<br/>nothing pushed"]
     M -- "no, Dependabot's run" --> W["Warning, job passes"]
+    G{"deno-pin-sync:<br/>App token minted?"} -- "yes" --> S["Core's sync runs"]
+    G -- "no" --> F
+    G -- "no, or skipped" --> P["Committed pin checked"]
 ```
 
-- **Before and after:** the new audit reports 13 problems on `Develop`'s
+- **Before and after:** the new audit reports 14 problems on `Develop`'s
   workflows, in all five files, and none on this branch.
 - **Fleet policy:** VibeCoder's file-scoped workflow checks report nothing on
   this branch. Its list of workflows reading the shared token goes from these
@@ -165,11 +171,12 @@ weekly workflows were not run on GitHub; their patch scripts were run locally.
 
 ## Test Plan
 
-- Added `test/ci/WorkflowPushCredentials.ts` (57 tests):
-  - the audit of every workflow and local action, with 39 broken copies of the
+- Added `test/ci/WorkflowPushCredentials.ts` (66 tests):
+  - the audit of every workflow and local action, with 46 broken copies of the
     committed workflows and four harmless changes that must pass;
-  - the weekly schedule, and that a bot's push starts every pull request
-    workflow again;
+  - the triggers and job conditions of the five workflows, and that a bot's push
+    starts every pull request workflow again;
+  - that the committed Deno pin is checked when the sync cannot run;
   - the real patch scripts of both weekly workflows, run in temporary
     repositories: files land unchanged, nothing to update, other files left out,
     no dependency file, and no patch.
@@ -182,7 +189,8 @@ weekly workflows were not run on GitHub; their patch scripts were run locally.
 - `test/ci/BotPushWorkflows.ts`: `push-pat` must now be absent and the App's
   inputs present, because the issue says workflows must "no longer depend on
   shared-credential paths". "The push must be the last step" becomes "only the
-  failure message may follow it", now for both jobs, with seven broken copies.
+  failure message may follow it", now for both jobs, with eight broken copies of
+  each.
 - `test/scripts/DenoOutdatedWorkflow.ts`: the two write scopes are now expected
   on the minted token, not on the job.
 - `test/ci/WorkflowPersistCredentialsFalse.ts`: its skip for checkouts without
@@ -197,6 +205,7 @@ weekly workflows were not run on GitHub; their patch scripts were run locally.
 
 **Results**
 
-- `test/ci/*.ts` and `test/scripts/*.ts`: 900 passed, 0 failed.
-- Full `./quality.sh` passed on this branch: 5499 tests passed, 0 failed, and 1
-  ignored by its own existing condition.
+- `test/ci/*.ts` and `test/scripts/*.ts`: 909 passed, 0 failed.
+- Full `./quality.sh` passed before the Deno pin sync gate was added: 5499 tests
+  passed, 0 failed, and 1 ignored by its own existing condition. It has not been
+  rerun here since; after that change, the tests above and `actionlint` pass.
