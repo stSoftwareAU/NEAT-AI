@@ -125,7 +125,7 @@ jobs:
 
       # Minted on each run for this repository alone, and expires within the
       # hour. GitHub starts the pull request's checks for the App, which it does
-      # not do for GITHUB_TOKEN (Issue #1636). Without the App's secrets this
+      # not do for GITHUB_TOKEN (Issue #2780). Without the App's secrets this
       # step fails and no pull request is opened: there is no other credential
       # (Issue #4679).
       - name: Mint the pull request token
