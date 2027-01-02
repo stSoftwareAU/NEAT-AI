@@ -23,7 +23,8 @@ const PRIVATE_KEY = "ACTIONS_PUSH_APP_PRIVATE_KEY";
 const APP_SECRETS = [CLIENT_ID, PRIVATE_KEY];
 const ALLOWED_SECRETS = [...APP_SECRETS, "CODECOV_TOKEN", "GITHUB_TOKEN"];
 
-const BOT_PUSH = "stsoftwareau/neat-ai-core/.github/actions/bot-push";
+const BOT_PUSH = "stSoftwareAU/NEAT-AI-core/.github/actions/bot-push"
+  .toLowerCase();
 const APP_TOKEN = "actions/create-github-app-token";
 const CREATE_PR = "peter-evans/create-pull-request";
 const PIN_SYNC =
@@ -434,7 +435,7 @@ for (const [name, file, expected, change] of BREAKS) {
   });
 }
 
-const LOOK_ALIKES: [string, Change][] = [
+const ALLOWED_CHANGES: [string, Change][] = [
   ["a script that only names a secret", (wf) => {
     wf.jobs!["update-version"].steps!.push({
       run: 'echo "secrets.ACTIONS_PUSH" # secrets.OTHER',
@@ -445,7 +446,7 @@ const LOOK_ALIKES: [string, Change][] = [
   ["an output called secrets", setEnv("${{ needs.a.outputs.secrets }}")],
 ];
 
-for (const [name, change] of LOOK_ALIKES) {
+for (const [name, change] of ALLOWED_CHANGES) {
   Deno.test(`the credential rules allow ${name} (Issue #4679)`, () => {
     const changed = structuredClone(WORKFLOWS[BUMP]);
     change(changed);

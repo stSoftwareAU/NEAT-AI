@@ -161,7 +161,8 @@ Deno.test("a push or a report that is broken is found (Issue #4679)", () => {
     ["no id", (s, at) => delete s[at].id, "the push must have id push"],
     [
       "id mistyped in the if",
-      (s, at) => s[at + 1].if = "failure() && steps.psuh.outcome == 'failure'",
+      (s, at) =>
+        s[at + 1].if = "failure() && steps.pushed.outcome == 'failure'",
       ifProblem,
     ],
     ["always()", (s, at) => s[at + 1].if = "always()", ifProblem],

@@ -167,7 +167,7 @@ weekly workflows were not run on GitHub; their patch scripts were run locally.
 
 - Added `test/ci/WorkflowPushCredentials.ts` (57 tests):
   - the audit of every workflow and local action, with 39 broken copies of the
-    committed workflows and four look-alikes that must pass;
+    committed workflows and four harmless changes that must pass;
   - the weekly schedule, and that a bot's push starts every pull request
     workflow again;
   - the real patch scripts of both weekly workflows, run in temporary
